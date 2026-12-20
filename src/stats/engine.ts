@@ -264,3 +264,9 @@ export function yesProbs(seasonValues: number[]): LineProbs {
 export function fairOdds(p: number, push = 0) {
   return Math.round(((1 - push) / Math.min(0.97, Math.max(0.03, p))) * 100) / 100;
 }
+
+/** Keep a line on the half-point grid, between 0.5 and the market's ceiling. */
+export function clampLine(v: number, max: number) {
+  if (!Number.isFinite(v)) return 0.5;
+  return Math.min(max, Math.max(0.5, Math.round(v * 2) / 2));
+}

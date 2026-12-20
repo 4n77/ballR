@@ -11,7 +11,9 @@ import { useUi } from "@/store/ui";
 import { useAdapter, useMarkets } from "@/data/hooks";
 import { useTimeZone } from "@/store/settings";
 import { cn } from "@/lib/cn";
-import { formatLine, tipOff, shortDate } from "@/lib/format";
+import { formatLine, tipOff } from "@/lib/format";
+import { dayMonthLabel, dayName, usDay, weekLabel } from "@/lib/week";
+import { useSchedule } from "./useSchedule";
 import type { Slate } from "@/data/types";
 
 export function SortSheet() {
@@ -176,28 +178,32 @@ export function FilterSheet({ count, slate }: { count: number; slate: Slate }) {
 export function GamesSheet({ slate }: { slate: Slate }) {
   const open = useUi((s) => s.sheet === "games");
   const close = useUi((s) => s.close);
-  const { games, setGames } = useFeed();
+  const setGames = useFeed((s) => s.setGames);
+  const sched = useSchedule(slate);
   const tz = useTimeZone();
-  const all = games.length === 0;
+  const inView = sched.games;
+  const picked = inView.filter((g) => sched.gameIds.has(g.id)).map((g) => g.id);
+  const all = picked.length === inView.length;
   const toggle = (id: string) => {
-    const base = all ? [] : games;
+    const base = all ? [] : picked;
     const next = base.includes(id) ? base.filter((g) => g !== id) : [...base, id];
-    setGames(next.length === slate.games.length ? [] : next);
+    setGames(next.length === inView.length ? [] : next);
   };
   const byDay = useMemo(() => {
-    const m = new Map<string, typeof slate.games>();
-    for (const g of slate.games) {
-      const k = shortDate(g.startsAt, tz);
+    const m = new Map<string, typeof inView>();
+    for (const g of inView) {
+      const d = usDay(g.startsAt);
+      const k = `${dayName(d)} ${dayMonthLabel(d)}`;
       m.set(k, [...(m.get(k) ?? []), g]);
     }
     return [...m.entries()];
-  }, [slate, tz]);
+  }, [inView]);
   return (
     <Sheet
       open={open}
       onClose={close}
       title="Games"
-      subtitle={all ? `All ${slate.games.length} games` : `${games.length} of ${slate.games.length} selected`}
+      subtitle={`${all ? `All ${inView.length} games` : `${picked.length} of ${inView.length} selected`} · ${sched.allWeek ? `week of ${weekLabel(sched.monday)}` : `${dayName(sched.day)} ${dayMonthLabel(sched.day)}`} (US dates)`}
       footer={
         <div className="grid grid-cols-2 gap-2">
           <Button size="lg" onClick={() => setGames([])}>All games</Button>
@@ -210,7 +216,7 @@ export function GamesSheet({ slate }: { slate: Slate }) {
           <h4 className="label mb-1.5">{day}</h4>
           <ul>
             {list.map((g) => {
-              const on = all || games.includes(g.id);
+              const on = all || picked.includes(g.id);
               return (
                 <li key={g.id}>
                   <button onClick={() => toggle(g.id)} className="flex w-full items-center gap-3 border-b border-line py-3 text-left last:border-b-0">
@@ -243,9 +249,10 @@ export function CheatSheet({ slate }: { slate: Slate }) {
   const nav = useNavigate();
   const sport = useAdapter().sport;
   const { byId, visible } = useMarkets();
+  const { gameIds } = useSchedule(slate);
   const sections = useMemo(() => {
     const vis = new Set(visible.map((m) => m.id));
-    const pool = slate.props.filter((p) => vis.has(p.marketId) && byId[p.marketId].kind === "ou");
+    const pool = slate.props.filter((p) => gameIds.has(p.gameId) && vis.has(p.marketId) && byId[p.marketId].kind === "ou");
     const top = (list: typeof pool, n = 5) => {
       const seen = new Set<string>();
       return list.filter((p) => (seen.has(p.playerId) ? false : (seen.add(p.playerId), true))).slice(0, n);
@@ -256,7 +263,7 @@ export function CheatSheet({ slate }: { slate: Slate }) {
       { title: "Hot streaks", sub: "8+ overs in the last 10", items: top(pool.filter((p) => p.hits >= 8).sort((a, b) => b.hits - a.hits || b.edge - a.edge)) },
       { title: "Softest matchups", sub: "Opponent ranks bottom five against the position", items: top(pool.filter((p) => p.oppRank >= 26).sort((a, b) => b.oppRank - a.oppRank || b.edge - a.edge)) },
     ];
-  }, [slate, byId, visible]);
+  }, [slate, byId, visible, gameIds]);
 
   return (
     <Sheet open={open} onClose={close} size="lg" title="Cheat sheet" subtitle="Where the model and recent form agree, across the slate.">
@@ -275,7 +282,7 @@ export function CheatSheet({ slate }: { slate: Slate }) {
                   return (
                     <li key={p.id}>
                       <button
-                        onClick={() => { close(); nav(playerHref(sport, pl, { market: p.marketId, line: p.line })); }}
+                        onClick={() => { close(); nav(playerHref(sport, pl, { market: p.marketId, line: p.line, game: p.gameId })); }}
                         className="flex w-full items-center gap-3 border-b border-line bg-card px-3 py-2.5 text-left last:border-b-0 hover:bg-card-2"
                       >
                         <PlayerFace player={pl} team={slate.teams[pl.teamId]} size={32} />

@@ -2,28 +2,29 @@ import { relTime } from "@/lib/format";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpDown, ChevronDown, ChevronRight, LayoutList, Settings2, SlidersHorizontal, Table2, X } from "lucide-react";
 import { UnderlineTabs } from "@/components/Tabs";
-import { Button, Empty, IconButton, Pill, Skeleton } from "@/components/ui";
+import { Button, Empty, IconButton, Num, Pill, Skeleton } from "@/components/ui";
 import { useMarkets, useSlate } from "@/data/hooks";
 import { EMPTY_FEED_FILTERS, filterCount, useFeed } from "@/store/feed";
 import { PropTable } from "./PropTable";
 import { useSide } from "@/store/side";
 import { cn } from "@/lib/cn";
 import { SORTS } from "./useFeedProps";
-import { useTimeZone } from "@/store/settings";
 import { useUi } from "@/store/ui";
-import { BoardHeader, PropCard } from "./PropCard";
+import { PropCard } from "./PropCard";
 import { useFeedProps } from "./useFeedProps";
 import { CheatSheet, FilterSheet, GamesSheet, SortSheet } from "./FeedSheets";
 import { MarketsSheet } from "./MarketsSheet";
+import { WeekBar } from "./WeekBar";
+import { useSchedule } from "./useSchedule";
+import { dayMonthLabel, dayName, weekLabel } from "@/lib/week";
 import type { Slate } from "@/data/types";
 
 const PAGE = 24;
 
 export function CheatSheetBanner({ slate }: { slate: Slate }) {
   const open = useUi((s) => s.open);
-  const tz = useTimeZone();
-  const first = slate.games[0]?.startsAt ?? slate.generatedAt;
-  const day = new Intl.DateTimeFormat("en-AU", { weekday: "short", day: "numeric", month: "short", timeZone: tz }).format(new Date(first));
+  const s = useSchedule(slate);
+  const day = s.allWeek ? `week of ${weekLabel(s.monday)}` : `${dayName(s.day)} ${dayMonthLabel(s.day)}`;
   return (
     <button
       onClick={() => open("cheatsheet")}
@@ -63,11 +64,12 @@ export function PropsFeed() {
   const { market, setMarket, games, sort, view, setView } = feed;
   const open = useUi((s) => s.open);
   const props = useFeedProps(slate);
+  const sched = useSchedule(slate);
   const [limit, setLimit] = useState(PAGE);
   const sentinel = useRef<HTMLDivElement>(null);
   const filters = filterCount(feed);
 
-  useEffect(() => setLimit(PAGE), [market, games, sort, props.length]);
+  useEffect(() => setLimit(PAGE), [market, games, sched.day, sched.allWeek, sort, props.length]);
   useEffect(() => {
     if (market !== "multi" && !visible.some((m) => m.id === market)) setMarket("multi");
   }, [visible, market, setMarket]);
@@ -99,17 +101,15 @@ export function PropsFeed() {
             </IconButton>
           }
         />
-        <div className="flex items-center gap-2 py-3 pr-4">
+        {slate && <WeekBar slate={slate} />}
+        <div className="flex items-center gap-2 py-2.5 pr-4">
         <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pl-4">
-          <Pill onClick={() => open("games")} active={games.length > 0}>
-            {games.length ? `${games.length} of ${slate?.games.length ?? 0} games` : `${slate?.games.length ?? 0} games`}
+          <Pill onClick={() => open("sort")} active={sort !== "edge"} aria-label="Sort">
+            <ArrowUpDown size={14} /> {SORTS.find((s) => s.value === sort)?.short ?? "Sort"}
             <ChevronDown size={14} className="opacity-60" />
           </Pill>
           <Pill onClick={() => open("filter")} active={filters > 0}>
             <SlidersHorizontal size={14} /> Filter{filters ? ` · ${filters}` : ""}
-          </Pill>
-          <Pill onClick={() => open("sort")}>
-            <ArrowUpDown size={14} /> {SORTS.find((s) => s.value === sort)?.label ?? "Sort"}
           </Pill>
         </div>
           <SideToggle />
@@ -124,9 +124,12 @@ export function PropsFeed() {
       ) : (
         <>
           <CheatSheetBanner slate={slate} />
-          <div className="flex items-center justify-between px-4 pt-4 pb-2 text-xs text-ink-3">
-            <span>{props.length.toLocaleString("en-AU")} props</span>
-            <span>Model lines from box scores · updated {relTime(slate.generatedAt)}</span>
+          <div className="flex items-center justify-between gap-3 px-4 pt-3 pb-2 text-xs text-ink-3">
+            <span><Num>{props.length.toLocaleString("en-AU")}</Num> props · updated {relTime(slate.generatedAt)}</span>
+            <Pill onClick={() => open("games")} active={sched.gameIds.size < sched.games.length} className="h-8 text-xs">
+              {sched.gameIds.size < sched.games.length ? `${sched.gameIds.size} of ${sched.games.length} games` : `All ${sched.games.length} games`}
+              <ChevronDown size={14} className="opacity-60" />
+            </Pill>
           </div>
           {slate && <FilterChips slate={slate} />}
           {props.length === 0 ? (
@@ -138,8 +141,7 @@ export function PropsFeed() {
           ) : (
             view === "table" ? (
               <div className="border-t border-line"><PropTable props={props.slice(0, limit)} slate={slate} /></div>
-            ) : <div className="border-t border-line">
-              <BoardHeader />
+            ) : <div className="border-t border-line lg:grid lg:grid-cols-2 lg:[&>*:nth-child(odd)]:border-r">
               {props.slice(0, limit).map((p) => (
                 <PropCard key={p.id} prop={p} slate={slate} market={byId[p.marketId]} />
               ))}

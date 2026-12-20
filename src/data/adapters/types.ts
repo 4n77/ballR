@@ -23,7 +23,8 @@ export interface SportAdapter {
   getSlate(): Promise<Slate>;
   /** Accepts a slug or a raw id; null when unknown. */
   resolvePlayer(slugOrId: string): Promise<string | null>;
-  getPlayerDetail(playerId: string): Promise<PlayerDetail | null>;
+  /** For one game in the week when gameId is given, else the player's next game. */
+  getPlayerDetail(playerId: string, gameId?: string): Promise<PlayerDetail | null>;
   /** Defence rank of every team against a position and stat. 1 = toughest. */
   getOppRanks(position: string, stat: string): Promise<Record<string, number>>;
   getDepthChart(teamId: string): Promise<DepthSlot[]>;

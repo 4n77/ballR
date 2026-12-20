@@ -43,11 +43,13 @@ function axis(top: number) {
  * so the line sits exactly at its value. Green cleared the line, red fell short, grey landed on it.
  */
 export function BarChart({
-  bars, line, onLine, type = "bar", height = 200, avg, selected, onSelect, layers, compact, minColumn = 32,
+  bars, line, onLine, maxLine = Infinity, type = "bar", height = 200, avg, selected, onSelect, layers, compact, minColumn = 32,
 }: {
   bars: ChartBar[]; // oldest first
   line: number;
   onLine?: (n: number) => void;
+  /** Ceiling for the line, e.g. 50 for points. */
+  maxLine?: number;
   type?: "bar" | "line";
   height?: number;
   avg?: number;
@@ -60,11 +62,15 @@ export function BarChart({
 }) {
   const tz = useTimeZone();
   const n = bars.length;
-  const { max, ticks } = axis(Math.max(line, avg ?? 0, ...bars.map((b) => b.value)) * 1.12 || 1);
+  const [dragging, setDragging] = useState(false);
+  // The scale holds still while the line is dragged, so pulling it to the top cannot keep growing the axis.
+  const natural = Math.max(Math.min(line, maxLine), avg ?? 0, ...bars.map((b) => b.value)) * 1.12 || 1;
+  const held = useRef(natural);
+  if (!dragging) held.current = natural;
+  const { max, ticks } = axis(held.current);
   const pct = (v: number) => Math.min(100, Math.max(0, (v / max) * 100));
   const scroll = useRef<HTMLDivElement>(null);
   const plot = useRef<HTMLDivElement>(null);
-  const [dragging, setDragging] = useState(false);
   const press = useRef<{ y: number; on: boolean } | null>(null);
   const swallowClick = useRef(false);
   const hits = bars.filter((b) => b.value > line).length;
@@ -78,7 +84,7 @@ export function BarChart({
   const setFromPointer = (clientY: number) => {
     const r = plot.current!.getBoundingClientRect();
     const v = (1 - (clientY - r.top) / r.height) * max;
-    onLine?.(Math.max(0, Math.round(Math.min(max, v) * 2) / 2));
+    onLine?.(Math.max(0.5, Math.round(Math.min(max, maxLine, v) * 2) / 2));
   };
   const plotHandlers = onLine ? {
     onPointerDown: (e: React.PointerEvent) => { press.current = { y: e.clientY, on: false }; },
@@ -241,7 +247,7 @@ export function BarChart({
       <div className="pointer-events-none absolute top-0 right-0 z-20" style={{ left: yAxisW, height }}>
         <div className="absolute inset-x-0 border-t-2 border-accent" style={{ bottom: `${pct(line)}%`, marginBottom: -1 }}>
           {onLine ? (
-            <LineHandle line={line} max={max} onLine={onLine} dragging={dragging} setDragging={setDragging} plot={plot} hits={hits} n={n} compact={compact} />
+            <LineHandle line={line} max={max} ceiling={maxLine} onLine={onLine} dragging={dragging} setDragging={setDragging} plot={plot} hits={hits} n={n} compact={compact} />
           ) : (
             <span className="absolute -top-2.5 right-0 rounded-[3px] bg-accent px-1 text-[10px] leading-4 text-accent-ink"><Num>{formatLine(line)}</Num></span>
           )}
@@ -251,14 +257,14 @@ export function BarChart({
   );
 }
 
-function LineHandle({ line, max, onLine, dragging, setDragging, plot, hits, n, compact }: {
-  line: number; max: number; onLine: (n: number) => void; dragging: boolean; setDragging: (b: boolean) => void;
+function LineHandle({ line, max, ceiling, onLine, dragging, setDragging, plot, hits, n, compact }: {
+  line: number; max: number; ceiling: number; onLine: (n: number) => void; dragging: boolean; setDragging: (b: boolean) => void;
   plot: React.RefObject<HTMLDivElement | null>; hits: number; n: number; compact?: boolean;
 }) {
   const set = (clientY: number) => {
     const r = plot.current!.getBoundingClientRect();
     const v = (1 - (clientY - r.top) / r.height) * max;
-    onLine(Math.max(0, Math.round(Math.min(max, v) * 2) / 2));
+    onLine(Math.max(0.5, Math.round(Math.min(max, ceiling, v) * 2) / 2));
   };
   return (
     <span
@@ -266,12 +272,12 @@ function LineHandle({ line, max, onLine, dragging, setDragging, plot, hits, n, c
       tabIndex={0}
       aria-label="Line"
       aria-valuenow={line}
-      aria-valuemin={0}
-      aria-valuemax={max}
+      aria-valuemin={0.5}
+      aria-valuemax={Math.min(max, ceiling)}
       onKeyDown={(e) => {
         const step = e.key === "PageUp" || e.key === "PageDown" ? 2.5 : 0.5;
-        if (e.key === "ArrowUp" || e.key === "PageUp") { e.preventDefault(); onLine(Math.min(max, line + step)); }
-        if (e.key === "ArrowDown" || e.key === "PageDown") { e.preventDefault(); onLine(Math.max(0, line - step)); }
+        if (e.key === "ArrowUp" || e.key === "PageUp") { e.preventDefault(); onLine(Math.min(ceiling, line + step)); }
+        if (e.key === "ArrowDown" || e.key === "PageDown") { e.preventDefault(); onLine(Math.max(0.5, line - step)); }
       }}
       onPointerDown={(e) => { e.preventDefault(); (e.currentTarget as Element).setPointerCapture(e.pointerId); setDragging(true); }}
       onPointerMove={(e) => dragging && set(e.clientY)}

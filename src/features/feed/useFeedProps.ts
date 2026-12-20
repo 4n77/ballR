@@ -3,22 +3,23 @@ import { useFeed, type FeedFilters, type SortKey } from "@/store/feed";
 import { useAdapter, useAsync, useMarkets } from "@/data/hooks";
 import type { Prop, Slate } from "@/data/types";
 import { sideRate, useSide, type Side } from "@/store/side";
+import { useSchedule } from "./useSchedule";
 
 export const gradeGroup = (g: string) => (g.startsWith("A") ? "A" : g.startsWith("B") ? "B" : g.startsWith("C") ? "C" : "D/F");
 
-export const SORTS: { value: SortKey; label: string; hint: string }[] = [
-  { value: "edge", label: "Strongest lean", hint: "Projection furthest from the season hit rate" },
-  { value: "l5", label: "L5 hit rate", hint: "Best record on your side (over or under) in the last 5" },
-  { value: "l10", label: "L10 hit rate", hint: "Most overs in the last 10" },
-  { value: "l20", label: "L20 hit rate", hint: "Most overs in the last 20" },
-  { value: "szn", label: "Season hit rate", hint: "Most overs this season" },
-  { value: "h2h", label: "H2H hit rate", hint: "Most overs against tonight's opponent, two seasons" },
-  { value: "grade", label: "Matchup (DvP)", hint: "Softest defence against his position first" },
-  { value: "diff", label: "L10 avg v line", hint: "Biggest gap between recent average and the line" },
-  { value: "streak", label: "Streak", hint: "Longest current run on your side" },
-  { value: "odds", label: "Odds", hint: "Longest fair price on your side first" },
-  { value: "time", label: "Tip-off", hint: "Earliest game first" },
-  { value: "name", label: "Player name", hint: "A to Z" },
+export const SORTS: { value: SortKey; label: string; short: string; hint: string }[] = [
+  { value: "edge", label: "Strongest lean", short: "Lean", hint: "Projection furthest from the season hit rate" },
+  { value: "l5", label: "L5 hit rate", short: "L5", hint: "Best record on your side (over or under) in the last 5" },
+  { value: "l10", label: "L10 hit rate", short: "L10", hint: "Best record on your side in the last 10" },
+  { value: "l20", label: "L20 hit rate", short: "L20", hint: "Best record on your side in the last 20" },
+  { value: "szn", label: "Season hit rate", short: "Season", hint: "Best record on your side this season" },
+  { value: "h2h", label: "H2H hit rate", short: "H2H", hint: "Best record on your side against this opponent, two seasons" },
+  { value: "grade", label: "Matchup (DvP)", short: "Matchup", hint: "Softest defence against his position first" },
+  { value: "diff", label: "L10 avg v line", short: "Avg v line", hint: "Biggest gap between recent average and the line" },
+  { value: "streak", label: "Streak", short: "Streak", hint: "Longest current run on your side" },
+  { value: "odds", label: "Odds", short: "Odds", hint: "Longest fair price on your side first" },
+  { value: "time", label: "Tip-off", short: "Tip-off", hint: "Earliest game first" },
+  { value: "name", label: "Player name", short: "Name", hint: "A to Z" },
 ];
 
 export function sortProps(list: Prop[], sort: SortKey, slate: Slate, side: Side = "over") {
@@ -73,7 +74,8 @@ export function matchesFeed(p: Prop, f: FeedFilters, slate: Slate, out: Record<s
 
 export function useFeedProps(slate: Slate | null) {
   const state = useFeed();
-  const { market, games, sort } = state;
+  const { market, sort } = state;
+  const { gameIds } = useSchedule(slate);
   const side = useSide((s) => s.side);
   const { visible } = useMarkets();
   const absences = useTeamAbsences(slate);
@@ -85,8 +87,7 @@ export function useFeedProps(slate: Slate | null) {
   return useMemo(() => {
     if (!slate) return [];
     const allowed = new Set(market === "multi" ? visible.map((m) => m.id) : [market]);
-    const gameSet = new Set(games);
-    const list = slate.props.filter((p) => allowed.has(p.marketId) && (!gameSet.size || gameSet.has(p.gameId)) && matchesFeed(p, f, slate, out ?? {}, side));
+    const list = slate.props.filter((p) => allowed.has(p.marketId) && gameIds.has(p.gameId) && matchesFeed(p, f, slate, out ?? {}, side));
     return sortProps(list, sort, slate, side);
-  }, [slate, market, games, sort, f, visible, out, side]);
+  }, [slate, market, gameIds, sort, f, visible, out, side]);
 }

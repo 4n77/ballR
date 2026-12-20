@@ -105,9 +105,13 @@ function PickList({ picks }: { picks: Pick[] }) {
   const fmt = useSettings((s) => s.oddsFormat);
   const remove = useFavourites((s) => s.removePick);
   const toast = useUi((s) => s.showToast);
-  const ids = useMemo(() => [...new Set(picks.map((p) => p.playerId))], [picks]);
+  // One report per player and game, so a pick for later in the week is priced against that opponent.
+  const ids = useMemo(() => [...new Set(picks.map((p) => `${p.playerId}|${p.gameId}`))], [picks]);
   const details = useAsync(
-    async () => Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await adapter.getPlayerDetail(id)] as const))) as Record<string, PlayerDetail | null>,
+    async () => Object.fromEntries(await Promise.all(ids.map(async (k) => {
+      const [pid, gid] = k.split("|");
+      return [k, await adapter.getPlayerDetail(pid, gid || undefined)] as const;
+    }))) as Record<string, PlayerDetail | null>,
     [ids.join(","), adapter.sport],
   );
   if (!slate) return null;
@@ -117,7 +121,7 @@ function PickList({ picks }: { picks: Pick[] }) {
       {picks.map((pk) => {
         const pl = slate.players[pk.playerId];
         const m = byId[pk.marketId];
-        const d = details.data?.[pk.playerId] ?? null;
+        const d = details.data?.[`${pk.playerId}|${pk.gameId}`] ?? null;
         const game = slate.games.find((g) => g.id === pk.gameId);
         const now = d && m ? priceAt(d, m, pk.line) : null;
         const oddsNow = now?.[pk.side];
@@ -132,7 +136,7 @@ function PickList({ picks }: { picks: Pick[] }) {
         return (
           <li key={pk.key} className="border-b border-line px-4 py-3.5 last:border-b-0">
             <div className="flex items-center gap-3">
-              <Link to={playerHref(adapter.sport, pl, { market: pk.marketId, line: pk.line })} className="flex min-w-0 flex-1 items-center gap-3">
+              <Link to={playerHref(adapter.sport, pl, { market: pk.marketId, line: pk.line, game: pk.gameId })} className="flex min-w-0 flex-1 items-center gap-3">
                 <PlayerFace player={pl} team={slate.teams[pl.teamId]} size={40} />
                 <div className="min-w-0">
                   <div className="truncate text-base text-ink">{pl.name}</div>

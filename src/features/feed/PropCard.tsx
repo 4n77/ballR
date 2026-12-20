@@ -1,18 +1,17 @@
 import { memo, useState } from "react";
-import { Link } from "react-router-dom";
-import { ArrowUpRight, ChevronDown } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { formatLine, formatOdds, ordinal, signed, tipOff } from "@/lib/format";
-import { BookBadge, Num, rankText } from "@/components/ui";
+import { GradeBadge, Num, rankText } from "@/components/ui";
 import { PlayerFace } from "@/components/media";
 import { playerHref } from "@/lib/links";
 import { HitStrip, rateTone } from "./HitStrip";
-import { BarChart } from "../player/BarChart";
 import { sideRate, useSide } from "@/store/side";
 import { FavStar, OddsButtons } from "./OddsButtons";
 import { useAdapter, useHeadline } from "@/data/hooks";
 import { useSettings, useTimeZone } from "@/store/settings";
-import { useFeed, type SortKey } from "@/store/feed";
+import { useFeed } from "@/store/feed";
 import type { MarketDef, Prop, Slate } from "@/data/types";
 
 const MODEL_BOOK = { id: "model", name: "Model line", code: "M" };
@@ -21,213 +20,153 @@ export function bookMeta(books: { id: string; name: string; code: string }[], id
   return books.find((b) => b.id === id) ?? (id === "model" ? MODEL_BOOK : { id, name: id, code: id.slice(0, 2).toUpperCase() });
 }
 
-/** Desktop grid shared by the header and every row. */
-const GRID = "lg:grid lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_repeat(4,46px)_104px_64px_76px_200px_32px] lg:items-center lg:gap-x-3";
+const WINDOWS = [
+  { k: "l5", label: "L5", n: 5 },
+  { k: "l10", label: "L10", n: 10 },
+  { k: "l20", label: "L20", n: 20 },
+  { k: "szn", label: "Season", n: Infinity },
+] as const;
 
-function Rate({ label, v }: { label: string; v: number }) {
-  return (
-    <div className="flex flex-col items-start lg:items-end">
-      <span className="text-[11px] leading-4 text-ink-3 lg:hidden">{label}</span>
-      <span className={cn("text-sm", rateTone(v))}>
-        <Num>{String(Math.round(v * 100))}</Num>
-        <span className="text-[10px] text-ink-3">%</span>
-      </span>
-    </div>
-  );
+/** The hit-rate window the board is focused on: the sort's window, else the filter's. */
+function useFocusWindow(): "l5" | "l10" | "l20" | "szn" | "h2h" {
+  const sort = useFeed((s) => s.sort);
+  const rateWindow = useFeed((s) => s.rateWindow);
+  return sort === "l5" || sort === "l10" || sort === "l20" || sort === "szn" || sort === "h2h" ? sort : rateWindow;
 }
 
-function HeaderCell({ k, children, right }: { k?: SortKey; children: React.ReactNode; right?: boolean }) {
-  const { sort, setSort } = useFeed();
-  if (!k) return <span className={cn("text-xs text-ink-3", right && "text-right")}>{children}</span>;
-  return (
-    <button
-      onClick={() => setSort(k)}
-      className={cn("text-xs transition-colors", right ? "text-right" : "text-left", sort === k ? "text-accent" : "text-ink-3 hover:text-ink")}
-    >
-      {children}
-    </button>
-  );
+/** Hit rate for one window on the chosen side, with the count behind it. */
+function windowRate(prop: Prop, k: "l5" | "l10" | "l20" | "szn" | "h2h", side: "over" | "under") {
+  if (k === "h2h") {
+    const n = prop.h2h.n;
+    const r = n ? sideRate(prop.h2h.rate, side) : 0;
+    return { label: "H2H", n, hits: Math.round(r * n), r };
+  }
+  const w = WINDOWS.find((x) => x.k === k)!;
+  const n = Math.min(w.n, prop.games);
+  const r = sideRate(prop.rates[k], side);
+  return { label: w.label, n, hits: Math.round(r * n), r };
 }
 
-export function BoardHeader() {
-  return (
-    <div className={cn("hidden border-b border-line px-4 py-2.5", GRID)}>
-      <HeaderCell k="name">Player</HeaderCell>
-      <HeaderCell>Line</HeaderCell>
-      <HeaderCell k="l5" right>L5</HeaderCell>
-      <HeaderCell k="l10" right>L10</HeaderCell>
-      <HeaderCell k="l20" right>L20</HeaderCell>
-      <HeaderCell k="szn" right>Szn</HeaderCell>
-      <HeaderCell>Last 10</HeaderCell>
-      <HeaderCell k="grade" right>Def rank</HeaderCell>
-      <HeaderCell k="edge" right>Proj</HeaderCell>
-      <HeaderCell k="odds">Best price</HeaderCell>
-      <span />
-    </div>
-  );
-}
+const barTone = (r: number) => (r >= 0.7 ? "bg-pos" : r <= 0.3 ? "bg-neg" : "bg-ink-3");
 
+/**
+ * One prop, compact. Tapping the card opens the player's full report at this line;
+ * the chevron opens a small panel with hit-rate bars, the matchup and the slip buttons.
+ */
 export const PropCard = memo(function PropCard({ prop, slate, market }: { prop: Prop; slate: Slate; market: MarketDef }) {
   const [open, setOpen] = useState(false);
+  const nav = useNavigate();
   const adapter = useAdapter();
   const headline = useHeadline();
   const tz = useTimeZone();
   const fmt = useSettings((s) => s.oddsFormat);
   const price = headline(prop);
   const side = useSide((s) => s.side);
+  const focus = useFocusWindow();
   const player = slate.players[prop.playerId];
   const game = slate.games.find((g) => g.id === prop.gameId)!;
   const team = slate.teams[player.teamId];
   const opp = slate.teams[game.homeId === player.teamId ? game.awayId : game.homeId];
   const home = game.homeId === player.teamId;
-  const book = bookMeta(adapter.books, price.book);
   const yes = market.kind === "yesno";
   const diff = prop.projection - price.line;
-  const href = playerHref(adapter.sport, player, { market: prop.marketId, line: price.line });
-  const toggle = () => setOpen((o) => !o);
+  const href = playerHref(adapter.sport, player, { market: prop.marketId, line: price.line, game: prop.gameId });
+  const go = () => nav(href);
+  const main = windowRate(prop, focus, side);
+  const sideWord = yes ? (side === "over" ? "yes" : "no") : side;
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
 
   return (
     <div className="border-b border-line">
       <div
-        role="button"
+        role="link"
         tabIndex={0}
-        aria-expanded={open}
-        onClick={toggle}
+        aria-label={`${player.name}, ${yes ? market.label : `${formatLine(price.line)} ${market.label}`}: full report`}
+        onClick={go}
         onKeyDown={(e) => {
-          if (e.target !== e.currentTarget) return;
-          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); }
+          if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); go(); }
         }}
-        className={cn("cursor-pointer px-4 py-3.5 transition-colors duration-150 hover:bg-card", open && "bg-card", GRID)}
+        className="cursor-pointer px-4 pt-3 pb-2.5 transition-colors duration-150 hover:bg-card"
       >
-        <div className="flex min-w-0 items-start justify-between gap-3">
-          <Link to={href} onClick={(e) => e.stopPropagation()} aria-hidden tabIndex={-1} className="shrink-0">
-            <PlayerFace player={player} team={team} size={40} />
-          </Link>
+        <div className="flex min-w-0 items-center gap-3">
+          <PlayerFace player={player} team={team} size={40} />
           <div className="min-w-0 flex-1">
-            <Link to={href} onClick={(e) => e.stopPropagation()} className="block truncate text-base text-ink hover:text-accent">
-              {player.name}
-            </Link>
+            <div className="truncate text-[15px] leading-5 text-ink">{player.name}</div>
             <div className="truncate text-xs text-ink-3">
               {team.abbr} {home ? "v" : "@"} {opp.abbr} · {player.position} · {tipOff(game.startsAt, tz)}
             </div>
           </div>
-          <div className="shrink-0 text-right lg:hidden">
-            <div className="text-xl leading-6 text-ink">{yes ? "Yes" : <Num>{formatLine(price.line)}</Num>}</div>
-            <div className="text-xs text-ink-3">{market.label}</div>
+          <div className="shrink-0 text-right">
+            <div className="text-lg leading-6 text-ink">{yes ? "Yes" : <Num>{formatLine(price.line)}</Num>}</div>
+            <div className="text-[11px] leading-4 text-ink-3">{market.short}</div>
           </div>
-          <div className="-mt-1 -mr-2 lg:hidden" onClick={(e) => e.stopPropagation()}><FavStar prop={prop} /></div>
+          <div className="-mr-2" onClick={stop}><FavStar prop={prop} /></div>
         </div>
 
-        <div className="hidden min-w-0 lg:block">
-          <div className="text-base text-ink">{yes ? "Yes" : <Num>{formatLine(price.line)}</Num>}</div>
-          <div className="text-xs leading-4 text-ink-3">{market.label}</div>
-        </div>
-
-        <div className="mt-3 flex items-end gap-4 lg:contents">
-          <Rate label={`L5${side === "under" ? " U" : ""}`} v={sideRate(prop.rates.l5, side)} />
-          <Rate label={`L10${side === "under" ? " U" : ""}`} v={sideRate(prop.rates.l10, side)} />
-          <Rate label={`L20${side === "under" ? " U" : ""}`} v={sideRate(prop.rates.l20, side)} />
-          <Rate label={`Szn${side === "under" ? " U" : ""}`} v={sideRate(prop.rates.szn, side)} />
-          <HitStrip values={prop.l10.map((x) => x.value)} line={price.line} className="ml-auto w-[96px] lg:ml-0 lg:w-auto" />
-        </div>
-
-        <div className="mt-3 flex items-center gap-4 text-xs lg:contents">
-          <div className="lg:text-right">
-            <span className="text-ink-3 lg:hidden">Def v {player.position} </span>
-            <span className={cn("text-sm", rankText(prop.oppRank))}>{ordinal(prop.oppRank)}</span>
-            <span className="ml-1 text-ink-3">{prop.grade}</span>
-          </div>
-          <div className="lg:text-right">
-            <span className="text-ink-3 lg:hidden">Proj </span>
-            {yes ? (
-              <span className="text-sm text-ink"><Num>{`${Math.round(prop.projection * 100)}%`}</Num></span>
-            ) : (
-              <>
-                <span className="text-sm text-ink"><Num>{prop.projection.toFixed(1)}</Num></span>
-                <span className={cn("ml-1", diff > 0 ? "text-pos" : "text-neg")}><Num>{signed(diff)}</Num></span>
-              </>
-            )}
-          </div>
-          <div className="ml-auto flex items-center gap-1.5 text-ink-3 lg:hidden">
-            {book.id === "model" ? "Model line, fair odds" : <><BookBadge code={book.code} name={book.name} size={16} /> {book.name}</>}
-          </div>
-        </div>
-
-        <div className="mt-3 lg:mt-0" onClick={(e) => e.stopPropagation()}>
-          <OddsButtons prop={prop} price={price} market={market} size="sm" />
-        </div>
-        <div className="hidden lg:block" onClick={(e) => e.stopPropagation()}>
-          <FavStar prop={prop} />
+        <div className="mt-2 flex items-center gap-2 text-xs">
+          <span className="inline-flex h-6 items-center gap-1.5 rounded-[5px] bg-card-2 px-1.5" title={`${main.label} ${sideWord} hit rate`}>
+            <span className="text-ink-3">{main.label}{side === "under" ? " U" : ""}</span>
+            <span className={rateTone(main.r)}><Num>{main.n ? `${Math.round(main.r * 100)}%` : "-"}</Num></span>
+            {main.n > 0 && <span className="text-ink-3"><Num>{`${main.hits}/${main.n}`}</Num></span>}
+          </span>
+          <GradeBadge grade={prop.grade} className="h-6" />
+          <span className="ml-auto flex items-center gap-2 tabular-nums">
+            <span className={side === "over" ? "text-pos" : "text-ink-3"}><span className="text-ink-3">{yes ? "Y" : "O"}</span> <Num>{formatOdds(price.over, fmt)}</Num></span>
+            <span className={side === "under" ? "text-neg" : "text-ink-3"}><span className="text-ink-3">{yes ? "N" : "U"}</span> <Num>{formatOdds(price.under, fmt)}</Num></span>
+          </span>
+          <button
+            onClick={(e) => { stop(e); setOpen((o) => !o); }}
+            aria-expanded={open}
+            aria-label={open ? "Hide hit rates" : "Show hit rates"}
+            className="-mr-1.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-ink-2 hover:bg-card-2 hover:text-ink"
+          >
+            <ChevronDown size={16} className={cn("transition-transform duration-150", open && "rotate-180")} />
+          </button>
         </div>
       </div>
 
       {open && (
-        <div className="anim-fade bg-card px-4 pb-3">
-          <div className="grid grid-cols-1 gap-5 border-t border-line pt-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-            <div className="min-w-0">
-              <div className="mb-2 flex items-baseline justify-between">
-                <span className="text-sm text-ink">Last 10 games</span>
-                <span className="text-xs text-ink-3">Line {yes ? "0.5" : formatLine(price.line)}</span>
-              </div>
-              <MiniLog prop={prop} line={price.line} teams={slate.teams} />
-            </div>
-            <div className="min-w-0">
-              <div className="mb-2 text-sm text-ink">{book.id === "model" ? "Model" : "Prices"}</div>
-              {book.id === "model" ? (
-                <dl className="divide-y divide-line border-y border-line text-sm">
-                  {[
-                    ...(yes ? [] : [["Line", formatLine(prop.line)], ["Projection", prop.projection.toFixed(1)]]),
-                    [yes ? "Chance of yes" : "Chance of over", `${Math.round(prop.pOver * 100)}%`],
-                    [yes ? "Fair yes / no" : "Fair over / under", `${formatOdds(prop.over, fmt)} / ${formatOdds(prop.under, fmt)}`],
-                  ].map(([k, v]) => (
-                    <div key={k} className="flex justify-between py-2">
-                      <dt className="text-ink-3">{k}</dt>
-                      <dd className="text-ink"><Num>{v}</Num></dd>
-                    </div>
-                  ))}
-                </dl>
+        <div className="anim-fade px-4 pb-3">
+          <ul className="space-y-1" aria-label={`Hit rates, ${sideWord}`}>
+            {[...WINDOWS.map((w) => w.k), "h2h" as const].map((k) => {
+              const r = windowRate(prop, k, side);
+              const on = k === focus;
+              return (
+                <li key={k} className={cn("flex items-center gap-2 rounded-[4px] px-1 text-xs", on && "bg-card-2")}>
+                  <span className={cn("w-12 shrink-0", on ? "text-accent" : "text-ink-3")} title={k === "h2h" ? "Head to head, two seasons" : undefined}>{k === "h2h" ? `v ${opp.abbr}` : r.label}</span>
+                  <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-card-3">
+                    <span className={cn("block h-full rounded-full", r.n ? barTone(r.r) : "")} style={{ width: `${r.n ? Math.max(3, r.r * 100) : 0}%` }} />
+                  </span>
+                  <span className={cn("w-9 shrink-0 text-right", r.n ? rateTone(r.r) : "text-ink-3")}><Num>{r.n ? `${Math.round(r.r * 100)}%` : "-"}</Num></span>
+                  <span className="w-10 shrink-0 text-right text-ink-3"><Num>{r.n ? `${r.hits}/${r.n}` : "0"}</Num></span>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="mt-2.5 flex items-center gap-3 text-xs">
+            <span className="text-ink-3">
+              {opp.abbr} v {player.position}s <span className={rankText(prop.oppRank)}>{ordinal(prop.oppRank)}</span>
+              <span className="text-ink-3"> of 30</span>
+            </span>
+            <span className="text-ink-3">
+              Proj{" "}
+              {yes ? (
+                <span className="text-ink"><Num>{`${Math.round(prop.projection * 100)}%`}</Num></span>
               ) : (
-              <ul className="divide-y divide-line border-y border-line">
-                {prop.prices.map((p) => {
-                  const b = bookMeta(adapter.books, p.book);
-                  return (
-                    <li key={p.book} className="flex items-center gap-2 py-2 text-sm">
-                      <BookBadge code={b.code} name={b.name} size={18} />
-                      <span className="flex-1 text-ink-2">{b.name}</span>
-                      {!yes && <span className="w-10 text-right text-ink"><Num>{formatLine(p.line)}</Num></span>}
-                      <span className="w-12 text-right text-pos"><Num>{formatOdds(p.over, fmt)}</Num></span>
-                      <span className="w-12 text-right text-neg"><Num>{formatOdds(p.under, fmt)}</Num></span>
-                    </li>
-                  );
-                })}
-              </ul>
+                <>
+                  <span className="text-ink"><Num>{prop.projection.toFixed(1)}</Num></span>{" "}
+                  <span className={diff > 0 ? "text-pos" : "text-neg"}><Num>{signed(diff)}</Num></span>
+                </>
               )}
-              <div className="mt-3 flex items-center justify-between">
-                <Link to={href} className="ml-auto inline-flex items-center gap-1 text-sm text-accent hover:underline">
-                  Full player report <ArrowUpRight size={14} />
-                </Link>
-              </div>
-            </div>
+            </span>
+            <HitStrip values={prop.l10.map((x) => x.value)} line={price.line} className="ml-auto w-[84px]" height={18} />
           </div>
-          <button onClick={() => setOpen(false)} className="mx-auto mt-2 flex items-center gap-1 text-xs text-ink-3 hover:text-ink">
-            <ChevronDown size={14} className="rotate-180" /> Close
-          </button>
+          <div className="mt-2.5" onClick={stop}>
+            <OddsButtons prop={prop} price={price} market={market} size="sm" />
+          </div>
+          <p className="mt-1.5 text-[11px] text-ink-3">30th = softest defence for this stat. Odds are the model's fair price. Tap the card for the full report.</p>
         </div>
       )}
     </div>
   );
 });
-
-/** The last 10 results against the line, with opponent and date under each bar. */
-export function MiniLog({ prop, line, teams }: { prop: Prop; line: number; teams: Slate["teams"] }) {
-  const byAbbr = Object.fromEntries(Object.values(teams).map((t) => [t.abbr, t]));
-  const games = prop.recent.slice(-10);
-  return (
-    <BarChart
-      compact
-      height={110}
-      line={line}
-      bars={games.map((g, i) => ({ key: `${g.date}-${i}`, value: g.value, date: g.date, opp: byAbbr[g.opp], home: g.home, title: `${g.home ? "v" : "@"} ${g.opp}: ${g.value}` }))}
-    />
-  );
-}

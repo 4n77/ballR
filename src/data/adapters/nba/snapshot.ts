@@ -406,7 +406,7 @@ function buildProps(w: World): Prop[] {
             h2h: { n: h2hVals.length, rate: h2hVals.length ? h2hVals.filter((v) => v > line).length / h2hVals.length : 0 },
             streak: sum.streak ? (sum.streak.side === "over" ? sum.streak.count : sum.streak.side === "under" ? -sum.streak.count : 0) : 0,
             diff: round1(l10 - line),
-            rates: hitRates(vals, line),
+            rates: hitRates(vals, line), games: vals.length,
             recent: log.slice(0, 20).reverse().map((g) => ({ value: m.value(g.stats), date: g.date, opp: w.teams[g.opponentId]?.abbr ?? "", home: g.home })),
             grade: gradeFromRank(oppRank), oppRank,
             projection: yes ? pOver : projection, sd: spread, pOver, edge,
@@ -446,11 +446,13 @@ export async function resolvePlayer(slugOrId: string): Promise<string | null> {
   return w.bySlug[slugOrId] ?? (w.players[slugOrId] ? slugOrId : null);
 }
 
-export async function getPlayerDetail(playerId: string): Promise<PlayerDetail | null> {
+/** A player's report for one game: the given game if he plays in it, else his next one. */
+export async function getPlayerDetail(playerId: string, gameId?: string): Promise<PlayerDetail | null> {
   const w = await world();
   const player = w.players[playerId];
   if (!player) return null;
-  const game = w.games.find((g) => g.homeId === player.teamId || g.awayId === player.teamId);
+  const mine = w.games.filter((g) => g.homeId === player.teamId || g.awayId === player.teamId);
+  const game = mine.find((g) => g.id === gameId) ?? mine[0];
   if (!game) return null;
   const oppId = game.homeId === player.teamId ? game.awayId : game.homeId;
   const log = w.logs[playerId] ?? [];
@@ -461,7 +463,7 @@ export async function getPlayerDetail(playerId: string): Promise<PlayerDetail | 
     Number(w.players[b]?.teamId === player.teamId) - Number(w.players[a]?.teamId === player.teamId) || together.get(b)! - together.get(a)!);
   return {
     player, team: w.teams[player.teamId], game, opponent: w.teams[oppId],
-    props: w.props.filter((p) => p.playerId === playerId),
+    props: w.props.filter((p) => p.playerId === playerId && p.gameId === game.id),
     averages: { szn: { games: log.length, stats: averages(log) }, l10: { games: Math.min(10, log.length), stats: averages(log.slice(0, 10)) } },
     log, games, teammates,
   };

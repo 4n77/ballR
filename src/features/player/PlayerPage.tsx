@@ -13,7 +13,7 @@ import { useGameFilter } from "@/store/player";
 import { formatLine, formatOdds, ordinal, signed, tipOff } from "@/lib/format";
 import { playerHref } from "@/lib/links";
 import { cn } from "@/lib/cn";
-import { EMPTY_FILTER, applyFilter, modelLine, type GameFilter } from "@/stats/engine";
+import { EMPTY_FILTER, applyFilter, modelLine, type GameFilter, clampLine } from "@/stats/engine";
 import { priceAt } from "@/data/pricing";
 import { useSide } from "@/store/side";
 import { OddsButtons } from "../feed/OddsButtons";
@@ -64,10 +64,11 @@ export function PlayerPage() {
   const nav = useNavigate();
   const location = useLocation();
   const adapter = useAdapter();
+  const gameId = new URLSearchParams(location.search).get("game") ?? undefined;
   const { data, loading, error } = useAsync(async () => {
     const id = await adapter.resolvePlayer(slug);
-    return id ? adapter.getPlayerDetail(id) : null;
-  }, [slug, adapter.sport]);
+    return id ? adapter.getPlayerDetail(id, gameId) : null;
+  }, [slug, gameId, adapter.sport]);
   const favPlayers = useFavourites((s) => s.players);
   const togglePlayer = useFavourites((s) => s.togglePlayer);
   const id = data?.player.id ?? "";
@@ -99,7 +100,7 @@ export function PlayerPage() {
       ) : error ? (
         <Empty title="Could not load the data" body={error.message} />
       ) : !data ? (
-        <Empty title="Player not on tonight's slate" body="Only players with a game in the next day have a report." action={<button onClick={() => nav("/props")} className="h-9 rounded-md border border-line-2 px-4 text-sm text-ink">Go to props</button>} />
+        <Empty title="No game for this player" body="Reports cover players with a game this week or next (US schedule, Monday to Sunday)." action={<button onClick={() => nav("/props")} className="h-9 rounded-md border border-line-2 px-4 text-sm text-ink">Go to props</button>} />
       ) : (
         <Report data={data} />
       )}
@@ -129,7 +130,7 @@ function Report({ data }: { data: PlayerDetail }) {
     return modelLine(data.games.filter((g) => g.season === "current").map((g) => market.value(g.stats)));
   }, [market, prop, data.games]);
   const urlLine = Number.parseFloat(params.get("line") ?? "");
-  const line = market.kind === "yesno" ? 0.5 : Number.isFinite(urlLine) ? urlLine : defaultLine;
+  const line = market.kind === "yesno" ? 0.5 : clampLine(Number.isFinite(urlLine) ? urlLine : defaultLine, market.max);
   const side = useSide((s) => s.side);
   const setSide = useSide((s) => s.setSide);
 
@@ -171,7 +172,7 @@ function Report({ data }: { data: PlayerDetail }) {
     const { pool, games } = applyFilter(data.games, filter, ctx);
     return {
       ...ctx, data, market, prop, line, defaultLine, filter, pool, games, teams, players, statLabel,
-      setLine: (n) => update({ line: n === defaultLine ? null : String(n) }),
+      setLine: (n) => { const c = clampLine(n, market.max); update({ line: c === defaultLine ? null : String(c) }); },
       patch: (p) => patchStore(player.id, p),
       reset: () => resetStore(player.id),
       toggleWithout: (pid) => {

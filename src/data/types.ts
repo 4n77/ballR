@@ -60,6 +60,8 @@ export interface MarketDef {
   locked?: boolean;
   /** Stat used for defence-vs-position and similar lookups. */
   primaryStat: string;
+  /** Highest line the UI lets anyone set: a sensible ceiling for the stat. */
+  max: number;
   value: (s: StatLine) => number;
 }
 
@@ -98,6 +100,8 @@ export interface Prop {
   diff: number;
   /** Hit rate over the line for each window (0 to 1). */
   rates: { l5: number; l10: number; l20: number; szn: number };
+  /** Games played this season, so each window's hits can be shown as a count. */
+  games: number;
   /** Up to the last 20 results, oldest first. */
   recent: { value: number; date: string; opp: string; home: boolean }[];
   grade: Grade;

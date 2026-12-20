@@ -167,6 +167,7 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
             })}
             line={line}
             onLine={yes ? undefined : v.setLine}
+            maxLine={market.max}
             type={prefs.type}
             height={PLOT_H}
             avg={yes ? undefined : sum.avg}
@@ -322,11 +323,11 @@ function LineStepper() {
   return (
     <div className="flex items-center gap-1" aria-label="Line">
       <span className="mr-1 text-xs text-ink-3">Line</span>
-      <button onClick={() => v.setLine(Math.max(0, v.line - 0.5))} aria-label="Lower line" className="flex h-9 w-9 items-center justify-center rounded-[6px] border border-line-2 text-ink hover:border-accent">
+      <button onClick={() => v.setLine(v.line - 0.5)} disabled={v.line <= 0.5} aria-label="Lower line" className="disabled:opacity-30 flex h-9 w-9 items-center justify-center rounded-[6px] border border-line-2 text-ink hover:border-accent">
         <Minus size={14} />
       </button>
       <span className={cn("w-12 text-center text-lg", changed ? "text-accent" : "text-ink")}><Num>{formatLine(v.line)}</Num></span>
-      <button onClick={() => v.setLine(v.line + 0.5)} aria-label="Raise line" className="flex h-9 w-9 items-center justify-center rounded-[6px] border border-line-2 text-ink hover:border-accent">
+      <button onClick={() => v.setLine(v.line + 0.5)} disabled={v.line >= v.market.max} aria-label="Raise line" className="disabled:opacity-30 flex h-9 w-9 items-center justify-center rounded-[6px] border border-line-2 text-ink hover:border-accent">
         <Plus size={14} />
       </button>
       <button
@@ -392,7 +393,7 @@ function useDragX(toValue: (frac: number) => number) {
   const set = (e: React.PointerEvent) => {
     const r = el.current!.getBoundingClientRect();
     const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
-    v.setLine(Math.max(0, Math.round(toValue(f) * 2) / 2));
+    v.setLine(toValue(f));
   };
   return {
     ref: el,
@@ -409,7 +410,8 @@ function Distribution({ values }: { values: number[] }) {
   const v = useView();
   const { line } = v;
   const lo = Math.floor(Math.min(...values, line));
-  const hi = Math.ceil(Math.max(...values, line));
+  // The line is capped at the market ceiling, so the range cannot run away with it.
+  const hi = Math.ceil(Math.max(...values, Math.min(line, v.market.max)));
   const step = Math.max(1, Math.ceil((hi - lo + 1) / 24));
   const buckets: { from: number; to: number; n: number }[] = [];
   for (let x = lo; x <= hi; x += step) buckets.push({ from: x, to: x + step - 1, n: 0 });

@@ -61,7 +61,7 @@ export function PropTable({ props, slate }: { props: Prop[]; slate: Slate }) {
             return (
               <tr
                 key={p.id}
-                onClick={() => nav(playerHref(adapter.sport, pl, { market: p.marketId, line: p.line }))}
+                onClick={() => nav(playerHref(adapter.sport, pl, { market: p.marketId, line: p.line, game: p.gameId }))}
                 className="cursor-pointer border-b border-line hover:bg-card"
               >
                 <td className="sticky left-0 z-10 bg-bg py-2 pr-2 pl-4">

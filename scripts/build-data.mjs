@@ -118,15 +118,16 @@ const nbaIds = await fetch("https://raw.githubusercontent.com/swar/nba_api/maste
   })
   .catch(() => new Map());
 
-// 3. Upcoming games: the next 36 hours, or the next game day if that window is empty.
-const ahead = (await all("/events/", { league: NBA, status: "scheduled", date_from: ymd(now - DAY), date_to: ymd(now + 10 * DAY) }))
+// 3. Upcoming games: the rest of this NBA week and all of next week. Weeks follow the US schedule,
+// Monday to Sunday in US Eastern time, so the site can show the week day by day.
+const etDay = (t) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(t)); // yyyy-mm-dd
+const todayEt = etDay(now);
+const dow = (new Date(`${todayEt}T12:00:00Z`).getUTCDay() + 6) % 7; // Monday = 0
+const lastDay = ymd(Date.parse(`${todayEt}T12:00:00Z`) + (13 - dow) * DAY); // Sunday of next week
+const ahead = (await all("/events/", { league: NBA, status: "scheduled", date_from: ymd(now - DAY), date_to: ymd(now + 15 * DAY) }))
   .filter((e) => Date.parse(e.event_date) > now - HOUR)
   .sort((a, b) => a.event_date.localeCompare(b.event_date));
-let upcoming = ahead.filter((e) => Date.parse(e.event_date) < now + 36 * HOUR);
-if (!upcoming.length && ahead.length) {
-  const first = Date.parse(ahead[0].event_date);
-  upcoming = ahead.filter((e) => Date.parse(e.event_date) < first + 24 * HOUR);
-}
+const upcoming = ahead.filter((e) => etDay(Date.parse(e.event_date)) <= lastDay);
 
 // 4. Rosters for every team (current team, height, number).
 const teamIds = [...new Set(standings.standings.map((s) => s.team.id))];
