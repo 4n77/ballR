@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, ChevronRight } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronRight } from "lucide-react";
 import { Empty, Num, Skeleton } from "@/components/ui";
 import { useMarkets, useSlate } from "@/data/hooks";
 import { useFeed } from "@/store/feed";
@@ -10,14 +10,12 @@ import { useSide } from "@/store/side";
 import { SPORTS } from "@/data/sports";
 import { relTime, tipOff } from "@/lib/format";
 import { cn } from "@/lib/cn";
-import { dayMonthLabel, dayName, usDay, weekLabel } from "@/lib/week";
 import { TeamLogo } from "@/components/media";
-import { CheatSheet } from "../feed/FeedSheets";
+import { CheatSheet, GamesSheet } from "../feed/FeedSheets";
 import { MarketsSheet } from "../feed/MarketsSheet";
 import { MarketTabs } from "../feed/MarketTabs";
 import { PropCard } from "../feed/PropCard";
 import { SideToggle } from "../feed/PropsFeed";
-import { WeekBar } from "../feed/WeekBar";
 import { SORTS, sortProps } from "../feed/useFeedProps";
 import { useSchedule } from "../feed/useSchedule";
 
@@ -47,7 +45,6 @@ export function Home() {
   const open = useUi((s) => s.open);
   const market = useFeed((s) => s.market);
   const setGames = useFeed((s) => s.setGames);
-  const setDay = useFeed((s) => s.setDay);
   const sort = useFeed((s) => s.sort);
   const setSort = useFeed((s) => s.setSort);
   const side = useSide((s) => s.side);
@@ -82,7 +79,7 @@ export function Home() {
     );
   }
 
-  const viewing = sched.allWeek ? `Week of ${weekLabel(sched.monday)}` : `${dayName(sched.day)} ${dayMonthLabel(sched.day)}`;
+  const viewing = sched.label;
   const dayProps = sched.games.reduce((n, g) => n + (propCount.get(g.id) ?? 0), 0);
   const statName = market === "multi" ? "props" : byId[market]?.label.toLowerCase() ?? "props";
   const sideWord = byId[market]?.kind === "yesno" ? (side === "over" ? "yes" : "no") : side === "over" ? "overs" : "unders";
@@ -91,14 +88,20 @@ export function Home() {
     <div>
       <div className="sticky top-14 z-20 bg-bg">
         <MarketTabs />
-        <WeekBar slate={slate} />
       </div>
 
-      <div className="flex items-center justify-between gap-3 px-4 pt-4 text-xs text-ink-3">
-        <span>
-          {viewing} · <Num>{String(sched.games.length)}</Num> games · <Num>{dayProps.toLocaleString("en-AU")}</Num> props
+      <div className="flex items-center justify-between gap-3 px-4 pt-3 text-xs text-ink-3">
+        <button
+          onClick={() => open("games")}
+          className="inline-flex h-9 items-center gap-1.5 rounded-[6px] border border-line-2 px-3 text-sm text-ink-2 hover:text-ink"
+          aria-label="Pick games"
+        >
+          <span><Num>{String(sched.games.length)}</Num> games</span> <ChevronDown size={14} className="opacity-60" />
+        </button>
+        <span className="text-right">
+          {viewing} · <Num>{dayProps.toLocaleString("en-AU")}</Num> props
+          <span className="block">updated {relTime(slate.generatedAt)}</span>
         </span>
-        <span>updated {relTime(slate.generatedAt)}</span>
       </div>
 
       <section className="pt-4">
@@ -150,7 +153,7 @@ export function Home() {
           {sched.games.map((g) => (
             <li key={g.id} className="border-b border-line sm:odd:border-r lg:border-r">
               <button
-                onClick={() => { setDay(usDay(g.startsAt), sched.allWeek); setGames([g.id]); nav("/props"); }}
+                onClick={() => { setGames([g.id]); nav("/props"); }}
                 className="group flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-card"
               >
                 <div className="min-w-0 flex-1">
@@ -177,6 +180,7 @@ export function Home() {
       </section>
 
       <CheatSheet slate={slate} />
+      <GamesSheet slate={slate} />
       <MarketsSheet />
     </div>
   );

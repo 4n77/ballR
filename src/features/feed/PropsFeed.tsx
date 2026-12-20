@@ -14,9 +14,7 @@ import { useFeedProps } from "./useFeedProps";
 import { CheatSheet, FilterSheet, GamesSheet, SortSheet } from "./FeedSheets";
 import { MarketsSheet } from "./MarketsSheet";
 import { MarketTabs } from "./MarketTabs";
-import { WeekBar } from "./WeekBar";
 import { useSchedule } from "./useSchedule";
-import { dayMonthLabel, dayName, weekLabel } from "@/lib/week";
 import type { Slate } from "@/data/types";
 
 const PAGE = 24;
@@ -24,7 +22,7 @@ const PAGE = 24;
 export function CheatSheetBanner({ slate }: { slate: Slate }) {
   const open = useUi((s) => s.open);
   const s = useSchedule(slate);
-  const day = s.allWeek ? `week of ${weekLabel(s.monday)}` : `${dayName(s.day)} ${dayMonthLabel(s.day)}`;
+  const day = s.label;
   return (
     <button
       onClick={() => open("cheatsheet")}
@@ -68,8 +66,16 @@ export function PropsFeed() {
   const [limit, setLimit] = useState(PAGE);
   const sentinel = useRef<HTMLDivElement>(null);
   const filters = filterCount(feed);
+  // Table view is for wider screens; phones always get cards.
+  const [wide, setWide] = useState(() => window.matchMedia("(min-width: 640px)").matches);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 640px)");
+    const on = () => setWide(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
 
-  useEffect(() => setLimit(PAGE), [market, games, sched.day, sched.allWeek, sort, props.length]);
+  useEffect(() => setLimit(PAGE), [market, games, sort, props.length]);
   useEffect(() => {
     const el = sentinel.current;
     if (!el) return;
@@ -85,21 +91,25 @@ export function PropsFeed() {
     <div>
       <div className="sticky top-14 z-20 bg-bg">
         <MarketTabs />
-        {slate && <WeekBar slate={slate} />}
         <div className="flex items-center gap-2 py-2.5 pr-4">
         <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pl-4">
-          <Pill onClick={() => open("sort")} active={sort !== "edge"} aria-label="Sort">
-            <ArrowUpDown size={14} /> {SORTS.find((s) => s.value === sort)?.short ?? "Sort"}
+          <Pill onClick={() => open("games")} active={!sched.isDefault} aria-label="Pick games">
+            <span><Num>{String(sched.games.length)}</Num> games</span>
             <ChevronDown size={14} className="opacity-60" />
           </Pill>
-          <Pill onClick={() => open("filter")} active={filters > 0}>
-            <SlidersHorizontal size={14} /> Filter{filters ? ` · ${filters}` : ""}
+          <Pill onClick={() => open("filter")} active={filters > 0} aria-label="Filter">
+            <SlidersHorizontal size={14} /> <span className="hidden sm:inline">Filter</span>{filters ? <Num>{String(filters)}</Num> : null}
           </Pill>
         </div>
-          <SideToggle />
-          <IconButton label={view === "cards" ? "Table view" : "Card view"} onClick={() => setView(view === "cards" ? "table" : "cards")} className="shrink-0 border border-line-2">
-            {view === "cards" ? <Table2 size={16} /> : <LayoutList size={16} />}
-          </IconButton>
+          <Pill onClick={() => open("sort")} active={sort !== "edge"} aria-label="Sort">
+            <ArrowUpDown size={14} /> {SORTS.find((s) => s.value === sort)?.short ?? "Sort"}
+          </Pill>
+          <SideToggle compact />
+          <span className="hidden shrink-0 sm:block">
+            <IconButton label={view === "cards" ? "Table view" : "Card view"} onClick={() => setView(view === "cards" ? "table" : "cards")} className="border border-line-2">
+              {view === "cards" ? <Table2 size={16} /> : <LayoutList size={16} />}
+            </IconButton>
+          </span>
         </div>
       </div>
 
@@ -109,11 +119,8 @@ export function PropsFeed() {
         <>
           <CheatSheetBanner slate={slate} />
           <div className="flex items-center justify-between gap-3 px-4 pt-3 pb-2 text-xs text-ink-3">
-            <span><Num>{props.length.toLocaleString("en-AU")}</Num> props · updated {relTime(slate.generatedAt)}</span>
-            <Pill onClick={() => open("games")} active={sched.gameIds.size < sched.games.length} className="h-8 text-xs">
-              {sched.gameIds.size < sched.games.length ? `${sched.gameIds.size} of ${sched.games.length} games` : `All ${sched.games.length} games`}
-              <ChevronDown size={14} className="opacity-60" />
-            </Pill>
+            <span>{sched.label} · <Num>{props.length.toLocaleString("en-AU")}</Num> props</span>
+            <span>updated {relTime(slate.generatedAt)}</span>
           </div>
           {slate && <FilterChips slate={slate} />}
           {props.length === 0 ? (
@@ -123,7 +130,7 @@ export function PropsFeed() {
               action={<Button onClick={() => { useFeed.getState().resetFilters(); useFeed.getState().setGames([]); }}>Reset filters</Button>}
             />
           ) : (
-            view === "table" ? (
+            view === "table" && wide ? (
               <div className="border-t border-line"><PropTable props={props.slice(0, limit)} slate={slate} /></div>
             ) : <div className="border-t border-line lg:grid lg:grid-cols-2 lg:[&>*:nth-child(odd)]:border-r">
               {props.slice(0, limit).map((p) => (
@@ -169,9 +176,24 @@ function FilterChips({ slate }: { slate: Slate }) {
 }
 
 /** Over/under switch for the whole board. The player page uses the same setting. */
-export function SideToggle() {
+export function SideToggle({ compact }: { compact?: boolean }) {
   const side = useSide((s) => s.side);
   const setSide = useSide((s) => s.setSide);
+  if (compact) {
+    // One button that flips between over and under; the colour says which is on.
+    return (
+      <button
+        onClick={() => setSide(side === "over" ? "under" : "over")}
+        aria-label={`Showing ${side}s. Switch to ${side === "over" ? "under" : "over"}`}
+        className={cn(
+          "inline-flex h-9 shrink-0 items-center gap-1 rounded-full px-3 text-xs transition-colors",
+          side === "over" ? "bg-pos text-bg" : "bg-neg text-bg",
+        )}
+      >
+        {side === "over" ? "Over" : "Under"} <ArrowUpDown size={12} />
+      </button>
+    );
+  }
   return (
     <div role="radiogroup" aria-label="Side" className="inline-flex h-9 shrink-0 rounded-full border border-line-2 p-0.5">
       {(["over", "under"] as const).map((s) => (

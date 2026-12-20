@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Check, X } from "lucide-react";
 import { Sheet } from "@/components/Sheet";
@@ -11,9 +11,8 @@ import { useUi } from "@/store/ui";
 import { useAdapter, useMarkets } from "@/data/hooks";
 import { useTimeZone } from "@/store/settings";
 import { cn } from "@/lib/cn";
-import { formatLine, tipOff } from "@/lib/format";
-import { dayMonthLabel, dayName, usDay, weekLabel } from "@/lib/week";
-import { useSchedule } from "./useSchedule";
+import { formatLine } from "@/lib/format";
+import { dayHeading, localDay, useSchedule } from "./useSchedule";
 import type { Slate } from "@/data/types";
 
 export function SortSheet() {
@@ -175,70 +174,89 @@ export function FilterSheet({ count, slate }: { count: number; slate: Slate }) {
   );
 }
 
+/** Pick games from every upcoming game, grouped by day in your time zone. Applies on "Show games". */
 export function GamesSheet({ slate }: { slate: Slate }) {
   const open = useUi((s) => s.sheet === "games");
   const close = useUi((s) => s.close);
   const setGames = useFeed((s) => s.setGames);
   const sched = useSchedule(slate);
   const tz = useTimeZone();
-  const inView = sched.games;
-  const picked = inView.filter((g) => sched.gameIds.has(g.id)).map((g) => g.id);
-  const all = picked.length === inView.length;
-  const toggle = (id: string) => {
-    const base = all ? [] : picked;
-    const next = base.includes(id) ? base.filter((g) => g !== id) : [...base, id];
-    setGames(next.length === inView.length ? [] : next);
-  };
+  const [draft, setDraft] = useState<Set<string>>(new Set());
+  // Start from what the board shows each time the sheet opens.
+  useEffect(() => { if (open) setDraft(new Set(sched.gameIds)); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const total = sched.all.length;
+  const allOn = draft.size === total;
+  const toggle = (ids: string[], on: boolean) => setDraft((d) => {
+    const next = new Set(d);
+    ids.forEach((id) => (on ? next.add(id) : next.delete(id)));
+    return next;
+  });
   const byDay = useMemo(() => {
-    const m = new Map<string, typeof inView>();
-    for (const g of inView) {
-      const d = usDay(g.startsAt);
-      const k = `${dayName(d)} ${dayMonthLabel(d)}`;
+    const m = new Map<string, Slate["games"]>();
+    for (const g of sched.all) {
+      const k = localDay(g.startsAt, tz);
       m.set(k, [...(m.get(k) ?? []), g]);
     }
-    return [...m.entries()];
-  }, [inView]);
+    return [...m.values()];
+  }, [sched.all, tz]);
+  const apply = () => { setGames([...draft]); close(); };
+  const time = (iso: string) => new Intl.DateTimeFormat("en-AU", { hour: "numeric", minute: "2-digit", timeZone: tz }).format(new Date(iso)).toUpperCase();
+
   return (
     <Sheet
       open={open}
       onClose={close}
       title="Games"
-      subtitle={`${all ? `All ${inView.length} games` : `${picked.length} of ${inView.length} selected`} · ${sched.allWeek ? `week of ${weekLabel(sched.monday)}` : `${dayName(sched.day)} ${dayMonthLabel(sched.day)}`} (US dates)`}
       footer={
-        <div className="grid grid-cols-2 gap-2">
-          <Button size="lg" onClick={() => setGames([])}>All games</Button>
-          <Button size="lg" variant="primary" onClick={close}>Done</Button>
-        </div>
+        <Button size="lg" variant="primary" className="w-full" disabled={!draft.size} onClick={apply}>
+          {!draft.size ? "Pick at least one game" : allOn ? "Show all games" : `Show ${draft.size} game${draft.size === 1 ? "" : "s"}`}
+        </Button>
       }
     >
-      {byDay.map(([day, list]) => (
-        <section key={day} className="mb-4">
-          <h4 className="label mb-1.5">{day}</h4>
-          <ul>
-            {list.map((g) => {
-              const on = all || picked.includes(g.id);
-              return (
-                <li key={g.id}>
-                  <button onClick={() => toggle(g.id)} className="flex w-full items-center gap-3 border-b border-line py-3 text-left last:border-b-0">
-                    <span
-                      className={cn(
-                        "flex h-5 w-5 items-center justify-center rounded-[5px] border transition-colors",
-                        on ? "border-accent bg-accent text-accent-ink" : "border-line-2",
-                      )}
+      <div className="mb-4 grid grid-cols-2 gap-2">
+        <Button size="lg" disabled={!draft.size} onClick={() => setDraft(new Set())}>Clear all</Button>
+        <Button size="lg" disabled={allOn} onClick={() => setDraft(new Set(sched.all.map((g) => g.id)))}>Select all</Button>
+      </div>
+      {byDay.map((list) => {
+        const ids = list.map((g) => g.id);
+        const dayOn = ids.every((id) => draft.has(id));
+        return (
+          <section key={ids[0]} className="mb-5">
+            <div className="mb-2 flex items-baseline justify-between px-1">
+              <h4 className="text-sm text-ink-3">{dayHeading(list[0].startsAt, tz)}</h4>
+              <button onClick={() => toggle(ids, !dayOn)} className="text-xs text-ink-3 hover:text-accent">
+                {dayOn ? "Clear day" : "Select day"}
+              </button>
+            </div>
+            <ul className="overflow-hidden rounded-[10px] bg-card-2">
+              {list.map((g) => {
+                const on = draft.has(g.id);
+                const away = slate.teams[g.awayId], home = slate.teams[g.homeId];
+                return (
+                  <li key={g.id} className="border-b border-line last:border-b-0">
+                    <button
+                      onClick={() => toggle([g.id], !on)}
+                      aria-pressed={on}
+                      className="flex w-full items-center gap-3 px-3 py-3 text-left transition-colors hover:bg-card-3"
                     >
-                      {on && <Check size={13} strokeWidth={3} />}
-                    </span>
-                    <span className="flex-1 text-base text-ink">
-                      {slate.teams[g.awayId].abbr} <span className="text-ink-3">@</span> {slate.teams[g.homeId].abbr}
-                    </span>
-                    <span className="text-sm text-ink-3">{tipOff(g.startsAt, tz)}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
+                      <span className={cn("w-5 shrink-0", on ? "text-accent" : "text-transparent")}><Check size={18} strokeWidth={2.5} /></span>
+                      <span className={cn("flex shrink-0 items-center gap-1", !on && "opacity-50")}>
+                        <TeamLogo team={away} size={22} />
+                        <TeamLogo team={home} size={22} />
+                      </span>
+                      <span className={cn("min-w-0 flex-1 text-[15px] leading-5", on ? "text-ink" : "text-ink-3")}>
+                        <span className="block truncate">{away.city} {away.name}</span>
+                        <span className="block truncate">{home.city} {home.name}</span>
+                      </span>
+                      <span className="shrink-0 text-sm text-ink-3">{time(g.startsAt)}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
     </Sheet>
   );
 }

@@ -29,17 +29,12 @@ export interface FeedPreset {
 
 interface FeedState extends FeedFilters {
   market: string; // "multi" or a market id
-  /** US date (yyyy-mm-dd) being viewed; null = the next game day. */
-  day: string | null;
-  /** Show every game in the viewed day's week instead of one day. */
-  allWeek: boolean;
-  games: string[]; // selected game ids within the day or week; empty = all
+  games: string[]; // picked game ids; empty = the next game day
   sort: SortKey;
   view: "cards" | "table";
   presets: FeedPreset[];
   setMarket: (m: string) => void;
   setGames: (g: string[]) => void;
-  setDay: (day: string | null, allWeek?: boolean) => void;
   setSort: (s: SortKey) => void;
   setView: (v: "cards" | "table") => void;
   setFilter: (f: Partial<FeedFilters>) => void;
@@ -65,15 +60,12 @@ export const useFeed = create<FeedState>()(
     (set, get) => ({
       ...EMPTY_FEED_FILTERS,
       market: "multi",
-      day: null,
-      allWeek: false,
       games: [],
       sort: "edge",
       view: "cards",
       presets: [],
       setMarket: (market) => set({ market }),
       setGames: (games) => set({ games }),
-      setDay: (day, allWeek = false) => set({ day, allWeek, games: [] }),
       setSort: (sort) => set({ sort }),
       setView: (view) => set({ view }),
       setFilter: (f) => set(f),
