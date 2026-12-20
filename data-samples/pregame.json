@@ -1,0 +1,41 @@
+{
+  "status": 200,
+  "body": {
+    "event_id": 10168,
+    "home_team": {
+      "id": 20,
+      "name": "Los Angeles Clippers",
+      "short_name": "Clippers",
+      "country_code": "US"
+    },
+    "away_team": {
+      "id": 21,
+      "name": "Sacramento Kings",
+      "short_name": "Kings",
+      "country_code": "US"
+    },
+    "home_coach": null,
+    "away_coach": null,
+    "venue": null,
+    "home_standing": {
+      "position": 28,
+      "matches": 26,
+      "wins": 5,
+      "losses": 21,
+      "percentage": 0.192,
+      "scores_for": 2816,
+      "scores_against": 2992
+    },
+    "away_standing": {
+      "position": 30,
+      "matches": 26,
+      "wins": 4,
+      "losses": 22,
+      "percentage": 0.154,
+      "scores_for": 2776,
+      "scores_against": 3071
+    },
+    "streaks": null,
+    "featured_players": []
+  }
+}

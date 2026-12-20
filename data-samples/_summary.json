@@ -1,0 +1,11 @@
+{
+  "hasKey": true,
+  "nba": {
+    "id": 1,
+    "name": "NBA",
+    "country": "USA",
+    "country_code": "US",
+    "is_active": true,
+    "priority": 100
+  }
+}

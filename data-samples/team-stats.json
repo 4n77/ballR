@@ -1,0 +1,404 @@
+{
+  "status": 200,
+  "body": {
+    "event_id": 8684,
+    "home_team": {
+      "id": 1,
+      "name": "Denver Nuggets",
+      "short_name": "Nuggets",
+      "country_code": "US"
+    },
+    "away_team": {
+      "id": 13,
+      "name": "Los Angeles Lakers",
+      "short_name": "Lakers",
+      "country_code": "US"
+    },
+    "statistics": [
+      {
+        "groups": [
+          {
+            "groupName": "Scoring",
+            "statisticsItems": [
+              {
+                "key": "freeThrowsScored",
+                "away": "28/35 (80%)",
+                "home": "18/24 (75%)",
+                "name": "Free throws",
+                "awayTotal": 35,
+                "awayValue": 28,
+                "homeTotal": 24,
+                "homeValue": 18,
+                "valueType": "team",
+                "renderType": 3,
+                "compareCode": 2,
+                "statisticsType": "positive"
+              },
+              {
+                "key": "twoPointersScored",
+                "away": "25/44 (56%)",
+                "home": "26/52 (50%)",
+                "name": "2 pointers",
+                "awayTotal": 44,
+                "awayValue": 25,
+                "homeTotal": 52,
+                "homeValue": 26,
+                "valueType": "team",
+                "renderType": 3,
+                "compareCode": 2,
+                "statisticsType": "positive"
+              },
+              {
+                "key": "threePointersScored",
+                "away": "12/34 (35%)",
+                "home": "12/31 (38%)",
+                "name": "3 pointers",
+                "awayTotal": 34,
+                "awayValue": 12,
+                "homeTotal": 31,
+                "homeValue": 12,
+                "valueType": "team",
+                "renderType": 3,
+                "compareCode": 1,
+                "statisticsType": "positive"
+              }
+            ]
+          },
+          {
+            "groupName": "Other",
+            "statisticsItems": [
+              {
+                "key": "rebounds",
+                "away": "43",
+                "home": "39",
+                "name": "Rebounds",
+                "awayValue": 43,
+                "homeValue": 39,
+                "valueType": "event",
+                "renderType": 2,
+                "compareCode": 2,
+                "statisticsType": "positive"
+              },
+              {
+                "key": "defensiveRebounds",
+                "away": "35",
+                "home": "29",
+                "name": "Defensive rebounds",
+                "awayValue": 35,
+                "homeValue": 29,
+                "valueType": "event",
+                "renderType": 1,
+                "compareCode": 2,
+                "statisticsType": "positive"
+              },
+              {
+                "key": "offensiveRebounds",
+                "away": "8",
+                "home": "10",
+                "name": "Offensive rebounds",
+                "awayValue": 8,
+                "homeValue": 10,
+                "valueType": "event",
+                "renderType": 1,
+                "compareCode": 1,
+                "statisticsType": "positive"
+              }
+            ]
+          },
+          {
+            "groupName": "Lead",
+            "statisticsItems": [
+              {
+                "key": "maxPointsInARow",
+                "away": "10",
+                "home": "7",
+                "name": "Max points in a row",
+                "awayValue": 10,
+                "homeValue": 7,
+                "valueType": "event",
+                "renderType": 1,
+                "compareCode": 2,
+                "statisticsType": "positive"
+              },
+              {
+                "key": "timeSpentInLead",
+                "away": "12:35",
+                "home": "31:12",
+                "name": "Time spent in lead",
+                "awayTotal": 2880,
+                "awayValue": 755,
+                "homeTotal": 2880,
+                "homeValue": 1872,
+                "valueType": "time",
+                "renderType": 1,
+                "compareCode": 1,
+                "statisticsType": "positive"
+              },
+              {
+                "key": "biggestLead",
+                "away": "8",
+                "home": "10",
+                "name": "Biggest lead",
+                "awayValue": 8,
+                "homeValue": 10,
+                "valueType": "event",
+                "renderType": 1,
+                "compareCode": 1,
+                "statisticsType": "positive"
+              }
+            ]
+          }
+        ],
+        "period": "ALL"
+      },
+      {
+        "groups": [
+          {
+            "groupName": "Scoring",
+            "statisticsItems": [
+              {
+                "key": "freeThrowsScored",
+                "away": "3/4 (75%)",
+                "home": "4/4 (100%)",
+                "name": "Free throws",
+                "awayTotal": 4,
+                "awayValue": 3,
+                "homeTotal": 4,
+                "homeValue": 4,
+                "valueType": "team",
+                "renderType": 3,
+                "compareCode": 1,
+                "statisticsType": "positive"
+              },
+              {
+                "key": "twoPointersScored",
+                "away": "7/12 (58%)",
+                "home": "9/15 (60%)",
+                "name": "2 pointers",
+                "awayTotal": 12,
+                "awayValue": 7,
+                "homeTotal": 15,
+                "homeValue": 9,
+                "valueType": "team",
+                "renderType": 3,
+                "compareCode": 1,
+                "statisticsType": "positive"
+              },
+              {
+                "key": "threePointersScored",
+                "away": "3/10 (30%)",
+                "home": "4/8 (50%)",
+                "name": "3 pointers",
+                "awayTotal": 10,
+                "awayValue": 3,
+                "homeTotal": 8,
+                "homeValue": 4,
+                "valueType": "team",
+                "renderType": 3,
+                "compareCode": 1,
+                "statisticsType": "positive"
+              }
+            ]
+          },
+          {
+            "groupName": "Other",
+            "statisticsItems": [
+              {
+                "key": "rebounds",
+                "away": "7",
+                "home": "14",
+                "name": "Rebounds",
+                "awayValue": 7,
+                "homeValue": 14,
+                "valueType": "event",
+                "renderType": 2,
+                "compareCode": 1,
+                "statisticsType": "positive"
+              },
+              {
+                "key": "defensiveRebounds",
+                "away": "5",
+                "home": "10",
+                "name": "Defensive rebounds",
+                "awayValue": 5,
+                "homeValue": 10,
+                "valueType": "event",
+                "renderType": 1,
+                "compareCode": 1,
+                "statisticsType": "positive"
+              },
+              {
+                "key": "offensiveRebounds",
+                "away": "2",
+                "home": "4",
+                "name": "Offensive rebounds",
+                "awayValue": 2,
+                "homeValue": 4,
+                "valueType": "event",
+                "renderType": 1,
+                "compareCode": 1,
+                "statisticsType": "positive"
+              }
+            ]
+          },
+          {
+            "groupName": "Lead",
+            "statisticsItems": [
+              {
+                "key": "timeSpentInLead",
+                "away": "0:16",
+                "home": "11:38",
+                "name": "Time spent in lead",
+                "awayTotal": 720,
+                "awayValue": 16,
+                "homeTotal": 720,
+                "homeValue": 698,
+                "valueType": "time",
+                "renderType": 1,
+                "compareCode": 1,
+                "statisticsType": "positive"
+              },
+              {
+                "key": "biggestLead",
+                "away": "1",
+                "home": "10",
+                "name": "Biggest lead",
+                "awayValue": 1,
+                "homeValue": 10,
+                "valueType": "event",
+                "renderType": 1,
+                "compareCode": 1,
+                "statisticsType": "positive"
+              }
+            ]
+          }
+        ],
+        "period": "1Q"
+      },
+      {
+        "groups": [
+          {
+            "groupName": "Scoring",
+            "statisticsItems": [
+              {
+                "key": "freeThrowsScored",
+                "away": "9/11 (81%)",
+                "home": "5/7 (71%)",
+                "name": "Free throws",
+                "awayTotal": 11,
+                "awayValue": 9,
+                "homeTotal": 7,
+                "homeValue": 5,
+                "valueType": "team",
+                "renderType": 3,
+                "compareCode": 2,
+                "statisticsType": "positive"
+              },
+              {
+                "key": "twoPointersScored",
+                "away": "7/14 (50%)",
+                "home": "6/14 (42%)",
+                "name": "2 pointers",
+                "awayTotal": 14,
+                "awayValue": 7,
+                "homeTotal": 14,
+                "homeValue": 6,
+                "valueType": "team",
+                "renderType": 3,
+                "compareCode": 2,
+                "statisticsType": "positive"
+              },
+              {
+                "key": "threePointersScored",
+                "away": "4/10 (40%)",
+                "home": "3/7 (42%)",
+                "name": "3 pointers",
+                "awayTotal": 10,
+                "awayValue": 4,
+                "homeTotal": 7,
+                "homeValue": 3,
+                "valueType": "team",
+                "renderType": 3,
+                "compareCode": 1,
+                "statisticsType": "positive"
+              }
+            ]
+          },
+          {
+            "groupName": "Other",
+            "statisticsItems": [
+              {
+                "key": "rebounds",
+                "away": "15",
+                "home": "12",
+                "name": "Rebounds",
+                "awayValue": 15,
+                "homeValue": 12,
+                "valueType": "event",
+                "renderType": 2,
+                "compareCode": 2,
+                "statisticsType": "positive"
+              },
+              {
+                "key": "defensiveRebounds",
+                "away": "11",
+                "home": "9",
+                "name": "Defensive rebounds",
+                "awayValue": 11,
+                "homeValue": 9,
+                "valueType": "event",
+                "renderType": 1,
+                "compareCode": 2,
+                "statisticsType": "positive"
+              },
+              {
+                "key": "offensiveRebounds",
+                "away": "4",
+                "home": "3",
+                "name": "Offensive rebounds",
+                "awayValue": 4,
+                "homeValue": 3,
+                "valueType": "event",
+                "renderType": 1,
+                "compareCode": 2,
+                "statisticsType": "positive"
+              }
+            ]
+          },
+          {
+            "groupName": "Lead",
+            "statisticsItems": [
+              {
+                "key": "timeSpentInLead",
+                "away": "6:04",
+                "home": "5:31",
+                "name": "Time spent in lead",
+                "awayTotal": 720,
+                "awayValue": 364,
+                "homeTotal": 720,
+                "homeValue": 331,
+                "valueType": "time",
+                "renderType": 1,
+                "compareCode": 2,
+                "statisticsType": "positive"
+              },
+              {
+                "key": "biggestLead",
+                "away": "8",
+                "home": "8",
+                "name": "Biggest lead",
+                "awayValue": 8,
+                "homeValue": 8,
+                "valueType": "event",
+                "renderType": 1,
+                "compareCode": 3,
+                "statisticsType": "positive"
+              }
+            ]
+          }
+        ],
+        "period": "2Q"
+      }
+    ]
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "status": 200,
+  "body": {
+    "count": 107,
+    "next": "https://sports.bzzoiro.com/basketball/api/v2/predictions/?league=1&limit=2&offset=2",
+    "previous": null,
+    "results": [
+      {
+        "event_id": 8688,
+        "event_date": "2026-12-20T23:00:00+00:00",
+        "league": {
+          "id": 1,
+          "name": "NBA",
+          "country": "USA"
+        },
+        "home_team": {
+          "id": 26,
+          "name": "Miami Heat",
+          "short_name": "Heat",
+          "country_code": "US"
+        },
+        "away_team": {
+          "id": 21,
+          "name": "Sacramento Kings",
+          "short_name": "Kings",
+          "country_code": "US"
+        },
+        "home_team_name": "Miami Heat",
+        "away_team_name": "Sacramento Kings",
+        "prob_home_win": 0.7833,
+        "prob_away_win": 0.2167,
+        "prob_over_205": 0.8657,
+        "prob_over_215": 0.6574,
+        "prob_over_225": 0.4471,
+        "prob_favorite_wins": 0.8395,
+        "predicted_winner_id": 26,
+        "predicted_winner_name": "Miami Heat",
+        "confidence": "very_high",
+        "confidence_score": 0.567,
+        "elo_home": 1659.6,
+        "elo_away": 1189.2,
+        "model_version": "catboost-v1 (tier1)",
+        "created_at": "2026-12-06T23:35:11.404873+00:00",
+        "is_correct": null
+      },
+      {
+        "event_id": 8700,
+        "event_date": "2026-12-22T01:00:00+00:00",
+        "league": {
+          "id": 1,
+          "name": "NBA",
+          "country": "USA"
+        },
+        "home_team": {
+          "id": 7,
+          "name": "San Antonio Spurs",
+          "short_name": "Spurs",
+          "country_code": "US"
+        },
+        "away_team": {
+          "id": 28,
+          "name": "Milwaukee Bucks",
+          "short_name": "Bucks",
+          "country_code": "US"
+        },
+        "home_team_name": "San Antonio Spurs",
+        "away_team_name": "Milwaukee Bucks",
+        "prob_home_win": 0.7783,
+        "prob_away_win": 0.2217,
+        "prob_over_205": 0.8662,
+        "prob_over_215": 0.6596,
+        "prob_over_225": 0.475,
+        "prob_favorite_wins": 0.7647,
+        "predicted_winner_id": 7,
+        "predicted_winner_name": "San Antonio Spurs",
+        "confidence": "very_high",
+        "confidence_score": 0.557,
+        "elo_home": 1761.2,
+        "elo_away": 1315.8,
+        "model_version": "catboost-v1 (tier1)",
+        "created_at": "2026-12-08T01:35:06.756378+00:00",
+        "is_correct": null
+      }
+    ]
+  }
+}

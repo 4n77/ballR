@@ -1,0 +1,74 @@
+{
+  "status": 200,
+  "body": {
+    "count": 8,
+    "next": null,
+    "previous": null,
+    "results": [
+      {
+        "id": 1,
+        "name": "NBA",
+        "country": "USA",
+        "country_code": "US",
+        "is_active": true,
+        "priority": 100
+      },
+      {
+        "id": 2,
+        "name": "Euroleague",
+        "country": "Europe",
+        "country_code": "",
+        "is_active": true,
+        "priority": 90
+      },
+      {
+        "id": 3,
+        "name": "Liga ACB",
+        "country": "Spain",
+        "country_code": "ES",
+        "is_active": true,
+        "priority": 80
+      },
+      {
+        "id": 4,
+        "name": "Lega A Basket",
+        "country": "Italy",
+        "country_code": "IT",
+        "is_active": true,
+        "priority": 75
+      },
+      {
+        "id": 5,
+        "name": "Germany BBL",
+        "country": "Germany",
+        "country_code": "DE",
+        "is_active": true,
+        "priority": 70
+      },
+      {
+        "id": 6,
+        "name": "Eurocup",
+        "country": "Europe",
+        "country_code": "",
+        "is_active": true,
+        "priority": 65
+      },
+      {
+        "id": 7,
+        "name": "WNBA",
+        "country": "USA",
+        "country_code": "US",
+        "is_active": true,
+        "priority": 60
+      },
+      {
+        "id": 8,
+        "name": "Serie A2",
+        "country": "Italy",
+        "country_code": "IT",
+        "is_active": true,
+        "priority": 55
+      }
+    ]
+  }
+}

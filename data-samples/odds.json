@@ -1,0 +1,13 @@
+{
+  "status": 200,
+  "body": {
+    "event_date": "2027-04-12T00:30:00+00:00",
+    "home_team_name": "Los Angeles Clippers",
+    "away_team_name": "Sacramento Kings",
+    "bookmakers_count": 0,
+    "source": "none",
+    "bookmakers": [],
+    "markets": [],
+    "event_id": 10168
+  }
+}
