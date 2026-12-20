@@ -16,6 +16,7 @@ export const useMarketPrefs = create<MarketPrefs>()(
       save: (sport, order, hidden) =>
         set((s) => ({ order: { ...s.order, [sport]: order }, hidden: { ...s.hidden, [sport]: hidden } })),
     }),
-    { name: "ballr.markets", version: 1 },
+    // Version 2 resets saved orders so every market shows, points, rebounds and assists first.
+    { name: "ballr.markets", version: 2, migrate: () => ({ order: {}, hidden: {} }) as unknown as MarketPrefs },
   ),
 );

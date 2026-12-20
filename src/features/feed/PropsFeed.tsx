@@ -1,7 +1,6 @@
 import { relTime } from "@/lib/format";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpDown, ChevronDown, ChevronRight, LayoutList, Settings2, SlidersHorizontal, Table2, X } from "lucide-react";
-import { UnderlineTabs } from "@/components/Tabs";
+import { useEffect, useRef, useState } from "react";
+import { ArrowUpDown, ChevronDown, ChevronRight, LayoutList, SlidersHorizontal, Table2, X } from "lucide-react";
 import { Button, Empty, IconButton, Num, Pill, Skeleton } from "@/components/ui";
 import { useMarkets, useSlate } from "@/data/hooks";
 import { EMPTY_FEED_FILTERS, filterCount, useFeed } from "@/store/feed";
@@ -14,6 +13,7 @@ import { PropCard } from "./PropCard";
 import { useFeedProps } from "./useFeedProps";
 import { CheatSheet, FilterSheet, GamesSheet, SortSheet } from "./FeedSheets";
 import { MarketsSheet } from "./MarketsSheet";
+import { MarketTabs } from "./MarketTabs";
 import { WeekBar } from "./WeekBar";
 import { useSchedule } from "./useSchedule";
 import { dayMonthLabel, dayName, weekLabel } from "@/lib/week";
@@ -59,9 +59,9 @@ function FeedSkeleton() {
 
 export function PropsFeed() {
   const { data: slate, loading, error } = useSlate();
-  const { visible, byId } = useMarkets();
+  const { byId } = useMarkets();
   const feed = useFeed();
-  const { market, setMarket, games, sort, view, setView } = feed;
+  const { market, games, sort, view, setView } = feed;
   const open = useUi((s) => s.open);
   const props = useFeedProps(slate);
   const sched = useSchedule(slate);
@@ -71,9 +71,6 @@ export function PropsFeed() {
 
   useEffect(() => setLimit(PAGE), [market, games, sched.day, sched.allWeek, sort, props.length]);
   useEffect(() => {
-    if (market !== "multi" && !visible.some((m) => m.id === market)) setMarket("multi");
-  }, [visible, market, setMarket]);
-  useEffect(() => {
     const el = sentinel.current;
     if (!el) return;
     const io = new IntersectionObserver((e) => e[0].isIntersecting && setLimit((l) => l + PAGE), { rootMargin: "600px" });
@@ -81,26 +78,13 @@ export function PropsFeed() {
     return () => io.disconnect();
   }, [props.length]);
 
-  const tabs = useMemo(
-    () => [{ value: "multi", label: <span className="inline-flex items-center gap-1">Multi market · {visible.length}</span> }, ...visible.map((m) => ({ value: m.id, label: m.label }))],
-    [visible],
-  );
 
   if (error) return <Empty title="Couldn't load the slate" body={error.message} />;
 
   return (
     <div>
       <div className="sticky top-14 z-20 bg-bg">
-        <UnderlineTabs
-          value={market}
-          onChange={setMarket}
-          items={tabs}
-          trailing={
-            <IconButton label="Customise markets" onClick={() => open("markets")}>
-              <Settings2 size={18} />
-            </IconButton>
-          }
-        />
+        <MarketTabs />
         {slate && <WeekBar slate={slate} />}
         <div className="flex items-center gap-2 py-2.5 pr-4">
         <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pl-4">
