@@ -12,7 +12,7 @@ import type { MarketDef, Movement, PlayerDetail, Prop } from "@/data/types";
  * Player prop prices are not in the data source, so this shows the model's fair price for the prop
  * and the real bookmaker prices for the game itself.
  */
-export function OddsSection({ data, prop, market }: { data: PlayerDetail; prop: Prop; market: MarketDef }) {
+export function OddsSection({ data, prop, market }: { data: PlayerDetail; prop: Prop | null; market: MarketDef }) {
   const adapter = useAdapter();
   const fmt = useSettings((s) => s.oddsFormat);
   const [tab, setTab] = useState("ml");
@@ -31,11 +31,13 @@ export function OddsSection({ data, prop, market }: { data: PlayerDetail; prop: 
             No bookmaker prices for player props in this data. The line is the model line and the prices are its fair odds, with no margin.
           </p>
         </div>
-        <div className={cn("grid border-t border-line text-sm", yes ? "grid-cols-2" : "grid-cols-3")}>
+        {!prop ? (
+          <p className="border-t border-line px-4 py-4 text-sm text-ink-3">He does not reach the model's minimum for this market, so it has no fair price tonight.</p>
+        ) : <div className={cn("grid border-t border-line text-sm", yes ? "grid-cols-2" : "grid-cols-3")}>
           {!yes && <Stat k="Model line" v={<Num>{formatLine(prop.line)}</Num>} />}
           <Stat k={yes ? "Fair yes" : "Fair over"} v={<Num>{formatOdds(prop.over, fmt)}</Num>} />
           <Stat k={yes ? "Fair no" : "Fair under"} v={<Num>{formatOdds(prop.under, fmt)}</Num>} />
-        </div>
+        </div>}
       </Card>
 
       <Card>

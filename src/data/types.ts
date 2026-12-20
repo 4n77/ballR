@@ -1,3 +1,4 @@
+import type { GameRecord } from "@/stats/engine";
 /* Sport-agnostic domain types. Every sport adapter maps its source data onto these. */
 
 export type SportId = "nba" | "nfl" | "tennis" | "soccer" | "afl" | "nhl" | "mlb" | "cricket";
@@ -22,6 +23,7 @@ export interface Team {
   name: string;
   city: string;
   abbr: string;
+  logo?: string;
 }
 
 export interface Player {
@@ -30,8 +32,11 @@ export interface Player {
   teamId: string;
   position: string;
   height: string;
+  heightCm: number | null;
   number: number;
   role: "starter" | "bench";
+  slug: string;
+  photo: string | null;
 }
 
 export interface Game {
@@ -83,6 +88,12 @@ export interface Prop {
   prices: BookPrice[];
   l10: { value: number; hit: boolean; date: string; opp: string }[]; // oldest first
   hits: number;
+  /** Hit rate at this line against tonight's opponent, all seasons. */
+  h2h: { n: number; rate: number };
+  /** Current run: positive for consecutive overs, negative for unders. */
+  streak: number;
+  /** Last-10 average minus the line. */
+  diff: number;
   /** Hit rate over the line for each window (0 to 1). */
   rates: { l5: number; l10: number; l20: number; szn: number };
   /** Up to the last 20 results, oldest first. */
@@ -200,5 +211,23 @@ export interface PlayerDetail {
   opponent: Team;
   props: Prop[];
   averages: Record<"szn" | "l10", { games: number; stats: StatLine }>;
-  log: GameLogEntry[]; // newest first
+  log: GameLogEntry[]; // newest first, this season
+  games: GameRecord[]; // newest first, both seasons
+  teammates: string[]; // player ids who shared the floor with him in these games
+}
+
+export type DvpGroupBy = "pos" | "style";
+
+export interface DvpTeamRow {
+  teamId: string;
+  games: number;
+  pace: number;
+  paceRank: number;
+  stats: Record<string, { allowed: number; rank: number; vsLeague: number }>;
+}
+
+export interface Defender {
+  playerId: string;
+  minutes: number; // per game this season
+  reason: string;
 }

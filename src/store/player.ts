@@ -1,0 +1,65 @@
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+import { EMPTY_FILTER, type GameFilter, type Range } from "@/stats/engine";
+
+export type ChartType = "bar" | "line" | "dist";
+export type Overlay = "min" | "usg" | "fga" | "fg3a" | "dvp";
+
+export const OVERLAYS: { key: Overlay; label: string }[] = [
+  { key: "min", label: "Minutes" },
+  { key: "usg", label: "Usage %" },
+  { key: "fga", label: "FGA" },
+  { key: "fg3a", label: "3PA" },
+  { key: "dvp", label: "Opp DvP rank" },
+];
+
+export interface ChartPreset {
+  name: string;
+  range: Range;
+  type: ChartType;
+  overlays: Overlay[];
+}
+
+/** Game filters per player. Kept for the session so Back returns to the same view. */
+interface FilterState {
+  byPlayer: Record<string, GameFilter>;
+  patch: (playerId: string, p: Partial<GameFilter>) => void;
+  reset: (playerId: string) => void;
+}
+
+export const useGameFilter = create<FilterState>((set) => ({
+  byPlayer: {},
+  patch: (id, p) => set((s) => ({ byPlayer: { ...s.byPlayer, [id]: { ...(s.byPlayer[id] ?? EMPTY_FILTER), ...p } } })),
+  reset: (id) => set((s) => ({ byPlayer: { ...s.byPlayer, [id]: { ...EMPTY_FILTER, range: s.byPlayer[id]?.range ?? EMPTY_FILTER.range } } })),
+}));
+
+/** Chart settings and presets, saved on this device. */
+interface ChartPrefs {
+  type: ChartType;
+  overlays: Overlay[];
+  presets: ChartPreset[];
+  teammateMinutes: number;
+  set: (p: Partial<Pick<ChartPrefs, "type" | "overlays" | "teammateMinutes">>) => void;
+  toggleOverlay: (o: Overlay) => void;
+  savePreset: (p: ChartPreset) => void;
+  deletePreset: (name: string) => void;
+}
+
+export const useChartPrefs = create<ChartPrefs>()(
+  persist(
+    (set, get) => ({
+      type: "bar",
+      overlays: [],
+      presets: [],
+      teammateMinutes: 15,
+      set: (p) => set(p),
+      toggleOverlay: (o) => {
+        const has = get().overlays.includes(o);
+        set({ overlays: has ? get().overlays.filter((x) => x !== o) : [...get().overlays, o] });
+      },
+      savePreset: (p) => set({ presets: [...get().presets.filter((x) => x.name !== p.name), p] }),
+      deletePreset: (name) => set({ presets: get().presets.filter((x) => x.name !== name) }),
+    }),
+    { name: "ballr.chart", version: 1, partialize: ({ type, overlays, presets, teammateMinutes }) => ({ type, overlays, presets, teammateMinutes }) },
+  ),
+);

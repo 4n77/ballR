@@ -1,4 +1,8 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
+import { PlayerFace } from "@/components/media";
+import { playerHref } from "@/lib/links";
+import { useView } from "../view";
 import { AbsentTag, Card, Empty, Num, Segmented, SectionHeader, Skeleton } from "@/components/ui";
 import { useAdapter, useAsync, useSlate } from "@/data/hooks";
 import { useTimeZone } from "@/store/settings";
@@ -12,6 +16,7 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
   const { team, opponent, game, player } = data;
   const [side, setSide] = useState<string>(team.id);
   const tz = useTimeZone();
+  const view = useView();
 
   const ctx = useAsync(
     () => Promise.all([adapter.getTeamContext(team.id, game.startsAt), adapter.getTeamContext(opponent.id, game.startsAt)]),
@@ -61,7 +66,7 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
             />
           }
         />
-        <p className="px-4 pb-3 text-xs text-ink-3">Starters from the last game, then the bench player with the most minutes at each position over five games.</p>
+        <p className="px-4 pb-3 text-xs text-ink-3">Starters from the last game, then the bench player with the most minutes at each position over five games. Tap a teammate to see his games without them.</p>
         {depth.data ? (
           <div className="border-t border-line">
             <div className="grid grid-cols-[44px_1fr_1fr] border-b border-line px-4 py-2 text-[11px] text-ink-3">
@@ -75,12 +80,19 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
                 if (!id) return <span className="text-sm text-ink-3">-</span>;
                 const p = players[id];
                 const me = id === player.id;
-                return (
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span className={cn("truncate text-sm", me ? "text-accent" : "text-ink")}>{p ? shortName(p.name) : id}</span>
+                const mate = !me && p?.teamId === player.teamId;
+                const off = view.filter.without.includes(id);
+                const body = (
+                  <>
+                    <PlayerFace player={p} team={teams[p?.teamId ?? ""]} size={28} badge={false} />
+                    <span className={cn("truncate text-sm", me || off ? "text-accent" : "text-ink")}>{p ? shortName(p.name) : id}</span>
                     {inj[id] ? <AbsentTag missed={inj[id]} /> : null}
-                  </span>
+                  </>
                 );
+                const cls = "flex min-w-0 items-center gap-2 rounded-[6px] text-left";
+                if (me) return <span className={cls}>{body}</span>;
+                if (mate) return <button onClick={() => view.toggleWithout(id)} title={off ? "Remove the without filter" : `Show his games without ${p?.name}`} className={cn(cls, "hover:opacity-80")}>{body}</button>;
+                return p ? <Link to={playerHref(adapter.sport, p)} className={cn(cls, "hover:opacity-80")}>{body}</Link> : <span className={cls}>{body}</span>;
               };
               return (
                 <div key={`${slot.position}-${si}`} className="grid grid-cols-[44px_1fr_1fr] items-center gap-2 border-b border-line px-4 py-3 last:border-b-0">

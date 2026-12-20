@@ -4,6 +4,8 @@ import { useTimeZone } from "@/store/settings";
 import { shortDate, shortName, signed } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import type { PlayerDetail } from "@/data/types";
+import { PlayerFace } from "@/components/media";
+import { useView } from "../view";
 
 /**
  * The data source has no injury report. This shows regular rotation players who are missing
@@ -13,6 +15,7 @@ export function InjuriesSection({ data }: { data: PlayerDetail }) {
   const adapter = useAdapter();
   const { data: slate } = useSlate();
   const tz = useTimeZone();
+  const view = useView();
   const reports = useAsync(
     () => Promise.all([adapter.getAbsences(data.team.id), adapter.getAbsences(data.opponent.id)]),
     [data.team.id, data.opponent.id],
@@ -37,9 +40,12 @@ export function InjuriesSection({ data }: { data: PlayerDetail }) {
             <ul className="border-t border-line">
               {reports.data[idx].map((a) => {
                 const p = slate?.players[a.playerId];
+                const mate = idx === 0 && a.playerId !== data.player.id;
+                const off = view.filter.without.includes(a.playerId);
                 return (
                   <li key={a.playerId} className="border-b border-line px-4 py-3.5 last:border-b-0">
                     <div className="flex items-center gap-3">
+                      <PlayerFace player={p} team={team} size={40} />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
                           <span className={cn("truncate text-base", a.playerId === data.player.id ? "text-accent" : "text-ink")}>{p?.name ?? a.playerId}</span>
@@ -51,6 +57,14 @@ export function InjuriesSection({ data }: { data: PlayerDetail }) {
                       </div>
                       <AbsentTag missed={a.missed} />
                     </div>
+                    {mate && (
+                      <button
+                        onClick={() => view.toggleWithout(a.playerId)}
+                        className={cn("mt-2.5 h-8 rounded-[6px] border px-2.5 text-xs", off ? "border-accent text-accent" : "border-line-2 text-ink hover:border-accent")}
+                      >
+                        {off ? "Showing games without him" : `${data.player.name.split(" ").slice(-1)[0]} without him`}
+                      </button>
+                    )}
                     {a.usageImpact.length > 0 && (
                       <div className="mt-2.5 rounded-md bg-card-2 px-3 py-2">
                         <div className="label mb-1.5">Usage in games he missed</div>

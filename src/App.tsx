@@ -2,7 +2,8 @@ import { HashRouter, MemoryRouter, Route, Routes } from "react-router-dom";
 import { AppShell } from "./layout/AppShell";
 import { Home } from "./features/home/Home";
 import { PropsFeed } from "./features/feed/PropsFeed";
-import { PlayerPage } from "./features/player/PlayerPage";
+import { LegacyPlayerRedirect, PlayerPage } from "./features/player/PlayerPage";
+import { DvpPage } from "./features/dvp/DvpPage";
 import { Favourites } from "./features/favourites/Favourites";
 import { Slip } from "./features/slip/Slip";
 import { Search } from "./features/search/Search";
@@ -19,7 +20,9 @@ export default function App() {
         <Route element={<AppShell />}>
           <Route index element={<Home />} />
           <Route path="props" element={<PropsFeed />} />
-          <Route path="player/:id" element={<PlayerPage />} />
+          <Route path=":sport/player/:slug" element={<PlayerPage />} />
+          <Route path="player/:id" element={<LegacyPlayerRedirect />} />
+          <Route path=":sport/dvp" element={<DvpPage />} />
           <Route path="favourites" element={<Favourites />} />
           <Route path="slip" element={<Slip />} />
           <Route path="search" element={<Search />} />

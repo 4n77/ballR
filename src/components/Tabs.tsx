@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 /** Horizontal underline tabs that scroll on small screens and keep the active tab in view. */
@@ -12,6 +12,17 @@ export function UnderlineTabs({
   className?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [bar, setBar] = useState<{ left: number; width: number } | null>(null);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = ref.current?.querySelector<HTMLElement>(`[data-v="${CSS.escape(value)}"]`);
+      setBar(el ? { left: el.offsetLeft, width: el.offsetWidth } : null);
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    document.fonts?.ready.then(measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [value, items.length]);
   useEffect(() => {
     const strip = ref.current;
     const el = strip?.querySelector<HTMLElement>(`[data-v="${CSS.escape(value)}"]`);
@@ -21,7 +32,7 @@ export function UnderlineTabs({
   }, [value]);
   return (
     <div className={cn("flex items-stretch border-b border-line", className)}>
-      <div ref={ref} role="tablist" className="no-scrollbar flex min-w-0 flex-1 gap-5 overflow-x-auto px-4">
+      <div ref={ref} role="tablist" className="no-scrollbar relative flex min-w-0 flex-1 gap-5 overflow-x-auto px-4">
         {items.map((it) => (
           <button
             key={it.value}
@@ -35,14 +46,15 @@ export function UnderlineTabs({
             )}
           >
             {it.label}
-            <span
-              className={cn(
-                "absolute inset-x-0 -bottom-px h-0.5 bg-accent transition-opacity duration-200",
-                value === it.value ? "opacity-100" : "opacity-0",
-              )}
-            />
           </button>
         ))}
+        {bar && (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute bottom-0 left-0 h-0.5 bg-accent transition-[transform,width] duration-250 ease-[var(--ease-out)]"
+            style={{ width: bar.width, transform: `translateX(${bar.left}px)` }}
+          />
+        )}
       </div>
       {trailing && <div className="flex shrink-0 items-center border-l border-line px-2">{trailing}</div>}
     </div>

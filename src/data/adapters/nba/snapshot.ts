@@ -1,36 +1,37 @@
 /*
  * NBA data from the snapshot file public/data/nba.json, built server-side by scripts/build-data.mjs
- * from the Bzzoiro Basketball API. Every number shown in the app is derived here from real box scores.
+ * from the Bzzoiro Basketball API. Every number in the app is derived from these real box scores,
+ * through the stats engine in src/stats.
  *
  * What the source does not have, and how it is handled:
- * - Player prop lines: lines are model lines (recent form, rounded to a half point) and prices are
- *   the model's fair odds with no margin. Both are labelled as such in the UI.
- * - Injury reports: we show who is missing from the team's latest box scores instead.
- * - Shot locations and play types: not shown.
+ * - Player prop lines: model lines (src/stats/engine modelLine) with the model's fair odds, labelled.
+ * - Injury reports: rotation players missing from recent box scores instead.
+ * - Shot locations, play types, tracking data and quarter splits: not shown.
+ * - Positions come as G, F or C only.
  */
 import type {
-  Absence, DepthSlot, DvpRow, Game, GameLogEntry, GameOdds, Grade, Movement, Player, PlayerDetail, Prop,
-  RankingRow, SimilarRow, Slate, StatLine, Team, TeamContext,
+  Absence, Defender, DepthSlot, DvpGroupBy, DvpRow, DvpTeamRow, Game, GameLogEntry, GameOdds, Grade, Movement, Player,
+  PlayerDetail, Prop, RankingRow, SimilarRow, Slate, StatLine, Team, TeamContext,
 } from "../../types";
+import { modelLine, summarise, type GameRecord } from "@/stats/engine";
 import { NBA_MARKETS, NBA_MARKET_MAP, NBA_STATS, DVP_STATS } from "./markets";
-import { NBA_TEAMS, VENUES } from "./teams";
+import { NBA_TEAMS, VENUES, headshotUrl } from "./teams";
 import { hitRates } from "../../derive";
 
 /* ---------------------------------------------------------------- file format */
 
-type Row = number[];
 type Line = [string, number | null, Movement, number | null, Movement];
 interface Snapshot {
   v: number;
   generatedAt: string;
-  season: { year: number; name: string };
+  season: { year: number; name: string; start?: string };
   source: string;
   teams: { id: number; name: string; short: string }[];
   standings: Record<string, [number, number, number, number, number]>;
-  players: [number, string, string, number, number | null, string][];
-  games: [number, number, number, number, number, number][];
+  players: [number, string, string, number, number | null, string, (number | null)?][];
+  games: [number, number, number, number, number, number, (number | null)?, (number | null)?][];
   rowKeys: string[];
-  rows: Row[];
+  rows: number[][];
   upcoming: {
     id: number; ts: number; home: number; away: number; venue: string | null;
     pred: { home: number; away: number; confidence: string } | null;
@@ -49,7 +50,22 @@ const POSITIONS: Pos[] = ["G", "F", "C"];
 const STAT_KEYS = ["min", "pts", "reb", "ast", "stl", "blk", "tov", "pf", "fgm", "fga", "fg3m", "fg3a", "ftm", "fta", "oreb", "usg", "pm"];
 const DAY = 86400000;
 
-interface TeamGame { gi: number; date: string; ts: number; opp: string; home: boolean; ts_: number; os: number }
+export const POSITION_GROUPS = [
+  { key: "G", label: "Guards" }, { key: "F", label: "Forwards" }, { key: "C", label: "Centres" },
+];
+export const STYLE_GROUPS = [
+  { key: "hug", label: "High-usage guards" },
+  { key: "guard", label: "Other guards" },
+  { key: "wing", label: "Wings" },
+  { key: "stretch", label: "Stretch bigs" },
+  { key: "rim", label: "Rim bigs" },
+];
+
+interface BoxRow { pid: string; team: string; stats: StatLine; starter: boolean }
+interface TeamGame {
+  gi: number; id: string; date: string; ts: number; opp: string; home: boolean; ts_: number; os: number;
+  current: boolean; post: boolean; spread: number | null; total: number | null; rest: number | null;
+}
 interface World {
   now: number;
   generatedAt: string;
@@ -57,15 +73,17 @@ interface World {
   source: string;
   teams: Record<string, Team>;
   players: Record<string, Player>;
-  logs: Record<string, GameLogEntry[]>; // newest first, games played only
-  teamGames: Record<string, TeamGame[]>; // newest first
-  playedIn: Map<number, Set<string>>; // game index -> player ids who played
-  rowsByGame: Map<number, { pid: string; team: string; stats: StatLine; starter: boolean }[]>;
+  bySlug: Record<string, string>;
+  records: Record<string, GameRecord[]>; // newest first, both seasons
+  logs: Record<string, GameLogEntry[]>; // newest first, current season
+  teamGamesNow: Record<string, TeamGame[]>; // current season, newest first
+  playedIn: Map<number, Set<string>>;
+  rowsByGame: Map<number, BoxRow[]>;
   standings: Record<string, [number, number, number, number, number]>;
   games: Game[];
   odds: Record<string, Snapshot["upcoming"][number]>;
-  /** allowed[team][pos][stat] per game, newest first */
-  allowed: Record<string, Record<Pos, StatLine[]>>;
+  allowed: Record<DvpGroupBy, Record<string, Record<string, StatLine[]>>>; // [by][team][group] per game, newest first
+  pace: Record<string, number>;
   props: Prop[];
 }
 
@@ -87,104 +105,163 @@ const height = (cm: number | null) => {
   const inches = Math.round(cm / 2.54);
   return `${Math.floor(inches / 12)}'${inches % 12}"`;
 };
+export const slugify = (name: string) =>
+  name.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
-/** Map the API's team names onto stable three-letter ids. */
 function teamFor(name: string): Team | null {
   const n = name.toLowerCase();
   return NBA_TEAMS.find((t) => n.endsWith(t.name.toLowerCase())) ?? null;
 }
 
-function build(full: Snapshot): World {
-  // Current season only for now; older games are kept in the file for history views.
-  const cut = Date.parse((full as Snapshot & { season: { start?: string } }).season.start ?? "1970-01-01") / 1000;
-  const keep = full.games.map((g) => g[1] >= cut);
-  const remap = new Map<number, number>();
-  full.games.forEach((_, i) => keep[i] && remap.set(i, remap.size));
-  const snap: Snapshot = {
-    ...full,
-    games: full.games.filter((_, i) => keep[i]),
-    rows: full.rows.filter((r) => keep[r[0]]).map((r) => [remap.get(r[0])!, ...r.slice(1)]),
-  };
+function build(snap: Snapshot): World {
   const now = Date.parse(snap.generatedAt);
+  const seasonStart = Date.parse(snap.season.start ?? `${snap.season.year}-09-20`) / 1000;
   const tid = new Map<number, string>();
   const teams: Record<string, Team> = {};
   for (const t of snap.teams) {
-    const known = teamFor(t.name);
-    const team = known ?? { id: `t${t.id}`, abbr: t.short.slice(0, 3).toUpperCase(), city: t.name.replace(` ${t.short}`, ""), name: t.short };
+    const team = teamFor(t.name) ?? { id: `t${t.id}`, abbr: t.short.slice(0, 3).toUpperCase(), city: t.name.replace(` ${t.short}`, ""), name: t.short };
     tid.set(t.id, team.id);
     teams[team.id] = team;
   }
   const T = (id: number) => tid.get(id) ?? `t${id}`;
-
   const k = Object.fromEntries(snap.rowKeys.map((key, i) => [key, i]));
+
+  // Team schedules, both seasons. A team's games past its 82nd in a season count as postseason.
+  const teamGames: Record<string, TeamGame[]> = {};
+  const count: Record<string, number> = {};
+  snap.games.forEach(([id, ts, home, away, hs, as, spread, total], gi) => {
+    const date = new Date(ts * 1000).toISOString();
+    const current = ts >= seasonStart;
+    for (const [team, opp, isHome] of [[T(home), T(away), true], [T(away), T(home), false]] as const) {
+      const key = `${team}|${current}`;
+      count[key] = (count[key] ?? 0) + 1;
+      const line = spread ?? null;
+      (teamGames[team] ??= []).push({
+        gi, id: String(id), date, ts, opp, home: isHome, ts_: isHome ? hs : as, os: isHome ? as : hs, current, post: count[key] > 82,
+        spread: line === null ? null : isHome ? line : -line, total: total ?? null, rest: null,
+      });
+    }
+  });
+  const tgIndex = new Map<string, TeamGame>();
+  for (const [team, list] of Object.entries(teamGames)) {
+    list.reverse();
+    list.forEach((g, i) => {
+      const prev = list[i + 1];
+      const rest = prev ? Math.round((Date.parse(g.date) - Date.parse(prev.date)) / DAY) - 1 : null;
+      g.rest = rest !== null && rest <= 30 ? Math.max(0, rest) : null;
+      tgIndex.set(`${team}|${g.gi}`, g);
+    });
+  }
+  const teamGamesNow = Object.fromEntries(Object.entries(teamGames).map(([t, l]) => [t, l.filter((g) => g.current)]));
+
   const rowsByGame: World["rowsByGame"] = new Map();
   const playedIn: World["playedIn"] = new Map();
-  const logs: World["logs"] = {};
-  const starts: Record<string, boolean[]> = {};
-  const lastTeam: Record<string, string> = {};
-
-  const teamGames: World["teamGames"] = {};
-  snap.games.forEach(([, ts, home, away, hs, as], gi) => {
-    const date = new Date(ts * 1000).toISOString();
-    const h = T(home), a = T(away);
-    (teamGames[h] ??= []).push({ gi, date, ts, opp: a, home: true, ts_: hs, os: as });
-    (teamGames[a] ??= []).push({ gi, date, ts, opp: h, home: false, ts_: as, os: hs });
-  });
-  for (const list of Object.values(teamGames)) list.reverse();
-
   for (const r of snap.rows) {
     const gi = r[k.g];
-    const [, ts, home, away, hs, as] = snap.games[gi];
+    const [, , home, away] = snap.games[gi];
     const isHome = r[k.home] === 1;
-    const team = T(isHome ? home : away);
-    const opp = T(isHome ? away : home);
-    const pid = String(r[k.p]);
     const stats: StatLine = {};
     for (const key of STAT_KEYS) stats[key] = r[k[key]] ?? 0;
-    const starter = r[k.start] === 1;
+    const row = { pid: String(r[k.p]), team: T(isHome ? home : away), stats, starter: r[k.start] === 1 };
     if (!rowsByGame.has(gi)) rowsByGame.set(gi, []);
-    rowsByGame.get(gi)!.push({ pid, team, stats, starter });
-    if (stats.min <= 0) continue;
-    if (!playedIn.has(gi)) playedIn.set(gi, new Set());
-    playedIn.get(gi)!.add(pid);
-    const ts_ = isHome ? hs : as, os = isHome ? as : hs;
-    (logs[pid] ??= []).push({
-      date: new Date(ts * 1000).toISOString(), opponentId: opp, home: isHome,
-      result: ts_ > os ? "W" : "L", teamScore: ts_, oppScore: os, minutes: Math.round(stats.min), stats,
-    });
-    (starts[pid] ??= []).push(starter);
-    lastTeam[pid] = team;
+    rowsByGame.get(gi)!.push(row);
+    if (stats.min > 0) {
+      if (!playedIn.has(gi)) playedIn.set(gi, new Set());
+      playedIn.get(gi)!.add(row.pid);
+    }
   }
-  for (const id of Object.keys(logs)) {
-    logs[id].reverse();
-    starts[id].reverse();
+
+  // Game records per player, newest first.
+  const records: World["records"] = {};
+  for (const [gi, rows] of rowsByGame) {
+    for (const row of rows) {
+      if (row.stats.min <= 0) continue;
+      const tg = tgIndex.get(`${row.team}|${gi}`);
+      if (!tg) continue;
+      (records[row.pid] ??= []).push({
+        id: tg.id, date: tg.date, season: tg.current ? "current" : "last", postseason: tg.post,
+        teamId: row.team, opp: tg.opp, home: tg.home, win: tg.ts_ > tg.os, margin: tg.ts_ - tg.os,
+        teamScore: tg.ts_, oppScore: tg.os, minutes: Math.round(row.stats.min), starter: row.starter, rest: tg.rest,
+        total: tg.total, spread: tg.spread, stats: row.stats,
+        withIds: rows.filter((x) => x.team === row.team && x.pid !== row.pid && x.stats.min > 0).map((x) => x.pid),
+      });
+    }
+  }
+  const lastTeam: Record<string, string> = {};
+  const logs: World["logs"] = {};
+  for (const [pid, list] of Object.entries(records)) {
+    list.sort((a, b) => b.date.localeCompare(a.date));
+    lastTeam[pid] = list[0].teamId;
+    logs[pid] = list.filter((g) => g.season === "current").map((g) => ({
+      date: g.date, opponentId: g.opp, home: g.home, result: g.win ? "W" : "L", teamScore: g.teamScore, oppScore: g.oppScore,
+      minutes: g.minutes, stats: g.stats,
+    }));
   }
 
   const players: Record<string, Player> = {};
-  for (const [id, name, pos, team, cm, num] of snap.players) {
+  const bySlug: Record<string, string> = {};
+  for (const [id, name, pos, team, cm, num, nbaId] of snap.players) {
     const pid = String(id);
-    const s = starts[pid]?.slice(0, 10) ?? [];
+    const s = (logs[pid] ?? []).slice(0, 10).map((g) => (records[pid].find((x) => x.date === g.date)?.starter ?? false));
+    let slug = slugify(name);
+    if (bySlug[slug]) slug = `${slug}-${pid}`;
+    bySlug[slug] = pid;
     players[pid] = {
-      id: pid, name, teamId: T(team) ?? lastTeam[pid], position: POSITIONS.includes(pos as Pos) ? pos : "F",
-      height: height(cm), number: Number.parseInt(num, 10) || 0,
+      id: pid, name, teamId: team != null ? T(team) : lastTeam[pid], position: POSITIONS.includes(pos as Pos) ? pos : "F",
+      height: height(cm), heightCm: cm, number: Number.parseInt(num, 10) || 0,
       role: s.length && s.filter(Boolean).length >= s.length / 2 ? "starter" : "bench",
+      slug, photo: headshotUrl(nbaId ?? null),
     };
   }
 
-  // Defence against position: what each team allowed to opposing G, F and C in every game.
-  const allowed: World["allowed"] = {};
-  for (const [team, list] of Object.entries(teamGames)) {
-    allowed[team] = { G: [], F: [], C: [] };
+  // Play style, from this season's averages.
+  const style: Record<string, string> = {};
+  for (const p of Object.values(players)) {
+    const g = logs[p.id] ?? [];
+    const a = (key: string) => avg(g.map((x) => x.stats[key] ?? 0));
+    style[p.id] =
+      p.position === "G" ? (a("usg") >= 24 ? "hug" : "guard")
+        : (p.position === "C" || (p.position === "F" && a("reb") >= 6)) && a("fg3a") >= 3 ? "stretch"
+        : p.position === "C" ? "rim"
+        : "wing";
+  }
+
+  // What each team allowed per game, by opposing position and by play style. Current season.
+  const allowed: World["allowed"] = { pos: {}, style: {} };
+  for (const [team, list] of Object.entries(teamGamesNow)) {
+    allowed.pos[team] = { G: [], F: [], C: [] };
+    allowed.style[team] = Object.fromEntries(STYLE_GROUPS.map((s) => [s.key, [] as StatLine[]]));
     for (const g of list) {
-      const sums: Record<Pos, StatLine> = { G: {}, F: {}, C: {} };
-      for (const row of rowsByGame.get(g.gi) ?? []) {
+      const rows = rowsByGame.get(g.gi);
+      if (!rows?.length) continue;
+      const pos: Record<string, StatLine> = { G: {}, F: {}, C: {} };
+      const sty: Record<string, StatLine> = Object.fromEntries(STYLE_GROUPS.map((s) => [s.key, {}]));
+      for (const row of rows) {
         if (row.team === team) continue;
-        const pos = (players[row.pid]?.position ?? "F") as Pos;
-        for (const key of STAT_KEYS) sums[pos][key] = (sums[pos][key] ?? 0) + row.stats[key];
+        const p = players[row.pid]?.position ?? "F";
+        const st = style[row.pid] ?? "wing";
+        for (const key of STAT_KEYS) {
+          pos[p][key] = (pos[p][key] ?? 0) + row.stats[key];
+          sty[st][key] = (sty[st][key] ?? 0) + row.stats[key];
+        }
       }
-      if (!rowsByGame.get(g.gi)?.length) continue;
-      for (const pos of POSITIONS) allowed[team][pos].push(sums[pos]);
+      for (const key of POSITIONS) allowed.pos[team][key].push(pos[key]);
+      for (const s of STYLE_GROUPS) allowed.style[team][s.key].push(sty[s.key]);
     }
+  }
+
+  // Pace: estimated possessions per team per game, last 20 games this season.
+  const pace: Record<string, number> = {};
+  for (const [team, list] of Object.entries(teamGamesNow)) {
+    pace[team] = avg(list.slice(0, 20).map((g) => {
+      const rows = rowsByGame.get(g.gi) ?? [];
+      const poss = (mine: boolean) => {
+        let fga = 0, oreb = 0, tov = 0, fta = 0;
+        for (const r of rows) if ((r.team === team) === mine) { fga += r.stats.fga; oreb += r.stats.oreb; tov += r.stats.tov; fta += r.stats.fta; }
+        return fga - oreb + tov + 0.44 * fta;
+      };
+      return (poss(true) + poss(false)) / 2;
+    }));
   }
 
   const games: Game[] = snap.upcoming.map((u) => ({
@@ -194,7 +271,7 @@ function build(full: Snapshot): World {
 
   const w: World = {
     now, generatedAt: snap.generatedAt, season: snap.season.name, source: snap.source,
-    teams, players, logs, teamGames, playedIn, rowsByGame, games, allowed,
+    teams, players, bySlug, records, logs, teamGamesNow, playedIn, rowsByGame, games, allowed, pace,
     standings: Object.fromEntries(Object.entries(snap.standings).map(([id, s]) => [T(Number(id)), s])),
     odds: Object.fromEntries(snap.upcoming.map((u) => [String(u.id), u])),
     props: [],
@@ -205,29 +282,29 @@ function build(full: Snapshot): World {
 
 /* ---------------------------------------------------------------- defence */
 
-const PER_GAME_KEYS = [...DVP_STATS.map((s) => s.key), "fta"];
+type Window = "szn" | "l10" | "l5";
 
-function allowedAvg(w: World, team: string, pos: Pos, stat: string, window: "szn" | "l10" | "l5") {
-  const list = w.allowed[team]?.[pos] ?? [];
+function allowedAvg(w: World, by: DvpGroupBy, team: string, group: string, stat: string, window: Window) {
+  const list = w.allowed[by][team]?.[group] ?? [];
   const n = window === "l10" ? 10 : window === "l5" ? 5 : list.length;
   return avg(list.slice(0, n).map((s) => s[stat] ?? 0));
 }
 
 const rankCache = new Map<string, Map<string, number>>();
 /** Rank 1 allows the least (toughest), 30 allows the most (softest). */
-function dvpRank(w: World, team: string, pos: Pos, stat: string, window: "szn" | "l10" | "l5" = "szn") {
-  const key = `${pos}|${stat}|${window}`;
-  let ranks = rankCache.get(key);
+function dvpRank(w: World, team: string, group: string, stat: string, window: Window = "szn", by: DvpGroupBy = "pos") {
+  const ck = `${by}|${group}|${stat}|${window}`;
+  let ranks = rankCache.get(ck);
   if (!ranks) {
-    const vals = Object.keys(w.allowed).map((t) => [t, allowedAvg(w, t, pos, stat, window)] as const);
+    const vals = Object.keys(w.allowed[by]).map((t) => [t, allowedAvg(w, by, t, group, stat, window)] as const);
     ranks = new Map(vals.map(([t, v]) => [t, vals.filter(([, x]) => x < v).length + 1]));
-    rankCache.set(key, ranks);
+    rankCache.set(ck, ranks);
   }
   return ranks.get(team) ?? 15;
 }
 
-function leagueAllowed(w: World, pos: Pos, stat: string, window: "szn" | "l10" | "l5") {
-  return avg(Object.keys(w.allowed).map((t) => allowedAvg(w, t, pos, stat, window)));
+function leagueAllowed(w: World, by: DvpGroupBy, group: string, stat: string, window: Window) {
+  return avg(Object.keys(w.allowed[by]).map((t) => allowedAvg(w, by, t, group, stat, window)));
 }
 
 export function gradeFromRank(rank: number): Grade {
@@ -245,8 +322,8 @@ export function gradeFromRank(rank: number): Grade {
 
 /* ---------------------------------------------------------------- props */
 
-function seasonAverages(log: GameLogEntry[]): StatLine {
-  return Object.fromEntries(STAT_KEYS.map((key) => [key, avg(log.map((g) => g.stats[key]))]));
+function averages(list: { stats: StatLine }[]): StatLine {
+  return Object.fromEntries(STAT_KEYS.map((key) => [key, avg(list.map((g) => g.stats[key] ?? 0))]));
 }
 
 function eligible(marketId: string, s: StatLine, starter: boolean): boolean {
@@ -269,21 +346,8 @@ function eligible(marketId: string, s: StatLine, starter: boolean): boolean {
   }
 }
 
-/**
- * Model line: the half point, near recent form, that splits the last 20 games most evenly between
- * overs and unders. That mirrors how a book places a line, so lopsided low-count lines are avoided.
- */
-function modelLine(valsNewestFirst: number[], form: number) {
-  const recent = valsNewestFirst.slice(0, 20);
-  const base = Math.floor(form) + 0.5;
-  const candidates = [base - 2, base - 1, base, base + 1, base + 2].filter((l) => l >= 0.5);
-  const score = (l: number) => Math.abs(recent.filter((v) => v > l).length / recent.length - 0.5) + Math.abs(l - form) * 0.01;
-  return candidates.sort((x, y) => score(x) - score(y))[0];
-}
-
-/** Players who should get props: on the roster, regular minutes, and in one of the last two box scores. */
 function activeRoster(w: World, team: string) {
-  const recent = (w.teamGames[team] ?? []).slice(0, 2).map((g) => w.playedIn.get(g.gi) ?? new Set<string>());
+  const recent = (w.teamGamesNow[team] ?? []).slice(0, 2).map((g) => w.playedIn.get(g.gi) ?? new Set<string>());
   return Object.values(w.players).filter((p) => {
     if (p.teamId !== team) return false;
     const log = w.logs[p.id] ?? [];
@@ -299,29 +363,28 @@ function buildProps(w: World): Prop[] {
     for (const [team, opp, home] of [[game.homeId, game.awayId, true], [game.awayId, game.homeId, false]] as const) {
       for (const pl of activeRoster(w, team)) {
         const log = w.logs[pl.id];
-        const s = seasonAverages(log);
+        const all = w.records[pl.id] ?? [];
+        const s = averages(log);
         for (const m of NBA_MARKETS) {
           if (!eligible(m.id, s, pl.role === "starter")) continue;
-          const vals = log.map((g) => m.value(g.stats)); // newest first
+          const vals = log.map((g) => m.value(g.stats));
           const yes = m.kind === "yesno";
           const l10 = avg(vals.slice(0, 10));
           const l5 = avg(vals.slice(0, 5));
           const szn = avg(vals);
-          const pos = pl.position as Pos;
-          const oppRank = dvpRank(w, opp, pos, m.primaryStat);
+          const oppRank = dvpRank(w, opp, pl.position, m.primaryStat);
 
           let line = 0.5, projection: number, pOver: number, base = 0.5;
           if (yes) {
             pOver = (vals.filter((v) => v > 0).length + 1) / (vals.length + 2);
             projection = pOver;
           } else {
-            line = modelLine(vals, 0.6 * l10 + 0.4 * szn);
-            const lg = leagueAllowed(w, pos, m.primaryStat, "szn");
-            const vsLeague = lg ? allowedAvg(w, opp, pos, m.primaryStat, "szn") / lg - 1 : 0;
+            line = modelLine(vals);
+            const lg = leagueAllowed(w, "pos", pl.position, m.primaryStat, "szn");
+            const vsLeague = lg ? allowedAvg(w, "pos", opp, pl.position, m.primaryStat, "szn") / lg - 1 : 0;
             const matchup = 1 + Math.max(-0.12, Math.min(0.12, vsLeague * 0.5));
             projection = (0.5 * l10 + 0.3 * szn + 0.2 * l5) * matchup * (home ? 1.015 : 0.985);
-            // Normal model around the projection, blended with how often he actually cleared this line
-            // this season (smoothed). Keeps low-count markets like steals from going to extremes.
+            // Normal model around the projection, blended with how often he cleared this line this season.
             const normal = 1 - phi((line - projection) / Math.max(0.8, sd(vals)));
             const seen = (vals.filter((v) => v > line).length + 1) / (vals.length + 2);
             pOver = 0.6 * normal + 0.4 * seen;
@@ -330,18 +393,22 @@ function buildProps(w: World): Prop[] {
           // Lean: what the projection adds over his own season record at this line.
           const edge = yes ? 0 : pOver - base;
           const over = fair(pOver), under = fair(1 - pOver);
-          const recent = log.slice(0, 20).reverse();
           const last10 = log.slice(0, 10).reverse().map((g) => {
             const v = m.value(g.stats);
             return { value: v, hit: v > line, date: g.date, opp: w.teams[g.opponentId]?.abbr ?? "" };
           });
+          const h2hVals = all.filter((g) => g.opp === opp).map((g) => m.value(g.stats));
+          const sum = summarise(vals, line);
           props.push({
             id: `${game.id}:${pl.id}:${m.id}`, sport: "nba", playerId: pl.id, gameId: game.id, marketId: m.id,
             line, book: "model", over, under,
             prices: [{ book: "model", line, over, under, openLine: line, openOver: over, openUnder: under, openedAt: w.generatedAt, updatedAt: w.generatedAt }],
             l10: last10, hits: last10.filter((x) => x.hit).length,
+            h2h: { n: h2hVals.length, rate: h2hVals.length ? h2hVals.filter((v) => v > line).length / h2hVals.length : 0 },
+            streak: sum.streak ? (sum.streak.side === "over" ? sum.streak.count : sum.streak.side === "under" ? -sum.streak.count : 0) : 0,
+            diff: round1(l10 - line),
             rates: hitRates(vals, line),
-            recent: recent.map((g) => ({ value: m.value(g.stats), date: g.date, opp: w.teams[g.opponentId]?.abbr ?? "", home: g.home })),
+            recent: log.slice(0, 20).reverse().map((g) => ({ value: m.value(g.stats), date: g.date, opp: w.teams[g.opponentId]?.abbr ?? "", home: g.home })),
             grade: gradeFromRank(oppRank), oppRank,
             projection: yes ? pOver : round1(projection), pOver, edge,
             lean: edge > 0.04 ? "over" : edge < -0.04 ? "under" : "none",
@@ -371,11 +438,13 @@ function world(): Promise<World> {
 
 export async function getSlate(): Promise<Slate> {
   const w = await world();
-  return {
-    sport: "nba", games: w.games, teams: w.teams,
-    players: w.players,
-    props: w.props, generatedAt: w.generatedAt, source: w.source, season: w.season,
-  };
+  return { sport: "nba", games: w.games, teams: w.teams, players: w.players, props: w.props, generatedAt: w.generatedAt, source: w.source, season: w.season };
+}
+
+/** Accepts a slug (egor-demin) or a raw id. */
+export async function resolvePlayer(slugOrId: string): Promise<string | null> {
+  const w = await world();
+  return w.bySlug[slugOrId] ?? (w.players[slugOrId] ? slugOrId : null);
 }
 
 export async function getPlayerDetail(playerId: string): Promise<PlayerDetail | null> {
@@ -386,29 +455,34 @@ export async function getPlayerDetail(playerId: string): Promise<PlayerDetail | 
   if (!game) return null;
   const oppId = game.homeId === player.teamId ? game.awayId : game.homeId;
   const log = w.logs[playerId] ?? [];
+  const games = w.records[playerId] ?? [];
+  const together = new Map<string, number>();
+  for (const g of games) for (const id of g.withIds) together.set(id, (together.get(id) ?? 0) + 1);
+  const teammates = [...together.keys()].sort((a, b) =>
+    Number(w.players[b]?.teamId === player.teamId) - Number(w.players[a]?.teamId === player.teamId) || together.get(b)! - together.get(a)!);
   return {
     player, team: w.teams[player.teamId], game, opponent: w.teams[oppId],
     props: w.props.filter((p) => p.playerId === playerId),
-    averages: {
-      szn: { games: log.length, stats: seasonAverages(log) },
-      l10: { games: Math.min(10, log.length), stats: seasonAverages(log.slice(0, 10)) },
-    },
-    log,
+    averages: { szn: { games: log.length, stats: averages(log) }, l10: { games: Math.min(10, log.length), stats: averages(log.slice(0, 10)) } },
+    log, games, teammates,
   };
 }
 
-/** Recent rotation: starters from the latest game, then the bench player at each position with most minutes over five games. */
+/** Opponent defence rank for every team against a position and stat. 1 = toughest. */
+export async function getOppRanks(position: string, stat: string): Promise<Record<string, number>> {
+  const w = await world();
+  return Object.fromEntries(Object.keys(w.allowed.pos).map((t) => [t, dvpRank(w, t, position, stat)]));
+}
+
 export async function getDepthChart(teamId: string): Promise<DepthSlot[]> {
   const w = await world();
-  const recent = (w.teamGames[teamId] ?? []).slice(0, 5);
+  const recent = (w.teamGamesNow[teamId] ?? []).slice(0, 5);
   const rows = recent.flatMap((g) => (w.rowsByGame.get(g.gi) ?? []).filter((r) => r.team === teamId));
   const latest = recent[0] ? (w.rowsByGame.get(recent[0].gi) ?? []).filter((r) => r.team === teamId && r.starter) : [];
   const minutes = new Map<string, number>();
   for (const r of rows) minutes.set(r.pid, (minutes.get(r.pid) ?? 0) + r.stats.min);
   const order: Record<string, number> = { G: 0, F: 1, C: 2 };
-  const starters = latest
-    .map((r) => r.pid)
-    .sort((a, b) => order[w.players[a]?.position ?? "F"] - order[w.players[b]?.position ?? "F"]);
+  const starters = latest.map((r) => r.pid).sort((a, b) => order[w.players[a]?.position ?? "F"] - order[w.players[b]?.position ?? "F"]);
   const used = new Set(starters);
   return starters.map((id) => {
     const pos = w.players[id]?.position ?? "F";
@@ -422,7 +496,7 @@ export async function getDepthChart(teamId: string): Promise<DepthSlot[]> {
 
 export async function getAbsences(teamId: string): Promise<Absence[]> {
   const w = await world();
-  const tg = w.teamGames[teamId] ?? [];
+  const tg = w.teamGamesNow[teamId] ?? [];
   if (!tg.length) return [];
   const out: Absence[] = [];
   for (const p of Object.values(w.players)) {
@@ -434,108 +508,114 @@ export async function getAbsences(teamId: string): Promise<Absence[]> {
     let missed = 0;
     for (const g of tg) {
       if (w.playedIn.get(g.gi)?.has(p.id)) break;
-      if (Date.parse(g.date) < Date.parse(log[log.length - 1].date)) break; // before he joined
+      if (Date.parse(g.date) < Date.parse(log[log.length - 1].date)) break;
       missed++;
     }
     if (!missed) continue;
-
-    // How teammates' usage changed in this season's games he missed, against games he played.
-    const without = tg.filter((g) => !w.playedIn.get(g.gi)?.has(p.id)).map((g) => g.gi);
-    const withSet = new Set(tg.filter((g) => w.playedIn.get(g.gi)?.has(p.id)).map((g) => g.gi));
+    const played = new Set(tg.filter((g) => w.playedIn.get(g.gi)?.has(p.id)).map((g) => g.id));
     const impact: Absence["usageImpact"] = [];
-    if (without.length >= 2) {
-      for (const mate of Object.values(w.players)) {
-        if (mate.teamId !== teamId || mate.id === p.id) continue;
-        const ml = w.logs[mate.id] ?? [];
-        const a = ml.filter((g) => withSet.has(gameIndex(w, teamId, g.date)));
-        const b = ml.filter((g) => without.includes(gameIndex(w, teamId, g.date)));
-        if (a.length < 3 || b.length < 2 || avg(ml.map((g) => g.minutes)) < 15) continue;
-        const delta = avg(b.map((g) => g.stats.usg)) - avg(a.map((g) => g.stats.usg));
-        if (delta >= 1) impact.push({ playerId: mate.id, delta: round1(delta), games: b.length });
-      }
+    for (const mate of Object.values(w.players)) {
+      if (mate.teamId !== teamId || mate.id === p.id) continue;
+      const ml = (w.records[mate.id] ?? []).filter((g) => g.season === "current" && g.teamId === teamId);
+      const a = ml.filter((g) => played.has(g.id));
+      const b = ml.filter((g) => !played.has(g.id));
+      if (a.length < 3 || b.length < 2 || avg(ml.map((g) => g.minutes)) < 15) continue;
+      const delta = avg(b.map((g) => g.stats.usg)) - avg(a.map((g) => g.stats.usg));
+      if (delta >= 1) impact.push({ playerId: mate.id, delta: round1(delta), games: b.length });
     }
-    out.push({
-      playerId: p.id, missed, lastPlayed: log[0]?.date ?? null, minutes: round1(mpg),
-      usageImpact: impact.sort((x, y) => y.delta - x.delta).slice(0, 4),
-    });
+    out.push({ playerId: p.id, missed, lastPlayed: log[0]?.date ?? null, minutes: round1(mpg), usageImpact: impact.sort((x, y) => y.delta - x.delta).slice(0, 4) });
   }
   return out.sort((a, b) => b.minutes - a.minutes);
 }
 
-function gameIndex(w: World, teamId: string, date: string) {
-  return w.teamGames[teamId]?.find((g) => g.date === date)?.gi ?? -1;
-}
-
 export async function getTeamContext(teamId: string, gameStartsAt: string): Promise<TeamContext> {
   const w = await world();
-  const tg = w.teamGames[teamId] ?? [];
+  const tg = w.teamGamesNow[teamId] ?? [];
   const st = w.standings[teamId];
   const wins = st ? st[0] : tg.filter((g) => g.ts_ > g.os).length;
   const losses = st ? st[1] : tg.length - wins;
-  const dayStart = (t: number) => Math.floor(t / DAY) * DAY;
-  // NBA tip-offs are evenings in the US, so shift back 8 hours before comparing calendar days.
   const shift = 8 * 3600000;
-  const rest = tg[0] ? Math.max(0, Math.round((dayStart(Date.parse(gameStartsAt) - shift) - dayStart(Date.parse(tg[0].date) - shift)) / DAY) - 1) : 3;
-
-  const ranks = (fn: (t: string) => number, highFirst: boolean) => {
-    const vals = Object.keys(w.teamGames).map((t) => [t, fn(t)] as const);
-    const mine = fn(teamId);
-    return vals.filter(([, v]) => (highFirst ? v > mine : v < mine)).length + 1;
-  };
-  const pace = (t: string) =>
-    avg((w.teamGames[t] ?? []).slice(0, 20).map((g) => {
-      const rows = (w.rowsByGame.get(g.gi) ?? []);
-      const poss = (side: boolean) => {
-        const s = rows.filter((r) => (r.team === t) === side).reduce((acc, r) => {
-          acc.fga += r.stats.fga; acc.oreb += r.stats.oreb; acc.tov += r.stats.tov; acc.fta += r.stats.fta;
-          return acc;
-        }, { fga: 0, oreb: 0, tov: 0, fta: 0 });
-        return s.fga - s.oreb + s.tov + 0.44 * s.fta;
-      };
-      return (poss(true) + poss(false)) / 2;
-    }));
+  const dayStart = (t: number) => Math.floor((t - shift) / DAY) * DAY;
+  const rest = tg[0] ? Math.max(0, Math.round((dayStart(Date.parse(gameStartsAt)) - dayStart(Date.parse(tg[0].date))) / DAY) - 1) : 3;
   const allowedPts = (t: string) => {
     const s = w.standings[t];
-    if (s && s[0] + s[1]) return s[3] / (s[0] + s[1]);
-    return avg((w.teamGames[t] ?? []).map((g) => g.os));
+    return s && s[0] + s[1] ? s[3] / (s[0] + s[1]) : avg((w.teamGamesNow[t] ?? []).map((g) => g.os));
   };
-
+  const rank = (fn: (t: string) => number, highFirst: boolean) => {
+    const mine = fn(teamId);
+    return Object.keys(w.teamGamesNow).filter((t) => (highFirst ? fn(t) > mine : fn(t) < mine)).length + 1;
+  };
   return {
     teamId, record: `${wins}-${losses}`, restDays: rest, backToBack: rest === 0,
-    paceRank: ranks(pace, true), defRank: ranks(allowedPts, false),
-    last: tg.slice(0, 8).map((g) => ({
-      date: g.date, opponentId: g.opp, home: g.home, result: g.ts_ > g.os ? "W" : "L", score: `${g.ts_}-${g.os}`,
-    })),
+    paceRank: rank((t) => w.pace[t] ?? 0, true), defRank: rank(allowedPts, false),
+    last: tg.slice(0, 8).map((g) => ({ date: g.date, opponentId: g.opp, home: g.home, result: g.ts_ > g.os ? "W" : "L", score: `${g.ts_}-${g.os}` })),
   };
 }
 
 export async function getDvp(teamId: string, pos: string): Promise<DvpRow[]> {
   const w = await world();
-  const p = pos as Pos;
   return DVP_STATS.map(({ key, label }) => {
-    const mine = allowedAvg(w, teamId, p, key, "szn");
-    const lg = leagueAllowed(w, p, key, "szn");
+    const mine = allowedAvg(w, "pos", teamId, pos, key, "szn");
+    const lg = leagueAllowed(w, "pos", pos, key, "szn");
     return {
       stat: key, label, allowed: round1(mine),
-      rank: { szn: dvpRank(w, teamId, p, key, "szn"), l10: dvpRank(w, teamId, p, key, "l10"), l5: dvpRank(w, teamId, p, key, "l5") },
+      rank: { szn: dvpRank(w, teamId, pos, key, "szn"), l10: dvpRank(w, teamId, pos, key, "l10"), l5: dvpRank(w, teamId, pos, key, "l5") },
       vsLeague: lg ? mine / lg - 1 : 0,
     };
   });
 }
 
-export async function getDvpWindow(teamId: string, pos: string, window: "szn" | "l10" | "l5") {
+export async function getDvpWindow(teamId: string, group: string, window: Window, by: DvpGroupBy = "pos") {
   const w = await world();
-  const p = pos as Pos;
-  return Object.fromEntries(PER_GAME_KEYS.map((key) => {
-    const lg = leagueAllowed(w, p, key, window);
-    return [key, lg ? allowedAvg(w, teamId, p, key, window) / lg - 1 : 0];
+  return Object.fromEntries(DVP_STATS.map(({ key }) => {
+    const lg = leagueAllowed(w, by, group, key, window);
+    return [key, lg ? allowedAvg(w, by, teamId, group, key, window) / lg - 1 : 0];
+  }));
+}
+
+/** All 30 teams against one position or play style, for the DvP page. */
+export async function getDvpTable(by: DvpGroupBy, group: string, window: Window): Promise<DvpTeamRow[]> {
+  const w = await world();
+  const paceRank = (t: string) => Object.keys(w.pace).filter((x) => w.pace[x] > w.pace[t]).length + 1;
+  return Object.keys(w.allowed[by]).filter((t) => w.teams[t]).map((t) => ({
+    teamId: t,
+    games: Math.min(w.allowed[by][t][group]?.length ?? 0, window === "l10" ? 10 : window === "l5" ? 5 : Infinity),
+    pace: round1(w.pace[t] ?? 0),
+    paceRank: paceRank(t),
+    stats: Object.fromEntries(DVP_STATS.map(({ key: stat }) => {
+      const mine = allowedAvg(w, by, t, group, stat, window);
+      const lg = leagueAllowed(w, by, group, stat, window);
+      return [stat, { allowed: round1(mine), rank: dvpRank(w, t, group, stat, window, by), vsLeague: lg ? mine / lg - 1 : 0 }];
+    })),
   }));
 }
 
 /**
- * Same-position players who faced this opponent in the last 40 days, with production close to this player's.
- * The line shown for each is that player's own average going into the game, rounded to a half point.
+ * Likely primary defenders: opponent players at the same position, starters from their latest game
+ * first, then by minutes. Tracking data (possessions guarded, FG% allowed) is not in the source.
  */
+export async function getDefenders(playerId: string, oppId: string): Promise<Defender[]> {
+  const w = await world();
+  const me = w.players[playerId];
+  const last = (w.teamGamesNow[oppId] ?? [])[0];
+  const starters = new Set((last ? w.rowsByGame.get(last.gi) ?? [] : []).filter((r) => r.team === oppId && r.starter).map((r) => r.pid));
+  return Object.values(w.players)
+    .filter((p) => p.teamId === oppId && p.position === me?.position && (w.logs[p.id]?.length ?? 0) >= 3)
+    .map((p) => ({ p, mpg: avg((w.logs[p.id] ?? []).map((g) => g.minutes)) }))
+    .sort((a, b) => Number(starters.has(b.p.id)) - Number(starters.has(a.p.id)) || b.mpg - a.mpg)
+    .slice(0, 2)
+    .map(({ p, mpg }) => ({
+      playerId: p.id, minutes: round1(mpg),
+      reason: starters.has(p.id) ? `Started ${w.teams[oppId].abbr}'s last game` : `Most minutes at ${p.position} for ${w.teams[oppId].abbr}`,
+    }));
+}
+
+/** Game ids in which a player took the floor, both seasons. */
+export async function getPlayedGameIds(playerId: string): Promise<Set<string>> {
+  const w = await world();
+  return new Set((w.records[playerId] ?? []).map((g) => g.id));
+}
+
 export async function getSimilar(playerId: string, oppId: string, position: string, marketId: string): Promise<SimilarRow[]> {
   const w = await world();
   const m = NBA_MARKET_MAP[marketId];
@@ -554,10 +634,7 @@ export async function getSimilar(playerId: string, oppId: string, position: stri
       if (daysAgo > 40) return;
       const before = log.slice(i + 1).map((x) => m.value(x.stats));
       const line = m.kind === "yesno" ? 0.5 : before.length >= 3 ? Math.max(0.5, Math.floor(avg(before)) + 0.5) : null;
-      rows.push({
-        t, playerId: p.id, daysAgo, minutes: g.minutes, value: m.value(g.stats),
-        line, book: line === null ? null : "model", result: g.result, home: g.home,
-      });
+      rows.push({ t, playerId: p.id, daysAgo, minutes: g.minutes, value: m.value(g.stats), line, book: line === null ? null : "model", result: g.result, home: g.home });
     });
   }
   return rows.sort((a, b) => b.t - a.t).slice(0, 12).map(({ t: _t, ...rest }) => rest);
@@ -567,7 +644,7 @@ export async function getRankings(playerId: string): Promise<RankingRow[]> {
   const w = await world();
   const pool = Object.keys(w.logs).filter((id) => w.logs[id].length >= 10 && avg(w.logs[id].map((g) => g.minutes)) >= 15);
   if (!pool.includes(playerId)) pool.push(playerId);
-  const avgs = new Map(pool.map((id) => [id, seasonAverages(w.logs[id] ?? [])]));
+  const avgs = new Map(pool.map((id) => [id, averages(w.logs[id] ?? [])]));
   const mine = avgs.get(playerId)!;
   return NBA_STATS.filter((s) => s.key !== "pf").map((s) => {
     const higherBetter = s.key !== "tov";
@@ -589,12 +666,8 @@ export async function getGameOdds(gameId: string): Promise<GameOdds | null> {
   };
   return {
     moneyline: (o?.ml ?? []).map(([book, home, moveHome, away, moveAway, updatedAt]) => ({ book, home, away, moveHome, moveAway, updatedAt })),
-    spread: o?.spread
-      ? { line: o.spread.line, prices: pick(o.spread.sel, o.spread.prices, ["HOME", "AWAY"]).map((x) => ({ book: x.book, home: x.a[0], moveHome: x.a[1], away: x.b[0], moveAway: x.b[1] })) }
-      : null,
-    total: o?.total
-      ? { line: o.total.line, prices: pick(o.total.sel, o.total.prices, ["OVER", "UNDER"]).map((x) => ({ book: x.book, over: x.a[0], moveOver: x.a[1], under: x.b[0], moveUnder: x.b[1] })) }
-      : null,
+    spread: o?.spread ? { line: o.spread.line, prices: pick(o.spread.sel, o.spread.prices, ["HOME", "AWAY"]).map((x) => ({ book: x.book, home: x.a[0], moveHome: x.a[1], away: x.b[0], moveAway: x.b[1] })) } : null,
+    total: o?.total ? { line: o.total.line, prices: pick(o.total.sel, o.total.prices, ["OVER", "UNDER"]).map((x) => ({ book: x.book, over: x.a[0], moveOver: x.a[1], under: x.b[0], moveUnder: x.b[1] })) } : null,
     prediction: u.pred ? { home: u.pred.home, away: u.pred.away, confidence: u.pred.confidence } : null,
   };
 }

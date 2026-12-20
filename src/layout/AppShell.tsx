@@ -59,7 +59,7 @@ export function AppShell() {
   const theme = useSettings((s) => s.theme);
   const toast = useUi((s) => s.toast);
   const { pathname } = useLocation();
-  const onPlayer = pathname.startsWith("/player/");
+  const onPlayer = /\/player\//.test(pathname);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;

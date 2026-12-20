@@ -1,5 +1,5 @@
 import type {
-  Absence, Bookmaker, DepthSlot, DvpRow, GameOdds, MarketDef, PlayerDetail, RankingRow, SimilarRow, Slate, SportId, TeamContext,
+  Absence, Bookmaker, Defender, DepthSlot, DvpGroupBy, DvpRow, DvpTeamRow, GameOdds, MarketDef, PlayerDetail, RankingRow, SimilarRow, Slate, SportId, TeamContext,
 } from "../types";
 
 /**
@@ -17,14 +17,24 @@ export interface SportAdapter {
   stats: { key: string; label: string; long: string }[];
   dvpStats: { key: string; label: string }[];
   radarStats: string[];
+  /** Ways to group opponents for defence-vs-position views. */
+  dvpGroups: Record<DvpGroupBy, { key: string; label: string }[]>;
 
   getSlate(): Promise<Slate>;
+  /** Accepts a slug or a raw id; null when unknown. */
+  resolvePlayer(slugOrId: string): Promise<string | null>;
   getPlayerDetail(playerId: string): Promise<PlayerDetail | null>;
+  /** Defence rank of every team against a position and stat. 1 = toughest. */
+  getOppRanks(position: string, stat: string): Promise<Record<string, number>>;
   getDepthChart(teamId: string): Promise<DepthSlot[]>;
   getAbsences(teamId: string): Promise<Absence[]>;
   getTeamContext(teamId: string, startsAt: string): Promise<TeamContext>;
   getDefenseVsPosition(teamId: string, position: string): Promise<DvpRow[]>;
-  getDefenseWindow(teamId: string, position: string, window: "szn" | "l10" | "l5"): Promise<Record<string, number>>;
+  getDefenseWindow(teamId: string, group: string, window: "szn" | "l10" | "l5", by?: DvpGroupBy): Promise<Record<string, number>>;
+  getDvpTable(by: DvpGroupBy, group: string, window: "szn" | "l10" | "l5"): Promise<DvpTeamRow[]>;
+  getDefenders(playerId: string, opponentId: string): Promise<Defender[]>;
+  /** Game ids in which a player took the floor. */
+  getPlayedGameIds(playerId: string): Promise<Set<string>>;
   getSimilar(playerId: string, opponentId: string, position: string, marketId: string): Promise<SimilarRow[]>;
   getRankings(playerId: string): Promise<RankingRow[]>;
   getGameOdds(gameId: string): Promise<GameOdds | null>;
