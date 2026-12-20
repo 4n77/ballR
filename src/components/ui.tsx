@@ -1,11 +1,13 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/cn";
-import type { Grade, InjuryStatus } from "@/data/types";
+import type { Grade } from "@/data/types";
 
 /* Tabular figures. The font has no tnum feature, so each digit sits in a fixed-width cell. */
 export function Num({ children, className }: { children: ReactNode; className?: string }) {
   const text = String(children);
+  // Sora has real tabular figures. Reflow Sans (local only) has none, so its digits get fixed cells.
+  if (!__LOCAL_FONT__) return <span className={cn("whitespace-nowrap tabular-nums", className)}>{text}</span>;
   return (
     <span className={cn("whitespace-nowrap", className)} aria-label={text}>
       {text.split("").map((ch, i) =>
@@ -210,18 +212,11 @@ export function GradeBadge({ grade, className }: { grade: Grade; className?: str
   );
 }
 
-export function StatusTag({ status }: { status: InjuryStatus }) {
+/** Marks a rotation player missing from recent box scores. Not an official injury status. */
+export function AbsentTag({ missed }: { missed: number }) {
   return (
-    <span
-      className={cn(
-        "inline-flex h-5 items-center rounded-[4px] px-1.5 text-[10px] tracking-wider",
-        status === "OUT" && "bg-neg-soft text-neg",
-        status === "DOUBT" && "bg-warn-soft text-warn",
-        status === "Q" && "bg-warn-soft text-warn",
-        status === "PROB" && "bg-card-3 text-ink-2",
-      )}
-    >
-      {status}
+    <span className="inline-flex h-5 items-center rounded-[4px] bg-warn-soft px-1.5 text-[10px] tracking-wider text-warn">
+      {missed === 1 ? "MISSED LAST" : `MISSED ${missed}`}
     </span>
   );
 }

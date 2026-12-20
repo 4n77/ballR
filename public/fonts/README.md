@@ -1,11 +1,7 @@
 # Fonts
 
-The UI uses one typeface everywhere: `ReflowSans.ttf` (Reflow Sans DEMO, ExtraBold).
+The public site uses Sora (SIL Open Font License), loaded from the `@fontsource/sora` package.
 
-The font file is not committed. Its licence allows personal use only and does not
-allow publishing the file, and this repository is public.
-
-To run the app with the correct font, copy the `.ttf` from your font download into
-this folder and name it `ReflowSans.ttf`.
-
-For any commercial use, buy a commercial licence from the foundry first.
+The design font, Reflow Sans DEMO (ExtraBold), is licensed for personal use only, so it is not
+committed and is never published. To use it locally, put the file here as `ReflowSans.ttf`.
+`vite.config.ts` detects it and the app puts it ahead of Sora, which fills any missing glyphs.

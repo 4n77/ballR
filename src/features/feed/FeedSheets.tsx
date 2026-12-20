@@ -8,14 +8,14 @@ import { useUi } from "@/store/ui";
 import { useMarkets } from "@/data/hooks";
 import { useTimeZone } from "@/store/settings";
 import { cn } from "@/lib/cn";
-import { formatLine, signed, tipOff, shortDate } from "@/lib/format";
+import { formatLine, tipOff, shortDate } from "@/lib/format";
 import type { Slate } from "@/data/types";
 
 const SORTS: { value: SortKey; label: string; hint: string }[] = [
-  { value: "edge", label: "Biggest edge", hint: "Model chance against the price" },
+  { value: "edge", label: "Strongest lean", hint: "Model chance furthest from 50%" },
   { value: "hit", label: "L10 hit rate", hint: "Most overs in the last 10" },
   { value: "grade", label: "Matchup grade", hint: "Softest defence first" },
-  { value: "odds", label: "Over odds", hint: "Highest price first" },
+  { value: "odds", label: "Over odds", hint: "Longest fair over price first" },
   { value: "time", label: "Tip-off", hint: "Earliest game first" },
   { value: "name", label: "Player name", hint: "A to Z" },
 ];
@@ -186,15 +186,15 @@ export function CheatSheet({ slate }: { slate: Slate }) {
       return list.filter((p) => (seen.has(p.playerId) ? false : (seen.add(p.playerId), true))).slice(0, n);
     };
     return [
-      { title: "Best overs", sub: "Model beats the over price, 6+ hits in L10", items: top(pool.filter((p) => p.lean === "over" && p.hits >= 6).sort((a, b) => b.edge - a.edge)) },
-      { title: "Best unders", sub: "Model beats the under price, 4 or fewer hits", items: top(pool.filter((p) => p.lean === "under" && p.hits <= 4).sort((a, b) => a.edge - b.edge)) },
+      { title: "Best overs", sub: "Projection above the line, 6+ hits in L10", items: top(pool.filter((p) => p.lean === "over" && p.hits >= 6).sort((a, b) => b.edge - a.edge)) },
+      { title: "Best unders", sub: "Projection below the line, 4 or fewer hits", items: top(pool.filter((p) => p.lean === "under" && p.hits <= 4).sort((a, b) => a.edge - b.edge)) },
       { title: "Hot streaks", sub: "8+ overs in the last 10", items: top(pool.filter((p) => p.hits >= 8).sort((a, b) => b.hits - a.hits || b.edge - a.edge)) },
       { title: "Softest matchups", sub: "Opponent ranks bottom five against the position", items: top(pool.filter((p) => p.oppRank >= 26).sort((a, b) => b.oppRank - a.oppRank || b.edge - a.edge)) },
     ];
   }, [slate, byId, visible]);
 
   return (
-    <Sheet open={open} onClose={close} size="lg" title="Cheat sheet" subtitle="Top edges across today's slate, refreshed with every price update.">
+    <Sheet open={open} onClose={close} size="lg" title="Cheat sheet" subtitle="Where the model and recent form agree, across the slate.">
       <div className="space-y-6">
         {sections.map((s) => (
           <section key={s.title}>
@@ -220,8 +220,9 @@ export function CheatSheet({ slate }: { slate: Slate }) {
                             <Num>{formatLine(p.line)}</Num> {m.label} · proj <Num>{String(p.projection)}</Num> · {p.hits}/10
                           </span>
                         </span>
-                        <span className={cn("text-sm", p.edge > 0 ? "text-pos" : "text-neg")}>
-                          <Num>{signed(p.edge * 100, 0) + "%"}</Num>
+                        <span className={cn("text-right text-sm", p.edge > 0 ? "text-pos" : "text-neg")}>
+                          <Num>{`${Math.round((p.edge > 0 ? p.pOver : 1 - p.pOver) * 100)}%`}</Num>
+                          <span className="block text-[10px] text-ink-3">{p.edge > 0 ? "over" : "under"}</span>
                         </span>
                         <GradeBadge grade={p.grade} />
                         <span className="hidden sm:inline-flex"><LeanTag lean={p.lean} /></span>

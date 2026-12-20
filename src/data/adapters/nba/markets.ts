@@ -6,7 +6,7 @@ const fantasy = (s: StatLine) =>
 const doubles = (s: StatLine) =>
   ["pts", "reb", "ast", "stl", "blk"].filter((k) => g(s, k) >= 10).length;
 
-/** All 22 NBA prop markets, in default display order. */
+/** NBA prop markets the data source can settle from box scores, in default display order. */
 export const NBA_MARKETS: MarketDef[] = [
   { id: "pts", label: "Points", short: "Pts", kind: "ou", locked: true, primaryStat: "pts", value: (s) => g(s, "pts") },
   { id: "ast", label: "Assists", short: "Ast", kind: "ou", primaryStat: "ast", value: (s) => g(s, "ast") },
@@ -20,10 +20,6 @@ export const NBA_MARKETS: MarketDef[] = [
   { id: "td", label: "Triple Double", short: "Trp-Dbl", kind: "yesno", primaryStat: "ast", value: (s) => (doubles(s) >= 3 ? 1 : 0) },
   { id: "fpp", label: "Fantasy Score (PrizePicks)", short: "FS PP", kind: "ou", primaryStat: "pts", value: (s) => Math.round(fantasy(s) * 10) / 10 },
   { id: "fud", label: "Fantasy Score (Underdog)", short: "FS UD", kind: "ou", primaryStat: "pts", value: (s) => Math.round(fantasy(s) * 10) / 10 },
-  { id: "q1pts", label: "1Q Pts", short: "1Q Pts", kind: "ou", primaryStat: "pts", value: (s) => g(s, "q1pts") },
-  { id: "q1ast", label: "1Q Ast", short: "1Q Ast", kind: "ou", primaryStat: "ast", value: (s) => g(s, "q1ast") },
-  { id: "q1reb", label: "1Q Reb", short: "1Q Reb", kind: "ou", primaryStat: "reb", value: (s) => g(s, "q1reb") },
-  { id: "h1pts", label: "1H Pts", short: "1H Pts", kind: "ou", primaryStat: "pts", value: (s) => g(s, "h1pts") },
   { id: "stl", label: "Steals", short: "Stl", kind: "ou", primaryStat: "stl", value: (s) => g(s, "stl") },
   { id: "blk", label: "Blocks", short: "Blk", kind: "ou", primaryStat: "blk", value: (s) => g(s, "blk") },
   { id: "sb", label: "Stl+Blk", short: "S+B", kind: "ou", primaryStat: "stl", value: (s) => g(s, "stl") + g(s, "blk") },

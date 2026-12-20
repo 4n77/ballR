@@ -6,7 +6,7 @@ import type { MarketDef, PlayerDetail } from "@/data/types";
 
 export function AveragesCarousel({ data, market }: { data: PlayerDetail; market: MarketDef }) {
   const adapter = useAdapter();
-  const [season, setSeason] = useState<"2026" | "2025">("2026");
+  const [season, setSeason] = useState<"szn" | "l10">("szn");
   const avg = data.averages[season];
   const highlight = new Set(
     market.id === "pra" ? ["pts", "reb", "ast"]
@@ -20,10 +20,10 @@ export function AveragesCarousel({ data, market }: { data: PlayerDetail; market:
     <section className="mt-8 border-t border-line pt-5 pb-6">
       <div className="flex items-center justify-between px-4">
         <div className="flex items-baseline gap-2">
-          <h3 className="text-2xl text-ink">Season averages</h3>
+          <h3 className="text-2xl text-ink">Averages</h3>
           <span className="label">{avg.games} games</span>
         </div>
-        <Segmented size="sm" value={season} onChange={setSeason} options={[{ value: "2026", label: "2026" }, { value: "2025", label: "2025" }]} />
+        <Segmented size="sm" value={season} onChange={setSeason} options={[{ value: "szn", label: "Season" }, { value: "l10", label: "Last 10" }]} />
       </div>
       <div className="no-scrollbar mt-4 flex snap-x overflow-x-auto border-y border-line">
         {adapter.stats.map((s) => {

@@ -1,0 +1,48 @@
+name: Build and publish
+# Fetches fresh NBA data with the BZZ_API_KEY secret, builds the site and publishes it to the
+# gh-pages branch (GitHub Pages). The key is only used here, never shipped to the browser.
+on:
+  push:
+    branches: [claude/epic-brahmagupta-mzyfw6]
+    paths-ignore: ["**.md"]
+  schedule:
+    - cron: "17 */3 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Restore box score cache
+        uses: actions/cache@v4
+        with:
+          path: .cache/bzz
+          key: bzz-${{ github.run_id }}
+          restore-keys: bzz-
+      - name: Fetch data snapshot
+        run: node scripts/build-data.mjs
+        env:
+          BZZ_API_KEY: ${{ secrets.BZZ_API_KEY }}
+      - run: npm run build
+      - name: Publish to gh-pages
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd dist
+          touch .nojekyll
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Publish ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages

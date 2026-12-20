@@ -23,14 +23,3 @@ export const VENUES: Record<string, string> = {
   por: "Moda Center", sac: "Golden 1 Center", sas: "Frost Bank Center", tor: "Scotiabank Arena",
   uta: "Delta Center", was: "Capital One Arena",
 };
-
-export const BOOKS = [
-  { id: "bet365", name: "Bet365", code: "B3" },
-  { id: "sportsbet", name: "Sportsbet", code: "SB" },
-  { id: "tab", name: "TAB", code: "TB" },
-  { id: "ladbrokes", name: "Ladbrokes", code: "LB" },
-  { id: "pointsbet", name: "PointsBet", code: "PB" },
-  { id: "neds", name: "Neds", code: "ND" },
-  { id: "prizepicks", name: "PrizePicks", code: "PP" },
-  { id: "underdog", name: "Underdog", code: "UD" },
-];

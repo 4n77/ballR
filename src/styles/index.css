@@ -1,13 +1,5 @@
 @import "tailwindcss";
 
-@font-face {
-  font-family: "Reflow Sans";
-  src: url("/fonts/ReflowSans.ttf") format("truetype");
-  font-weight: 100 900;
-  font-style: normal;
-  font-display: swap;
-}
-
 /* ---------- Design tokens ---------- */
 :root,
 [data-theme="dark"] {
@@ -61,7 +53,7 @@
 }
 
 @theme {
-  --font-sans: "Reflow Sans";
+  --font-sans: "Reflow Sans", "Sora", system-ui, sans-serif;
   --color-bg: var(--bg);
   --color-raised: var(--bg-raised);
   --color-card: var(--card);
@@ -110,7 +102,7 @@
 /* ---------- Base (layered so utilities can override) ---------- */
 @layer base {
 html {
-  font-family: "Reflow Sans";
+  font-family: var(--font-sans);
   font-synthesis: none;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -134,7 +126,7 @@ button:disabled { cursor: default; }
 
 }
 
-/* Tabular figures: the font has no tnum feature, so <Num> wraps each digit in a fixed cell. */
+/* Reflow Sans has no tnum feature, so with it <Num> wraps each digit in a fixed cell. */
 .tnum-d { display: inline-block; width: 0.62em; text-align: center; }
 
 .no-scrollbar { scrollbar-width: none; }

@@ -90,7 +90,10 @@ export interface Prop {
   grade: Grade;
   oppRank: number; // 1 = toughest defence for this stat and position
   projection: number;
-  edge: number; // model probability minus implied probability; positive favours over, negative favours under
+  /** Model chance the result goes over the line (0 to 1). For yes/no markets, the chance of yes. */
+  pOver: number;
+  /** pOver minus 50%: positive favours the over, negative the under. Zero for yes/no markets. */
+  edge: number;
   lean: "over" | "under" | "none";
 }
 
@@ -105,14 +108,17 @@ export interface GameLogEntry {
   stats: StatLine;
 }
 
-export type InjuryStatus = "OUT" | "DOUBT" | "Q" | "PROB";
-
-export interface Injury {
+/**
+ * A regular rotation player missing from the team's most recent box scores.
+ * The data source has no injury report, so this is what the box scores show, not an official status.
+ */
+export interface Absence {
   playerId: string;
-  status: InjuryStatus;
-  detail: string;
-  updated: string;
-  usageImpact: { playerId: string; delta: number }[]; // usage % change for teammates when this player sits
+  missed: number; // consecutive team games missed, most recent first
+  lastPlayed: string | null;
+  minutes: number; // season minutes per game when playing
+  /** Teammates' usage % change in games this player missed this season. */
+  usageImpact: { playerId: string; delta: number; games: number }[];
 }
 
 export interface DepthSlot {
@@ -128,7 +134,8 @@ export interface Slate {
   players: Record<string, Player>;
   props: Prop[];
   generatedAt: string;
-  source: "sample" | "api";
+  source: string;
+  season: string;
 }
 
 export interface DvpRow {
@@ -137,20 +144,6 @@ export interface DvpRow {
   allowed: number;
   rank: { szn: number; l10: number; l5: number };
   vsLeague: number; // fraction, e.g. -0.25 = allows 25% less than league average
-}
-
-export interface ShotZone {
-  id: "ra" | "paint" | "mid" | "lc3" | "rc3" | "atb3";
-  label: string;
-  share: number; // share of player's made shots
-  oppRank: number; // opponent defence rank for this zone
-}
-
-export interface PlayType {
-  name: string;
-  freq: number; // share of possessions
-  ppp: number;
-  oppRank: number;
 }
 
 export interface SimilarRow {
@@ -172,12 +165,14 @@ export interface RankingRow {
   of: number;
 }
 
-export interface LineSnapshot {
-  at: string;
-  book: BookId;
-  line: number;
-  over: number;
-  under: number;
+export type Movement = "SHORTENING" | "DRIFTING" | "STABLE" | null;
+
+/** Real game markets from bookmakers: moneyline, main spread and main total. */
+export interface GameOdds {
+  moneyline: { book: string; home: number; away: number; moveHome: Movement; moveAway: Movement; updatedAt: string }[];
+  spread: { line: number; prices: { book: string; home: number | null; away: number | null; moveHome: Movement; moveAway: Movement }[] } | null;
+  total: { line: number; prices: { book: string; over: number | null; under: number | null; moveOver: Movement; moveUnder: Movement }[] } | null;
+  prediction: { home: number; away: number; confidence: string } | null;
 }
 
 export interface ScheduleItem {
@@ -204,6 +199,6 @@ export interface PlayerDetail {
   game: Game;
   opponent: Team;
   props: Prop[];
-  averages: Record<"2026" | "2025", { games: number; stats: StatLine }>;
+  averages: Record<"szn" | "l10", { games: number; stats: StatLine }>;
   log: GameLogEntry[]; // newest first
 }

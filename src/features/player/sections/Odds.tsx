@@ -1,230 +1,131 @@
-import { useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, ChartArea, List } from "lucide-react";
-import { BookBadge, Card, Num, Select, Skeleton } from "@/components/ui";
+import { useState } from "react";
+import { ArrowDown, ArrowUp } from "lucide-react";
+import { Card, Empty, Num, Skeleton } from "@/components/ui";
 import { UnderlineTabs } from "@/components/Tabs";
 import { useAdapter, useAsync } from "@/data/hooks";
-import { useSettings, useTimeZone } from "@/store/settings";
-import { formatLine, formatOdds, shortDate, timeOnly } from "@/lib/format";
+import { useSettings } from "@/store/settings";
+import { formatLine, formatOdds, relTime, type OddsFormat } from "@/lib/format";
 import { cn } from "@/lib/cn";
-import { bookMeta } from "../../feed/PropCard";
-import type { LineSnapshot, MarketDef, Prop } from "@/data/types";
+import type { MarketDef, Movement, PlayerDetail, Prop } from "@/data/types";
 
-export function OddsSection({ prop, market }: { prop: Prop; market: MarketDef }) {
+/**
+ * Player prop prices are not in the data source, so this shows the model's fair price for the prop
+ * and the real bookmaker prices for the game itself.
+ */
+export function OddsSection({ data, prop, market }: { data: PlayerDetail; prop: Prop; market: MarketDef }) {
   const adapter = useAdapter();
   const fmt = useSettings((s) => s.oddsFormat);
-  const tz = useTimeZone();
-  const [tab, setTab] = useState("movement");
-  const [mode, setMode] = useState<"list" | "chart">("list");
-  const [book, setBook] = useState("all");
-  const history = useAsync(() => adapter.getLineHistory(prop), [prop.id]);
-  const prices = book === "all" ? prop.prices : prop.prices.filter((p) => p.book === book);
+  const [tab, setTab] = useState("ml");
+  const odds = useAsync(() => adapter.getGameOdds(data.game.id), [data.game.id]);
+  const home = data.game.homeId === data.team.id ? data.team : data.opponent;
+  const away = home === data.team ? data.opponent : data.team;
   const yes = market.kind === "yesno";
+  const o = odds.data;
 
   return (
-    <Card>
-      <UnderlineTabs
-        value={tab}
-        onChange={setTab}
-        items={[{ value: "movement", label: "Line movement" }, { value: "history", label: "Line history" }]}
-      />
-      <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5">
-        <span className="text-sm text-ink-3">{prop.prices.length} books pricing this line</span>
-        <Select
-          label="Bookmaker"
-          value={book}
-          onChange={setBook}
-          className="w-36"
-          options={[{ value: "all", label: "All books" }, ...prop.prices.map((p) => ({ value: p.book, label: bookMeta(adapter.books, p.book).name }))]}
-        />
-      </div>
+    <>
+      <Card>
+        <div className="px-4 pt-4 pb-3">
+          <h3 className="text-base text-ink">{market.label} prop</h3>
+          <p className="mt-1 text-sm text-ink-3">
+            No bookmaker prices for player props in this data. The line is the model line and the prices are its fair odds, with no margin.
+          </p>
+        </div>
+        <div className={cn("grid border-t border-line text-sm", yes ? "grid-cols-2" : "grid-cols-3")}>
+          {!yes && <Stat k="Model line" v={<Num>{formatLine(prop.line)}</Num>} />}
+          <Stat k={yes ? "Fair yes" : "Fair over"} v={<Num>{formatOdds(prop.over, fmt)}</Num>} />
+          <Stat k={yes ? "Fair no" : "Fair under"} v={<Num>{formatOdds(prop.under, fmt)}</Num>} />
+        </div>
+      </Card>
 
-      {tab === "movement" ? (
-        <div className="p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <MovementHeadline prop={prop} book={book} />
-            <div className="flex rounded-md border border-line bg-card-2 p-0.5">
-              {(["list", "chart"] as const).map((m) => (
-                <button
-                  key={m}
-                  onClick={() => setMode(m)}
-                  aria-label={m === "list" ? "List" : "Chart"}
-                  aria-pressed={mode === m}
-                  className={cn("flex h-7 w-8 items-center justify-center rounded-[5px]", mode === m ? "bg-accent text-accent-ink" : "text-ink-3")}
-                >
-                  {m === "list" ? <List size={15} /> : <ChartArea size={15} />}
-                </button>
-              ))}
-            </div>
-          </div>
-          {mode === "list" ? (
-            <ul className="space-y-2">
-              {prices.map((p) => {
-                const b = bookMeta(adapter.books, p.book);
-                const delta = p.line - p.openLine;
-                return (
-                  <li key={p.book} className="rounded-md border border-line bg-card-2 px-3 py-3">
-                    <div className="flex items-center gap-2.5">
-                      <BookBadge code={b.code} name={b.name} size={22} />
-                      <span className="flex-1 text-sm text-ink">{b.name}</span>
-                      {delta !== 0 && (
-                        <span className={cn("inline-flex items-center gap-0.5 text-xs", delta > 0 ? "text-pos" : "text-neg")}>
-                          {delta > 0 ? <ArrowUp size={12} /> : <ArrowDown size={12} />}
-                          <Num>{formatLine(Math.abs(delta))}</Num>
-                        </span>
-                      )}
-                    </div>
-                    <div className="mt-2.5 grid grid-cols-2 gap-3 text-sm">
-                      <div>
-                        <div className="label">Opened · {timeOnly(p.openedAt, tz)}</div>
-                        <div className="mt-1 flex items-baseline gap-2 text-ink-2">
-                          {!yes && <span className="text-base text-ink"><Num>{formatLine(p.openLine)}</Num></span>}
-                          <span><span className="text-ink-3">{yes ? "Y" : "O"}</span> <Num>{formatOdds(p.openOver, fmt)}</Num></span>
-                          <span><span className="text-ink-3">{yes ? "N" : "U"}</span> <Num>{formatOdds(p.openUnder, fmt)}</Num></span>
-                        </div>
-                      </div>
-                      <div>
-                        <div className="label">Now · {timeOnly(p.updatedAt, tz)}</div>
-                        <div className="mt-1 flex items-baseline gap-2">
-                          {!yes && <span className="text-base text-ink"><Num>{formatLine(p.line)}</Num></span>}
-                          <span className="text-pos"><span className="text-ink-3">{yes ? "Y" : "O"}</span> <Num>{formatOdds(p.over, fmt)}</Num></span>
-                          <span className="text-neg"><span className="text-ink-3">{yes ? "N" : "U"}</span> <Num>{formatOdds(p.under, fmt)}</Num></span>
-                        </div>
-                      </div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : history.data ? (
-            <LineChart snaps={history.data.filter((s) => book === "all" || s.book === book)} yes={yes} />
-          ) : (
-            <Skeleton className="h-48" />
-          )}
+      <Card>
+        <div className="flex items-baseline justify-between px-4 pt-4 pb-1">
+          <h3 className="text-base text-ink">Game markets</h3>
+          {o?.moneyline[0] && <span className="text-xs text-ink-3">Prices from {relTime(o.moneyline[0].updatedAt)}</span>}
         </div>
-      ) : history.data ? (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[420px] text-sm">
-            <thead>
-              <tr className="border-b border-line text-left text-[11px] text-ink-3">
-                <th className="px-4 py-2.5">Time</th>
-                <th className="px-2 py-2.5">Book</th>
-                {!yes && <th className="px-2 py-2.5 text-right">Line</th>}
-                <th className="px-2 py-2.5 text-right">{yes ? "Yes" : "Over"}</th>
-                <th className="px-4 py-2.5 text-right">{yes ? "No" : "Under"}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {history.data
-                .filter((s) => book === "all" || s.book === book)
-                .slice()
-                .reverse()
-                .map((s, i) => {
-                  const b = bookMeta(adapter.books, s.book);
-                  return (
-                    <tr key={i} className="border-b border-line last:border-b-0">
-                      <td className="px-4 py-2.5 text-ink-3">{shortDate(s.at, tz)} {timeOnly(s.at, tz)}</td>
-                      <td className="px-2 py-2.5"><span className="inline-flex items-center gap-2 text-ink-2"><BookBadge code={b.code} name={b.name} size={18} />{b.name}</span></td>
-                      {!yes && <td className="px-2 py-2.5 text-right text-ink"><Num>{formatLine(s.line)}</Num></td>}
-                      <td className="px-2 py-2.5 text-right text-ink-2"><Num>{formatOdds(s.over, fmt)}</Num></td>
-                      <td className="px-4 py-2.5 text-right text-ink-2"><Num>{formatOdds(s.under, fmt)}</Num></td>
-                    </tr>
-                  );
-                })}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <Skeleton className="m-4 h-48" />
-      )}
-    </Card>
+        <UnderlineTabs
+          value={tab}
+          onChange={setTab}
+          items={[{ value: "ml", label: "Head to head" }, { value: "spread", label: "Line" }, { value: "total", label: "Total" }]}
+        />
+        {odds.loading ? (
+          <Skeleton className="m-4 h-40" />
+        ) : !o || (!o.moneyline.length && !o.spread && !o.total) ? (
+          <Empty title="No prices yet" body="Bookmakers have not posted this game." />
+        ) : (
+          <Table
+            fmt={fmt}
+            heads={tab === "total" ? ["Over", "Under"] : [away.abbr, home.abbr]}
+            caption={
+              tab === "spread" && o.spread ? `${home.abbr} ${o.spread.line > 0 ? "+" : ""}${formatLine(o.spread.line)}`
+                : tab === "total" && o.total ? `Total points ${formatLine(o.total.line)}`
+                : null
+            }
+            rows={
+              tab === "ml" ? o.moneyline.map((r) => ({ book: r.book, a: r.away, ma: r.moveAway, b: r.home, mb: r.moveHome }))
+                : tab === "spread" ? (o.spread?.prices ?? []).map((r) => ({ book: r.book, a: r.away, ma: r.moveAway, b: r.home, mb: r.moveHome }))
+                : (o.total?.prices ?? []).map((r) => ({ book: r.book, a: r.over, ma: r.moveOver, b: r.under, mb: r.moveUnder }))
+            }
+          />
+        )}
+        {o?.prediction && (
+          <p className="border-t border-line px-4 py-3 text-xs text-ink-3">
+            Data provider's model: {away.abbr} <Num>{`${Math.round(o.prediction.away * 100)}%`}</Num>, {home.abbr} <Num>{`${Math.round(o.prediction.home * 100)}%`}</Num> to win ({o.prediction.confidence.replace("_", " ")} confidence).
+          </p>
+        )}
+      </Card>
+    </>
   );
 }
 
-function MovementHeadline({ prop, book }: { prop: Prop; book: string }) {
-  const p = book === "all" ? prop.prices.find((x) => x.line === prop.line) ?? prop.prices[0] : prop.prices.find((x) => x.book === book)!;
-  const delta = p.line - p.openLine;
+function Stat({ k, v }: { k: string; v: React.ReactNode }) {
   return (
-    <div className="flex items-baseline gap-2">
-      <span className="text-xl text-ink"><Num>{formatLine(p.line)}</Num></span>
-      <span className="text-sm text-ink-3">
-        {delta === 0 ? "No line change" : `${delta > 0 ? "Up" : "Down"} ${formatLine(Math.abs(delta))} from open`}
-      </span>
+    <div className="border-r border-line px-4 py-3 last:border-r-0">
+      <div className="label">{k}</div>
+      <div className="mt-1 text-lg text-ink">{v}</div>
     </div>
   );
 }
 
-/** Stepped line (or over price for yes/no markets) over time, one series per book. */
-function LineChart({ snaps, yes }: { snaps: LineSnapshot[]; yes: boolean }) {
-  const adapter = useAdapter();
-  const tz = useTimeZone();
-  const [hover, setHover] = useState<string | null>(null);
-  const series = useMemo(() => {
-    const m = new Map<string, LineSnapshot[]>();
-    for (const s of snaps) m.set(s.book, [...(m.get(s.book) ?? []), s]);
-    return [...m.entries()];
-  }, [snaps]);
-  if (!snaps.length) return null;
-  const val = (s: LineSnapshot) => (yes ? s.over : s.line);
-  const t0 = Date.parse(snaps[0].at);
-  const t1 = Date.parse(snaps[snaps.length - 1].at);
-  const vals = snaps.map(val);
-  const lo = Math.min(...vals) - (yes ? 0.1 : 0.5);
-  const hi = Math.max(...vals) + (yes ? 0.1 : 0.5);
-  const W = 560, H = 200, P = { l: 36, r: 12, t: 12, b: 24 };
-  const x = (t: number) => P.l + ((t - t0) / Math.max(1, t1 - t0)) * (W - P.l - P.r);
-  const y = (v: number) => P.t + (1 - (v - lo) / Math.max(0.01, hi - lo)) * (H - P.t - P.b);
-  const ticks = yes ? [lo + 0.1, (lo + hi) / 2, hi - 0.1] : Array.from(new Set(vals)).sort((a, b) => a - b);
+type Row = { book: string; a: number | null; ma: Movement; b: number | null; mb: Movement };
 
+function Table({ rows, heads, caption, fmt }: { rows: Row[]; heads: string[]; caption: string | null; fmt: OddsFormat }) {
+  if (!rows.length) return <Empty title="No prices for this market" />;
+  const ba = Math.max(...rows.map((r) => r.a ?? 0));
+  const bb = Math.max(...rows.map((r) => r.b ?? 0));
   return (
     <div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label="Line movement chart">
-        {ticks.map((v) => (
-          <g key={v}>
-            <line x1={P.l} x2={W - P.r} y1={y(v)} y2={y(v)} stroke="var(--line)" />
-            <text x={P.l - 8} y={y(v) + 4} textAnchor="end" fontSize="11" fill="var(--text-3)">{yes ? v.toFixed(2) : formatLine(v)}</text>
-          </g>
-        ))}
-        <text x={P.l} y={H - 6} fontSize="11" fill="var(--text-3)">{timeOnly(snaps[0].at, tz)}</text>
-        <text x={W - P.r} y={H - 6} fontSize="11" fill="var(--text-3)" textAnchor="end">{timeOnly(snaps[snaps.length - 1].at, tz)}</text>
-        {series.map(([book, list]) => {
-          const active = hover === null || hover === book;
-          let d = "";
-          list.forEach((s, i) => {
-            const X = x(Date.parse(s.at));
-            const Y = y(val(s));
-            d += i === 0 ? `M${X},${Y}` : `H${X}V${Y}`;
-          });
-          d += `H${W - P.r}`;
-          return (
-            <path
-              key={book}
-              d={d}
-              fill="none"
-              stroke={hover === book ? "var(--accent)" : "var(--text-2)"}
-              strokeOpacity={active ? 1 : 0.2}
-              strokeWidth={hover === book ? 2.5 : 1.5}
-              style={{ transition: "stroke-opacity 150ms" }}
-            />
-          );
-        })}
-      </svg>
-      <div className="mt-2 flex flex-wrap gap-1.5">
-        {series.map(([book]) => {
-          const b = bookMeta(adapter.books, book);
-          return (
-            <button
-              key={book}
-              onMouseEnter={() => setHover(book)}
-              onMouseLeave={() => setHover(null)}
-              onClick={() => setHover((h) => (h === book ? null : book))}
-              className={cn("inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-xs", hover === book ? "border-accent text-ink" : "border-line text-ink-3")}
-            >
-              <BookBadge code={b.code} name={b.name} size={16} /> {b.name}
-            </button>
-          );
-        })}
-      </div>
-      <p className="mt-2 text-xs text-ink-3">{yes ? "Showing the Yes price over time." : "Showing the line over time."} Tap a book to highlight it.</p>
+      {caption && <div className="px-4 pt-3 text-sm text-ink-2">{caption}</div>}
+      <table className="mt-2 w-full text-sm">
+        <thead>
+          <tr className="border-y border-line text-[11px] text-ink-3">
+            <th className="px-4 py-2.5 text-left font-normal">Bookmaker</th>
+            <th className="px-2 py-2.5 text-right font-normal">{heads[0]}</th>
+            <th className="px-4 py-2.5 text-right font-normal">{heads[1]}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.book} className="border-b border-line last:border-b-0">
+              <td className="px-4 py-2.5 text-ink-2">{r.book}</td>
+              <td className="px-2 py-2.5 text-right"><Price v={r.a} move={r.ma} best={r.a === ba} fmt={fmt} /></td>
+              <td className="px-4 py-2.5 text-right"><Price v={r.b} move={r.mb} best={r.b === bb} fmt={fmt} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="border-t border-line px-4 py-3 text-xs text-ink-3">Best price in each column in colour. Arrows show the latest move: down is shortening, up is drifting.</p>
     </div>
+  );
+}
+
+function Price({ v, move, best, fmt }: { v: number | null; move: Movement; best: boolean; fmt: OddsFormat }) {
+  if (v === null) return <span className="text-ink-3">-</span>;
+  return (
+    <span className={cn("inline-flex items-center justify-end gap-1", best ? "text-accent" : "text-ink")}>
+      {move === "SHORTENING" && <ArrowDown size={12} className="text-neg" aria-label="Shortening" />}
+      {move === "DRIFTING" && <ArrowUp size={12} className="text-pos" aria-label="Drifting" />}
+      <Num>{formatOdds(v, fmt)}</Num>
+    </span>
   );
 }

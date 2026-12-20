@@ -11,7 +11,7 @@ import { useSettings, useTimeZone } from "@/store/settings";
 import { useFeed, type SortKey } from "@/store/feed";
 import type { MarketDef, Prop, Slate } from "@/data/types";
 
-const MODEL_BOOK = { id: "model", name: "Model line", code: "ML" };
+const MODEL_BOOK = { id: "model", name: "Model line", code: "M" };
 
 export function bookMeta(books: { id: string; name: string; code: string }[], id: string) {
   return books.find((b) => b.id === id) ?? (id === "model" ? MODEL_BOOK : { id, name: id, code: id.slice(0, 2).toUpperCase() });
@@ -140,7 +140,7 @@ export const PropCard = memo(function PropCard({ prop, slate, market }: { prop: 
             )}
           </div>
           <div className="ml-auto flex items-center gap-1.5 text-ink-3 lg:hidden">
-            <BookBadge code={book.code} name={book.name} size={16} /> {book.name}
+            {book.id === "model" ? "Model line, fair odds" : <><BookBadge code={book.code} name={book.name} size={16} /> {book.name}</>}
           </div>
         </div>
 
@@ -163,7 +163,21 @@ export const PropCard = memo(function PropCard({ prop, slate, market }: { prop: 
               <MiniLog prop={prop} line={price.line} />
             </div>
             <div className="min-w-0">
-              <div className="mb-2 text-sm text-ink">Prices</div>
+              <div className="mb-2 text-sm text-ink">{book.id === "model" ? "Model" : "Prices"}</div>
+              {book.id === "model" ? (
+                <dl className="divide-y divide-line border-y border-line text-sm">
+                  {[
+                    ...(yes ? [] : [["Line", formatLine(prop.line)], ["Projection", prop.projection.toFixed(1)]]),
+                    [yes ? "Chance of yes" : "Chance of over", `${Math.round(prop.pOver * 100)}%`],
+                    [yes ? "Fair yes / no" : "Fair over / under", `${formatOdds(prop.over, fmt)} / ${formatOdds(prop.under, fmt)}`],
+                  ].map(([k, v]) => (
+                    <div key={k} className="flex justify-between py-2">
+                      <dt className="text-ink-3">{k}</dt>
+                      <dd className="text-ink"><Num>{v}</Num></dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : (
               <ul className="divide-y divide-line border-y border-line">
                 {prop.prices.map((p) => {
                   const b = bookMeta(adapter.books, p.book);
@@ -178,6 +192,7 @@ export const PropCard = memo(function PropCard({ prop, slate, market }: { prop: 
                   );
                 })}
               </ul>
+              )}
               <div className="mt-3 flex items-center justify-between">
                 <span className="lg:hidden"><FavStar prop={prop} className="-ml-2" /></span>
                 <Link to={href} className="ml-auto inline-flex items-center gap-1 text-sm text-accent hover:underline">

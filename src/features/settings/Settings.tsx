@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import { BookBadge, Button, Segmented, Select, Toggle } from "@/components/ui";
-import { useAdapter } from "@/data/hooks";
+import { useAdapter, useSlate } from "@/data/hooks";
 import { useSettings } from "@/store/settings";
 import { useMarketPrefs } from "@/store/markets";
 import { useUi } from "@/store/ui";
-import { deviceTimeZone, tipOff } from "@/lib/format";
+import { deviceTimeZone, relTime, tipOff } from "@/lib/format";
 
 const ZONES = [
   "Australia/Sydney", "Australia/Melbourne", "Australia/Brisbane", "Australia/Adelaide", "Australia/Perth",
@@ -36,6 +36,7 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
 export function Settings() {
   const s = useSettings();
   const adapter = useAdapter();
+  const { data: slate } = useSlate();
   const saveMarkets = useMarketPrefs((m) => m.save);
   const toast = useUi((u) => u.showToast);
   const allBooks = adapter.books.map((b) => b.id);
@@ -59,7 +60,7 @@ export function Settings() {
         </Row>
       </Group>
 
-      <Group title="Default bookmakers" note="Props show the best price from the books you keep on. At least one stays on.">
+      {adapter.books.length > 0 && <Group title="Default bookmakers" note="Props show the best price from the books you keep on. At least one stays on.">
         {adapter.books.map((b) => (
           <Row key={b.id} label={b.name}>
             <div className="flex items-center gap-3">
@@ -68,7 +69,7 @@ export function Settings() {
             </div>
           </Row>
         ))}
-      </Group>
+      </Group>}
 
       <Group title="Time" note={`Tip-off times show in this zone. Example: ${tipOff(new Date().toISOString(), tz)}.`}>
         <Row label="Time zone">
@@ -83,14 +84,20 @@ export function Settings() {
       </Group>
 
       <Group title="Markets">
-        <Row label="Reset market order" hint="Show all 22 markets in the default order">
+        <Row label="Reset market order" hint={`Show all ${adapter.markets.length} markets in the default order`}>
           <Button size="sm" onClick={() => { saveMarkets(adapter.sport, [], []); toast("Markets reset"); }}>Reset</Button>
         </Row>
       </Group>
 
       <Group title="Data">
-        <Row label="Source" hint={import.meta.env.VITE_DATA_SOURCE === "api" ? "Bzzoiro Sports API, through the server proxy" : "Seeded sample data. Players are fictional."}>
-          <span className="text-sm text-ink-3">{import.meta.env.VITE_DATA_SOURCE === "api" ? "Live API" : "Sample"}</span>
+        <Row label="Source" hint="Games, box scores and game odds. Refreshed every few hours.">
+          <span className="text-sm text-ink-3">{slate?.source ?? "-"}</span>
+        </Row>
+        <Row label="Last update">
+          <span className="text-sm text-ink-3">{slate ? relTime(slate.generatedAt) : "-"}</span>
+        </Row>
+        <Row label="Prop lines" hint="No bookmaker prop prices in this source. Lines come from recent form and prices are the model's fair odds.">
+          <span className="text-sm text-ink-3">Model</span>
         </Row>
       </Group>
 

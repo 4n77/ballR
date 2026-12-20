@@ -6,7 +6,6 @@ import { cn } from "@/lib/cn";
 import { bookMeta } from "../../feed/PropCard";
 import type { MarketDef, PlayerDetail } from "@/data/types";
 
-const POS_NAME: Record<string, string> = { PG: "point guards", SG: "shooting guards", SF: "small forwards", PF: "power forwards", C: "centres" };
 
 export function SimilarSection({ data, market }: { data: PlayerDetail; market: MarketDef }) {
   const adapter = useAdapter();
@@ -25,16 +24,16 @@ export function SimilarSection({ data, market }: { data: PlayerDetail; market: M
       <div className="flex items-start justify-between gap-3 px-4 pt-4">
         <div>
           <h3 className="text-base text-ink">
-            Other {POS_NAME[pos] ?? `${pos}s`} vs {opp}
+            Other {adapter.positionNames[pos] ?? `${pos}s`} vs {opp}
           </h3>
-          <p className="mt-0.5 text-sm text-ink-3">{market.label}, last 40 days</p>
+          <p className="mt-0.5 text-sm text-ink-3">{market.label}, last 40 days, players with similar output</p>
         </div>
         <Select label="Position" value={pos} onChange={setPos} options={adapter.positions.map((p) => ({ value: p, label: p }))} className="w-24" />
       </div>
       {withLine.length > 0 && (
         <div className="flex flex-wrap gap-1.5 px-4 pt-3">
           <Chip tone={overs / withLine.length >= 0.5 ? "pos" : "neg"}>
-            {overs}/{withLine.length} hit over
+            {overs}/{withLine.length} beat their average
           </Chip>
           <Chip tone={avgDiff >= 0 ? "pos" : "neg"}>
             Avg diff {signed(avgDiff)} ({signed((avgDiff / avgLine) * 100)}%)
@@ -45,7 +44,7 @@ export function SimilarSection({ data, market }: { data: PlayerDetail; market: M
       {!rows.data ? (
         <Skeleton className="m-4 h-64" />
       ) : rows.data.length === 0 ? (
-        <Empty title={`No recent ${pos}s against ${opp}`} body="Try another position." />
+        <Empty title={`No similar ${adapter.positionNames[pos] ?? pos} against ${opp} lately`} body="Try another position." />
       ) : (
         <div className="mt-3 border-t border-line">
           <div className="grid grid-cols-[1fr_64px_96px] px-4 py-2.5 text-[11px] text-ink-3">
@@ -57,13 +56,13 @@ export function SimilarSection({ data, market }: { data: PlayerDetail; market: M
             const p = slate?.players[r.playerId];
             const team = p ? slate?.teams[p.teamId] : null;
             const over = r.line !== null && r.value > r.line;
-            const b = r.book ? bookMeta(adapter.books, r.book) : null;
+            const b = r.book && r.book !== "model" ? bookMeta(adapter.books, r.book) : null;
             const pctBar = r.line ? Math.min(100, (r.value / (r.line * 1.6)) * 100) : 0;
             return (
               <div key={i} className="grid grid-cols-[1fr_64px_96px] items-center border-t border-line px-4 py-3">
                 <div className="flex min-w-0 items-center gap-3">
                   <span className="relative">
-                    <Avatar name={p?.name ?? "?"} size={36} />
+                    <Avatar name={p?.name ?? "?"} team={team?.abbr} size={36} />
                     <span
                       className={cn(
                         "absolute -right-1 -bottom-1 flex h-4 w-4 items-center justify-center rounded-full border-2 border-card text-[8px]",
@@ -96,7 +95,7 @@ export function SimilarSection({ data, market }: { data: PlayerDetail; market: M
                     )}
                   </div>
                   <span className="mt-1 flex items-center gap-1 text-[11px] text-ink-3">
-                    {r.line === null ? "Line: N/A" : <>Line: <Num>{formatLine(r.line)}</Num></>}
+                    {r.line === null ? "Avg: N/A" : <>Avg before: <Num>{formatLine(r.line)}</Num></>}
                     {b && <BookBadge code={b.code} name={b.name} size={14} />}
                   </span>
                 </div>
@@ -106,8 +105,8 @@ export function SimilarSection({ data, market }: { data: PlayerDetail; market: M
         </div>
       )}
       <div className="flex justify-center gap-5 border-t border-line px-4 py-3 text-xs text-ink-3">
-        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-pos" /> Went over line</span>
-        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-neg" /> Went under line</span>
+        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-pos" /> Beat their average</span>
+        <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-neg" /> Fell short</span>
       </div>
     </Card>
   );

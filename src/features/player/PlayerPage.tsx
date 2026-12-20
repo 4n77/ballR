@@ -132,7 +132,7 @@ function Report({ data, marketId, setMarket }: { data: PlayerDetail; marketId: s
 
       <div className="pb-4">
         <Group id="matchup" title="Matchup"><MatchupSection data={data} /></Group>
-        {prop && <Group id="odds" title="Odds"><OddsSection prop={prop} market={market} /></Group>}
+        {prop && <Group id="odds" title="Odds"><OddsSection data={data} prop={prop} market={market} /></Group>}
         <Group id="defence" title="Defence"><DefenseSection data={data} market={market} /></Group>
         <Group id="shooting" title="Shooting"><ShootingSection data={data} /></Group>
         <Group id="similar" title="Similar players"><SimilarSection data={data} market={market} /></Group>
@@ -208,7 +208,9 @@ function Summary({ prop, market, position, oppAbbr }: { prop: Prop; market: Mark
       ? { k: "L5 hit", v: `${Math.round(prop.rates.l5 * 100)}%`, tone: rateTone(prop.rates.l5) }
       : { k: "Proj v line", v: signed(diff), tone: diff > 0 ? "text-pos" : "text-neg" },
     { k: `${oppAbbr} v ${position}s`, v: ordinal(prop.oppRank), tone: rankText(prop.oppRank) },
-    { k: "Edge v price", v: `${signed(prop.edge * 100, 0)}%`, tone: prop.edge > 0.03 ? "text-pos" : prop.edge < -0.03 ? "text-neg" : "text-ink" },
+    yes
+      ? { k: "L20 hit", v: `${Math.round(prop.rates.l20 * 100)}%`, tone: rateTone(prop.rates.l20) }
+      : { k: "Model over chance", v: `${Math.round(prop.pOver * 100)}%`, tone: prop.lean === "over" ? "text-pos" : prop.lean === "under" ? "text-neg" : "text-ink" },
     { k: "L10 hit", v: `${Math.round(prop.rates.l10 * 100)}%`, tone: rateTone(prop.rates.l10) },
     { k: "Season hit", v: `${Math.round(prop.rates.szn * 100)}%`, tone: rateTone(prop.rates.szn) },
   ];
@@ -216,12 +218,12 @@ function Summary({ prop, market, position, oppAbbr }: { prop: Prop; market: Mark
     <aside className="min-w-0">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <div className="text-sm text-ink-3">Best price</div>
+          <div className="text-sm text-ink-3">{book.id === "model" ? "Model line" : "Best price"}</div>
           <div className="mt-0.5 text-2xl text-ink">
             {yes ? market.label : <><Num>{formatLine(price.line)}</Num> <span className="text-ink-2">{market.short}</span></>}
           </div>
           <div className="mt-1 flex items-center gap-1.5 text-xs text-ink-3">
-            <BookBadge code={book.code} name={book.name} size={16} /> {book.name} · {prop.prices.length} books
+            {book.id === "model" ? "Fair odds, no bookmaker margin" : <><BookBadge code={book.code} name={book.name} size={16} /> {book.name} · {prop.prices.length} books</>}
           </div>
         </div>
         <FavStar prop={prop} className="-mr-2" />
@@ -236,7 +238,7 @@ function Summary({ prop, market, position, oppAbbr }: { prop: Prop; market: Mark
         ))}
       </dl>
       <p className="mt-3 text-xs text-ink-3">
-        Over at {formatOdds(price.over, fmt)} implies {Math.round((1 / price.over) * 100)}%. Edge is the model's chance minus that.
+        Line: the half point near recent form that splits his last 20 games most evenly. Projection weights recent games and adds the matchup and home court. Fair over {formatOdds(price.over, fmt)} is the model's {Math.round(prop.pOver * 100)}% chance as odds.
       </p>
     </aside>
   );

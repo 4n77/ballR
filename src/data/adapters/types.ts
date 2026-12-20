@@ -1,6 +1,5 @@
 import type {
-  Bookmaker, DepthSlot, DvpRow, Injury, LineSnapshot, MarketDef, PlayType, PlayerDetail, Prop,
-  RankingRow, ShotZone, SimilarRow, Slate, SportId, TeamContext,
+  Absence, Bookmaker, DepthSlot, DvpRow, GameOdds, MarketDef, PlayerDetail, RankingRow, SimilarRow, Slate, SportId, TeamContext,
 } from "../types";
 
 /**
@@ -12,6 +11,8 @@ export interface SportAdapter {
   sport: SportId;
   markets: MarketDef[];
   positions: string[];
+  positionNames: Record<string, string>;
+  /** Bookmakers that price player props. Empty when lines come from the model. */
   books: Bookmaker[];
   stats: { key: string; label: string; long: string }[];
   dvpStats: { key: string; label: string }[];
@@ -20,13 +21,11 @@ export interface SportAdapter {
   getSlate(): Promise<Slate>;
   getPlayerDetail(playerId: string): Promise<PlayerDetail | null>;
   getDepthChart(teamId: string): Promise<DepthSlot[]>;
-  getInjuries(teamId: string): Promise<Injury[]>;
+  getAbsences(teamId: string): Promise<Absence[]>;
   getTeamContext(teamId: string, startsAt: string): Promise<TeamContext>;
-  getDefenseVsPosition(teamId: string, position: string, season: string): Promise<DvpRow[]>;
-  getDefenseWindow(teamId: string, position: string, season: string, window: "szn" | "l10" | "l5"): Promise<Record<string, number>>;
-  getShotProfile(playerId: string, opponentId: string, season: string): Promise<ShotZone[]>;
-  getPlayTypes(playerId: string, opponentId: string): Promise<PlayType[]>;
+  getDefenseVsPosition(teamId: string, position: string): Promise<DvpRow[]>;
+  getDefenseWindow(teamId: string, position: string, window: "szn" | "l10" | "l5"): Promise<Record<string, number>>;
   getSimilar(playerId: string, opponentId: string, position: string, marketId: string): Promise<SimilarRow[]>;
   getRankings(playerId: string): Promise<RankingRow[]>;
-  getLineHistory(prop: Prop): Promise<LineSnapshot[]>;
+  getGameOdds(gameId: string): Promise<GameOdds | null>;
 }

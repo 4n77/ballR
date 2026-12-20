@@ -6,13 +6,13 @@ import { useMarkets, useSlate } from "@/data/hooks";
 import { useFeed } from "@/store/feed";
 import { useTimeZone } from "@/store/settings";
 import { SPORTS } from "@/data/sports";
-import { tipOff } from "@/lib/format";
+import { relTime, tipOff } from "@/lib/format";
 import { CheatSheetBanner } from "../feed/PropsFeed";
 import { CheatSheet } from "../feed/FeedSheets";
 import { BoardHeader, PropCard } from "../feed/PropCard";
 
 export function Home() {
-  const { data: slate, loading } = useSlate();
+  const { data: slate, loading, error } = useSlate();
   const { visible, byId } = useMarkets();
   const tz = useTimeZone();
   const nav = useNavigate();
@@ -36,6 +36,9 @@ export function Home() {
     return m;
   }, [slate]);
 
+  const withLines = useMemo(() => new Set(slate?.props.map((p) => p.playerId)).size, [slate]);
+
+  if (error) return <Empty title="Couldn't load the slate" body={error.message} />;
   if (loading || !slate) {
     return (
       <div className="space-y-4 p-4">
@@ -56,8 +59,8 @@ export function Home() {
           <span className="text-ink-3"><Num>{slate.props.length.toLocaleString("en-AU")}</Num> props.</span>
         </h1>
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-3">
-          <span><Num>{String(Object.keys(slate.players).length)}</Num> players with lines</span>
-          {slate.source === "sample" && <span className="text-warn">Sample data</span>}
+          <span><Num>{String(withLines)}</Num> players with lines</span>
+          <span>{slate.season} box scores · updated {relTime(slate.generatedAt)}</span>
         </div>
       </section>
 
@@ -71,7 +74,7 @@ export function Home() {
           </Link>
         </div>
         {top.length === 0 ? (
-          <Empty title="No strong edges yet" body="Check back once more lines are posted." />
+          <Empty title="Nothing stands out yet" body="No over has the model and the last 10 games in agreement." />
         ) : (
           <div className="border-t border-line">
             <BoardHeader />

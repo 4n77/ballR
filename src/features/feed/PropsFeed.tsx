@@ -1,3 +1,4 @@
+import { relTime } from "@/lib/format";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpDown, ChevronDown, ChevronRight, Settings2, SlidersHorizontal } from "lucide-react";
 import { UnderlineTabs } from "@/components/Tabs";
@@ -116,7 +117,7 @@ export function PropsFeed() {
           <CheatSheetBanner slate={slate} />
           <div className="flex items-center justify-between px-4 pt-4 pb-2 text-xs text-ink-3">
             <span>{props.length.toLocaleString("en-AU")} props</span>
-            {slate.source === "sample" && <span className="rounded-[4px] border border-line px-1.5 py-0.5">Sample data</span>}
+            <span>Model lines from box scores · updated {relTime(slate.generatedAt)}</span>
           </div>
           {props.length === 0 ? (
             <Empty

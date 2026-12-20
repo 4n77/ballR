@@ -10,10 +10,9 @@ export function DefenseSection({ data, market }: { data: PlayerDetail; market: M
   const { data: slate } = useSlate();
   const [pos, setPos] = useState(data.player.position);
   const [team, setTeam] = useState(data.opponent.id);
-  const [season, setSeason] = useState("2026");
   const [win, setWin] = useState<"szn" | "l10" | "l5">("szn");
-  const rows = useAsync(() => adapter.getDefenseVsPosition(team, pos, season), [team, pos, season]);
-  const radar = useAsync(() => adapter.getDefenseWindow(team, pos, season, win), [team, pos, season, win]);
+  const rows = useAsync(() => adapter.getDefenseVsPosition(team, pos), [team, pos]);
+  const radar = useAsync(() => adapter.getDefenseWindow(team, pos, win), [team, pos, win]);
   const teamAbbr = slate?.teams[team]?.abbr ?? team.toUpperCase();
   const teamOptions = Object.values(slate?.teams ?? {})
     .sort((a, b) => a.abbr.localeCompare(b.abbr))
@@ -26,7 +25,7 @@ export function DefenseSection({ data, market }: { data: PlayerDetail; market: M
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4">
         <h3 className="text-base text-ink">Defence vs position</h3>
-        <Segmented size="sm" value={season} onChange={setSeason} options={[{ value: "2026", label: "2026" }, { value: "2025", label: "2025" }]} />
+        <span className="text-xs text-ink-3">From every box score this season</span>
       </div>
       <div className="flex gap-2 px-4 pt-3 pb-3">
         <Select label="Position" value={pos} onChange={setPos} options={adapter.positions.map((p) => ({ value: p, label: p }))} className="w-24" />
@@ -53,7 +52,7 @@ export function DefenseSection({ data, market }: { data: PlayerDetail; market: M
                   <tr key={r.stat} className={cn("border-t border-line", on && "bg-card-2")}>
                     <td className={cn("relative px-4 py-3", on && "before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-accent")}>
                       <div className="text-ink">{r.label}</div>
-                      <div className="text-xs text-ink-3"><Num>{String(r.allowed)}</Num> allowed/g</div>
+                      <div className="text-xs text-ink-3"><Num>{String(r.allowed)}</Num> allowed per game</div>
                     </td>
                     <td className="hidden py-3 sm:table-cell">
                       <div className="h-1.5 w-16 rounded-full bg-card-3">
@@ -76,11 +75,11 @@ export function DefenseSection({ data, market }: { data: PlayerDetail; market: M
       ) : (
         <Skeleton className="mx-4 h-64" />
       )}
-      <p className="border-t border-line px-4 py-3 text-xs text-ink-3">1st allows the least to {pos}s (toughest). 30th allows the most (softest).</p>
+      <p className="border-t border-line px-4 py-3 text-xs text-ink-3">Totals allowed to all opposing {adapter.positionNames[pos] ?? `${pos}s`} per game. 1st allows the least (toughest), 30th the most (softest).</p>
 
       <div className="border-t border-line px-4 pt-4 pb-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-ink-2">{pos}s against {teamAbbr}, next to league average</p>
+          <p className="text-sm text-ink-2 first-letter:uppercase">{adapter.positionNames[pos] ?? `${pos}s`} against {teamAbbr}, next to league average</p>
           <Segmented size="sm" value={win} onChange={setWin} options={[{ value: "szn", label: "SZN" }, { value: "l10", label: "L10" }, { value: "l5", label: "L5" }]} />
         </div>
         {radar.data ? <Radar values={radar.data} stats={adapter.radarStats} labels={Object.fromEntries(adapter.dvpStats.map((s) => [s.key, s.label]))} /> : <Skeleton className="mt-4 h-64" />}

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Card, Empty, Num, Segmented, SectionHeader, Skeleton, StatusTag } from "@/components/ui";
+import { AbsentTag, Card, Empty, Num, Segmented, SectionHeader, Skeleton } from "@/components/ui";
 import { useAdapter, useAsync, useSlate } from "@/data/hooks";
 import { useTimeZone } from "@/store/settings";
 import { ordinal, shortDate, shortName } from "@/lib/format";
@@ -18,7 +18,7 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
     [team.id, opponent.id],
   );
   const depth = useAsync(
-    () => Promise.all([adapter.getDepthChart(side), adapter.getInjuries(side)]),
+    () => Promise.all([adapter.getDepthChart(side), adapter.getAbsences(side)]),
     [side],
   );
 
@@ -51,7 +51,7 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
 
       <Card>
         <SectionHeader
-          title="Depth charts"
+          title="Recent rotation"
           right={
             <Segmented
               size="sm"
@@ -61,20 +61,16 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
             />
           }
         />
-        <div className="flex flex-wrap gap-x-4 gap-y-1.5 px-4 pb-3 text-xs text-ink-3">
-          <span className="flex items-center gap-1.5"><StatusTag status="OUT" /> Out for game</span>
-          <span className="flex items-center gap-1.5"><StatusTag status="DOUBT" /> Doubtful</span>
-          <span className="flex items-center gap-1.5"><StatusTag status="Q" /> Questionable</span>
-        </div>
+        <p className="px-4 pb-3 text-xs text-ink-3">Starters from the last game, then the bench player with the most minutes at each position over five games.</p>
         {depth.data ? (
           <div className="border-t border-line">
             <div className="grid grid-cols-[44px_1fr_1fr] border-b border-line px-4 py-2 text-[11px] text-ink-3">
               <span />
               <span>Starter</span>
-              <span>2nd unit</span>
+              <span>Next in</span>
             </div>
-            {depth.data[0].map((slot) => {
-              const inj = Object.fromEntries(depth.data![1].map((i) => [i.playerId, i.status]));
+            {depth.data[0].length === 0 ? <div className="px-4 py-5 text-sm text-ink-3">No box scores for this team yet.</div> : depth.data[0].map((slot, si) => {
+              const inj = Object.fromEntries(depth.data![1].map((a) => [a.playerId, a.missed]));
               const Cell = ({ id }: { id?: string }) => {
                 if (!id) return <span className="text-sm text-ink-3">-</span>;
                 const p = players[id];
@@ -82,12 +78,12 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
                 return (
                   <span className="flex min-w-0 items-center gap-2">
                     <span className={cn("truncate text-sm", me ? "text-accent" : "text-ink")}>{p ? shortName(p.name) : id}</span>
-                    {inj[id] && <StatusTag status={inj[id]} />}
+                    {inj[id] ? <AbsentTag missed={inj[id]} /> : null}
                   </span>
                 );
               };
               return (
-                <div key={slot.position} className="grid grid-cols-[44px_1fr_1fr] items-center gap-2 border-b border-line px-4 py-3 last:border-b-0">
+                <div key={`${slot.position}-${si}`} className="grid grid-cols-[44px_1fr_1fr] items-center gap-2 border-b border-line px-4 py-3 last:border-b-0">
                   <span className="text-xs text-ink-3">{slot.position}</span>
                   <Cell id={slot.starter} />
                   <Cell id={slot.second} />
@@ -111,7 +107,7 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
                   <Row k="Record" v={<Num>{c.record}</Num>} />
                   <Row k="Rest" v={c.backToBack ? <span className="text-warn">Back-to-back</span> : `${c.restDays} day${c.restDays === 1 ? "" : "s"}`} />
                   <Row k="Pace" v={ordinal(c.paceRank)} />
-                  <Row k="Def rating" v={ordinal(c.defRank)} />
+                  <Row k="Points allowed" v={ordinal(c.defRank)} />
                 </dl>
               </div>
             ))}
@@ -119,7 +115,7 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
         ) : (
           <Skeleton className="mx-4 mb-4 h-28" />
         )}
-        <p className="px-4 py-3 text-xs text-ink-3">Ranks out of 30. Def rating: 1st is the best defence.</p>
+        <p className="px-4 py-3 text-xs text-ink-3">Ranks out of 30. Pace: 1st plays fastest (estimated possessions, last 20 games). Points allowed: 1st allows the fewest.</p>
       </Card>
 
       {!slate && <Empty title="Loading" />}
