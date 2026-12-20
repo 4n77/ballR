@@ -10,10 +10,10 @@ import { OVERLAYS, useChartPrefs, type ChartType, type Overlay } from "@/store/p
 import { useFavourites, pickKey } from "@/store/favourites";
 import { useUi } from "@/store/ui";
 import { RANGES, activeChips, applyFilter, summarise, type GameRecord } from "@/stats/engine";
-import { BarChart } from "./BarChart";
+import { BarChart, STEP_PX } from "./BarChart";
 import { useView } from "./view";
 
-const PLOT_H = 210;
+const PLOT_H = 280;
 const DASH = ["", "4 3", "1.5 2.5", "7 3 1.5 3", "2 5"];
 const TEXT = { over: "text-pos", under: "text-neg", push: "text-ink-3" } as const;
 const FILL = { over: "bg-pos", under: "bg-neg", push: "bg-ink-3" } as const;
@@ -385,23 +385,22 @@ function Cell({ k, val, tone }: { k: string; val: string; tone?: string }) {
   );
 }
 
-/** Drag handler for the distribution chart: horizontal position to a line in 0.5 steps. */
-function useDragX(toValue: (frac: number) => number) {
+/** Drag handler for the distribution chart: half a point per STEP_PX of sideways travel, from where the press started. */
+function useDragX() {
   const v = useView();
   const el = useRef<HTMLDivElement>(null);
-  const drag = useRef(false);
-  const set = (e: React.PointerEvent) => {
-    const r = el.current!.getBoundingClientRect();
-    const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
-    v.setLine(toValue(f));
+  const start = useRef<{ x: number; line: number } | null>(null);
+  const move = (e: React.PointerEvent) => {
+    const s = start.current;
+    if (s) v.setLine(s.line + Math.round((e.clientX - s.x) / STEP_PX) * 0.5);
   };
   return {
     ref: el,
     handlers: v.market.kind === "yesno" ? {} : {
-      onPointerDown: (e: React.PointerEvent) => { drag.current = true; el.current?.setPointerCapture(e.pointerId); set(e); },
-      onPointerMove: (e: React.PointerEvent) => drag.current && set(e),
-      onPointerUp: () => { drag.current = false; },
-      onPointerCancel: () => { drag.current = false; },
+      onPointerDown: (e: React.PointerEvent) => { start.current = { x: e.clientX, line: v.line }; el.current?.setPointerCapture(e.pointerId); },
+      onPointerMove: move,
+      onPointerUp: () => { start.current = null; },
+      onPointerCancel: () => { start.current = null; },
     },
   };
 }
@@ -421,7 +420,7 @@ function Distribution({ values }: { values: number[] }) {
   }
   const top = Math.max(1, ...buckets.map((b) => b.n));
   const span = buckets.length;
-  const drag = useDragX((f) => lo + f * span * step - 0.5);
+  const drag = useDragX();
   const linePos = ((line - lo + 0.5) / (span * step)) * 100;
 
   return (

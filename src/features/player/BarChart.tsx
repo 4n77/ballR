@@ -24,6 +24,9 @@ const FILL = {
   under: "linear-gradient(180deg, var(--neg), color-mix(in srgb, var(--neg) 62%, transparent))",
   push: "linear-gradient(180deg, var(--text-3), color-mix(in srgb, var(--text-3) 50%, transparent))",
 };
+/** Pixels of finger travel per half-point step when dragging the line: a steady pace whatever the chart's scale. */
+export const STEP_PX = 9;
+
 const TEXT = { over: "text-pos", under: "text-neg", push: "text-ink-3" } as const;
 const DOT = { over: "bg-pos", under: "bg-neg", push: "bg-ink-3" } as const;
 
@@ -63,15 +66,11 @@ export function BarChart({
   const tz = useTimeZone();
   const n = bars.length;
   const [dragging, setDragging] = useState(false);
-  // The scale holds still while the line is dragged, so pulling it to the top cannot keep growing the axis.
-  const natural = Math.max(Math.min(line, maxLine), avg ?? 0, ...bars.map((b) => b.value)) * 1.12 || 1;
-  const held = useRef(natural);
-  if (!dragging) held.current = natural;
-  const { max, ticks } = axis(held.current);
+  const { max, ticks } = axis(Math.max(Math.min(line, maxLine), avg ?? 0, ...bars.map((b) => b.value)) * 1.12 || 1);
   const pct = (v: number) => Math.min(100, Math.max(0, (v / max) * 100));
   const scroll = useRef<HTMLDivElement>(null);
   const plot = useRef<HTMLDivElement>(null);
-  const press = useRef<{ y: number; on: boolean } | null>(null);
+  const press = useRef<{ y: number; line: number; on: boolean } | null>(null);
   const swallowClick = useRef(false);
   const hits = bars.filter((b) => b.value > line).length;
 
@@ -81,13 +80,14 @@ export function BarChart({
     if (el) el.scrollLeft = el.scrollWidth;
   }, [n, bars[n - 1]?.key]);
 
-  const setFromPointer = (clientY: number) => {
-    const r = plot.current!.getBoundingClientRect();
-    const v = (1 - (clientY - r.top) / r.height) * max;
-    onLine?.(Math.max(0.5, Math.round(Math.min(max, maxLine, v) * 2) / 2));
+  // Dragging moves the line by steps from where the press started, half a point per STEP_PX,
+  // so it never jumps to the finger or races off the chart. The ceiling and floor still apply.
+  const stepFrom = (start: { y: number; line: number }, clientY: number) => {
+    const steps = Math.round((start.y - clientY) / STEP_PX);
+    onLine?.(Math.min(maxLine, Math.max(0.5, start.line + steps * 0.5)));
   };
   const plotHandlers = onLine ? {
-    onPointerDown: (e: React.PointerEvent) => { press.current = { y: e.clientY, on: false }; },
+    onPointerDown: (e: React.PointerEvent) => { press.current = { y: e.clientY, line, on: false }; },
     onPointerMove: (e: React.PointerEvent) => {
       const p = press.current;
       if (!p) return;
@@ -96,7 +96,7 @@ export function BarChart({
         setDragging(true);
         (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
       }
-      if (p.on) setFromPointer(e.clientY);
+      if (p.on) stepFrom(p, e.clientY);
     },
     onPointerUp: () => { swallowClick.current = !!press.current?.on; press.current = null; setDragging(false); },
     onPointerCancel: () => { press.current = null; setDragging(false); },
@@ -151,7 +151,7 @@ export function BarChart({
                   {bars.map((b, i) => {
                     const s = side(b.value, line);
                     const h = pct(b.value);
-                    const inside = (h / 100) * height > 20 && !compact;
+                    const inside = (h / 100) * height > 24 && !compact;
                     return (
                       <button
                         key={b.key}
@@ -164,7 +164,8 @@ export function BarChart({
                         <span
                           className={cn(
                             "absolute bottom-0 block rounded-t-[4px]",
-                            compact ? "inset-x-[2px]" : "inset-x-[3px] sm:inset-x-[6px]",
+                            compact ? "inset-x-[2px]" : "inset-x-[1.5px] sm:inset-x-[4px]",
+                            !compact && "rounded-t-[5px]",
                             " transition-[height,opacity] duration-200 ease-[var(--ease-out)] group-hover:brightness-110",
                             selected != null && selected !== i && "opacity-35",
                             b.outline && "outline-2 outline-offset-2 outline-accent outline-dashed",
@@ -174,10 +175,10 @@ export function BarChart({
                         <span
                           className={cn(
                             "absolute inset-x-0 text-center leading-none",
-                            compact ? "text-[9px]" : "text-[11px]",
+                            compact ? "text-[9px]" : "text-[13px]",
                             inside ? "text-bg" : TEXT[s],
                           )}
-                          style={inside ? { bottom: `calc(${h}% - 15px)` } : { bottom: `calc(${h}% + 3px)` }}
+                          style={inside ? { bottom: `calc(${h}% - 18px)` } : { bottom: `calc(${h}% + 4px)` }}
                         >
                           <Num>{formatLine(b.value)}</Num>
                         </span>
@@ -247,7 +248,7 @@ export function BarChart({
       <div className="pointer-events-none absolute top-0 right-0 z-20" style={{ left: yAxisW, height }}>
         <div className="absolute inset-x-0 border-t-2 border-accent" style={{ bottom: `${pct(line)}%`, marginBottom: -1 }}>
           {onLine ? (
-            <LineHandle line={line} max={max} ceiling={maxLine} onLine={onLine} dragging={dragging} setDragging={setDragging} plot={plot} hits={hits} n={n} compact={compact} />
+            <LineHandle line={line} max={max} ceiling={maxLine} onLine={onLine} dragging={dragging} setDragging={setDragging} stepFrom={stepFrom} hits={hits} n={n} compact={compact} />
           ) : (
             <span className="absolute -top-2.5 right-0 rounded-[3px] bg-accent px-1 text-[10px] leading-4 text-accent-ink"><Num>{formatLine(line)}</Num></span>
           )}
@@ -257,15 +258,11 @@ export function BarChart({
   );
 }
 
-function LineHandle({ line, max, ceiling, onLine, dragging, setDragging, plot, hits, n, compact }: {
+function LineHandle({ line, max, ceiling, onLine, dragging, setDragging, stepFrom, hits, n, compact }: {
   line: number; max: number; ceiling: number; onLine: (n: number) => void; dragging: boolean; setDragging: (b: boolean) => void;
-  plot: React.RefObject<HTMLDivElement | null>; hits: number; n: number; compact?: boolean;
+  stepFrom: (start: { y: number; line: number }, clientY: number) => void; hits: number; n: number; compact?: boolean;
 }) {
-  const set = (clientY: number) => {
-    const r = plot.current!.getBoundingClientRect();
-    const v = (1 - (clientY - r.top) / r.height) * max;
-    onLine(Math.max(0.5, Math.round(Math.min(max, ceiling, v) * 2) / 2));
-  };
+  const start = useRef<{ y: number; line: number } | null>(null);
   return (
     <span
       role="slider"
@@ -273,16 +270,16 @@ function LineHandle({ line, max, ceiling, onLine, dragging, setDragging, plot, h
       aria-label="Line"
       aria-valuenow={line}
       aria-valuemin={0.5}
-      aria-valuemax={Math.min(max, ceiling)}
+      aria-valuemax={Math.min(Math.max(max, line), ceiling)}
       onKeyDown={(e) => {
         const step = e.key === "PageUp" || e.key === "PageDown" ? 2.5 : 0.5;
         if (e.key === "ArrowUp" || e.key === "PageUp") { e.preventDefault(); onLine(Math.min(ceiling, line + step)); }
         if (e.key === "ArrowDown" || e.key === "PageDown") { e.preventDefault(); onLine(Math.max(0.5, line - step)); }
       }}
-      onPointerDown={(e) => { e.preventDefault(); (e.currentTarget as Element).setPointerCapture(e.pointerId); setDragging(true); }}
-      onPointerMove={(e) => dragging && set(e.clientY)}
-      onPointerUp={() => setDragging(false)}
-      onPointerCancel={() => setDragging(false)}
+      onPointerDown={(e) => { e.preventDefault(); (e.currentTarget as Element).setPointerCapture(e.pointerId); start.current = { y: e.clientY, line }; setDragging(true); }}
+      onPointerMove={(e) => dragging && start.current && stepFrom(start.current, e.clientY)}
+      onPointerUp={() => { start.current = null; setDragging(false); }}
+      onPointerCancel={() => { start.current = null; setDragging(false); }}
       className={cn(
         "pointer-events-auto absolute right-0 flex -translate-y-1/2 cursor-ns-resize items-center gap-1 rounded-full bg-accent text-accent-ink shadow-[0_2px_10px_rgb(0_0_0/0.35)] outline-none focus-visible:ring-2 focus-visible:ring-ink",
         compact ? "h-5 px-1.5 text-[10px]" : "h-7 px-2 text-xs",
