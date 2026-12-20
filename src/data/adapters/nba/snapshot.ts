@@ -94,7 +94,17 @@ function teamFor(name: string): Team | null {
   return NBA_TEAMS.find((t) => n.endsWith(t.name.toLowerCase())) ?? null;
 }
 
-function build(snap: Snapshot): World {
+function build(full: Snapshot): World {
+  // Current season only for now; older games are kept in the file for history views.
+  const cut = Date.parse((full as Snapshot & { season: { start?: string } }).season.start ?? "1970-01-01") / 1000;
+  const keep = full.games.map((g) => g[1] >= cut);
+  const remap = new Map<number, number>();
+  full.games.forEach((_, i) => keep[i] && remap.set(i, remap.size));
+  const snap: Snapshot = {
+    ...full,
+    games: full.games.filter((_, i) => keep[i]),
+    rows: full.rows.filter((r) => keep[r[0]]).map((r) => [remap.get(r[0])!, ...r.slice(1)]),
+  };
   const now = Date.parse(snap.generatedAt);
   const tid = new Map<number, string>();
   const teams: Record<string, Team> = {};

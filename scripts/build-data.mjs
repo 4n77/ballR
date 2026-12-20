@@ -60,6 +60,12 @@ async function pool(items, limit, fn) {
   return out;
 }
 
+const ALIASES = { alexandresarr: "alexsarr", ronholland: "ronaldholland" };
+function normName(s) {
+  const k = s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/\b(jr|sr|ii|iii|iv)\b\.?/g, "").replace(/[^a-z]/g, "");
+  return ALIASES[k] ?? k;
+}
 const ymd = (t) => new Date(t).toISOString().slice(0, 10);
 const r1 = (n) => (n == null ? null : Math.round(n * 10) / 10);
 
@@ -79,16 +85,38 @@ const now = Date.now();
 const standings = await get("/standings/", { league: NBA });
 const seasonYear = standings.season?.year ?? new Date(now).getUTCFullYear() - (new Date(now).getUTCMonth() < 8 ? 1 : 0);
 const seasonStart = `${seasonYear}-09-20`;
+const lastSeasonStart = `${seasonYear - 1}-09-20`;
 
-// 2. Finished games this season, and their box scores.
-const finished = (await all("/events/", { league: NBA, status: "finished", date_from: seasonStart, date_to: ymd(now + DAY) }))
+// 2. Finished games this season and last season, their box scores and their closing game lines.
+const finished = (await all("/events/", { league: NBA, status: "finished", date_from: lastSeasonStart, date_to: ymd(now + DAY) }))
   .sort((a, b) => a.event_date.localeCompare(b.event_date));
-const boxes = await pool(finished, 4, (e) =>
+const boxes = await pool(finished, 6, (e) =>
   cached(`box-${e.id}`, () => get(`/events/${e.id}/box-score/`)).catch((err) => {
     console.warn(`box score ${e.id}: ${err.message}`);
     return null;
   }),
 );
+// Only the main spread and total are kept, so the cache stays small.
+const gameLines = await pool(finished, 6, (e) =>
+  cached(`lines-${e.id}`, async () => {
+    const o = await get(`/events/${e.id}/odds/`);
+    return { spread: mainLine(o.markets ?? [], "AH")?.line ?? null, total: mainLine(o.markets ?? [], "OU")?.line ?? null };
+  }).catch(() => ({ spread: null, total: null })),
+);
+
+// NBA person ids, used only to build headshot URLs. Public list from the nba_api project.
+const nbaIds = await fetch("https://raw.githubusercontent.com/swar/nba_api/master/src/nba_api/stats/library/data.py")
+  .then((r) => (r.ok ? r.text() : ""))
+  .then((src) => {
+    const map = new Map();
+    const body = src.slice(0, src.indexOf("teams = ["));
+    for (const m of body.matchAll(/\[(\d+), "[^"]*", "[^"]*", "([^"]*)", (True|False)\]/g)) {
+      const key = normName(m[2]);
+      if (!map.has(key) || m[3] === "True") map.set(key, Number(m[1]));
+    }
+    return map;
+  })
+  .catch(() => new Map());
 
 // 3. Upcoming games: the next 36 hours, or the next game day if that window is empty.
 const ahead = (await all("/events/", { league: NBA, status: "scheduled", date_from: ymd(now - DAY), date_to: ymd(now + 10 * DAY) }))
@@ -132,7 +160,7 @@ finished.forEach((e, i) => {
   const box = boxes[i];
   if (!box || !(box.home_box?.length || box.away_box?.length)) return;
   const gi = games.length;
-  games.push([e.id, Math.round(Date.parse(e.event_date) / 1000), e.home_team.id, e.away_team.id, e.home_score, e.away_score]);
+  games.push([e.id, Math.round(Date.parse(e.event_date) / 1000), e.home_team.id, e.away_team.id, e.home_score, e.away_score, gameLines[i].spread, gameLines[i].total]);
   for (const [side, list] of [[1, box.home_box], [0, box.away_box]]) {
     const teamId = side ? e.home_team.id : e.away_team.id;
     for (const b of list ?? []) {
@@ -171,11 +199,11 @@ function mainLine(markets, kind) {
 const out = {
   v: 1,
   generatedAt: new Date(now).toISOString(),
-  season: { year: seasonYear, name: standings.season?.name ?? `${seasonYear}/${(seasonYear + 1) % 100}` },
+  season: { year: seasonYear, name: standings.season?.name ?? `${seasonYear}/${(seasonYear + 1) % 100}`, start: seasonStart },
   source: "Bzzoiro Basketball API",
   teams: [...teams.values()],
   standings: Object.fromEntries(standings.standings.map((s) => [s.team.id, [s.wins, s.losses, s.scores_for, s.scores_against, s.position]])),
-  players: [...players.values()].map((p) => [p.id, p.name, (p.pos || "F").trim().charAt(0).toUpperCase(), p.team, p.height, String(p.num ?? "")]),
+  players: [...players.values()].map((p) => [p.id, p.name, (p.pos || "F").trim().charAt(0).toUpperCase(), p.team, p.height, String(p.num ?? ""), nbaIds.get(normName(p.name)) ?? null]),
   games,
   rowKeys: ["g", "p", "home", "start", "min", "pts", "reb", "ast", "stl", "blk", "tov", "pf", "fgm", "fga", "fg3m", "fg3a", "ftm", "fta", "oreb", "usg", "pm"],
   rows,
