@@ -6,7 +6,7 @@ import { useMarkets, useSlate } from "@/data/hooks";
 import { useFavourites } from "@/store/favourites";
 import { useTimeZone } from "@/store/settings";
 import { tipOff } from "@/lib/format";
-import { PropCard } from "../feed/PropCard";
+import { BoardHeader, PropCard } from "../feed/PropCard";
 
 export function Favourites() {
   const { data: slate } = useSlate();
@@ -47,7 +47,8 @@ export function Favourites() {
               action={<Link to="/props"><Button>Browse props</Button></Link>}
             />
           ) : (
-            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            <div className="-mx-4 border-t border-line">
+              <BoardHeader />
               {live.map((p) => <PropCard key={p.id} prop={p} slate={slate} market={byId[p.marketId]} />)}
             </div>
           )}
@@ -63,7 +64,7 @@ export function Favourites() {
       ) : favPlayers.length === 0 ? (
         <Empty title="No followed players" body="Tap the star on a player page to follow them." />
       ) : (
-        <ul className="mt-5 overflow-hidden rounded-lg border border-line bg-card">
+        <ul className="-mx-4 mt-5 border-t border-line">
           {favPlayers.map((id) => {
             const p = slate.players[id];
             if (!p) return null;

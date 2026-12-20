@@ -17,15 +17,15 @@ export function AveragesCarousel({ data, market }: { data: PlayerDetail; market:
       : [market.primaryStat],
   );
   return (
-    <section className="border-t border-line bg-raised pt-4 pb-5">
+    <section className="mt-8 border-t border-line pt-5 pb-6">
       <div className="flex items-center justify-between px-4">
         <div className="flex items-baseline gap-2">
-          <h3 className="text-base text-ink">Season averages</h3>
+          <h3 className="text-2xl text-ink">Season averages</h3>
           <span className="label">{avg.games} games</span>
         </div>
         <Segmented size="sm" value={season} onChange={setSeason} options={[{ value: "2026", label: "2026" }, { value: "2025", label: "2025" }]} />
       </div>
-      <div className="no-scrollbar mt-3 flex snap-x gap-2 overflow-x-auto px-4">
+      <div className="no-scrollbar mt-4 flex snap-x overflow-x-auto border-y border-line">
         {adapter.stats.map((s) => {
           const v = avg.stats[s.key];
           const on = highlight.has(s.key);
@@ -33,10 +33,11 @@ export function AveragesCarousel({ data, market }: { data: PlayerDetail; market:
             <div
               key={s.key}
               className={cn(
-                "flex w-[104px] shrink-0 snap-start flex-col rounded-md border px-3 py-2.5",
-                on ? "border-accent bg-accent-soft" : "border-line bg-card",
+                "relative flex w-[96px] shrink-0 snap-start flex-col border-r border-line px-4 py-3",
+                on && "bg-card",
               )}
             >
+              {on && <span className="absolute inset-x-0 top-0 h-0.5 bg-accent" />}
               <span className={cn("text-xs", on ? "text-accent" : "text-ink-3")}>{s.label}</span>
               <span className="mt-1 text-xl text-ink">{v === undefined ? "-" : <Num>{v.toFixed(s.key === "min" ? 1 : v >= 10 ? 1 : 2)}</Num>}</span>
             </div>

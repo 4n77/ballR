@@ -1,7 +1,6 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { initials } from "@/lib/format";
 import type { Grade, InjuryStatus } from "@/data/types";
 
 /* Tabular figures. The font has no tnum feature, so each digit sits in a fixed-width cell. */
@@ -70,8 +69,8 @@ export function Pill({ active, className, ...rest }: ButtonHTMLAttributes<HTMLBu
   return (
     <button
       className={cn(
-        "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border px-3 text-sm transition-colors duration-150",
-        active ? "border-transparent bg-ink text-bg" : "border-line bg-card text-ink hover:border-line-2",
+        "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[6px] border px-3 text-sm transition-colors duration-150",
+        active ? "border-accent text-accent" : "border-line-2 text-ink-2 hover:text-ink",
         className,
       )}
       {...rest}
@@ -158,20 +157,14 @@ export function Select({ value, onChange, options, className, label }: {
   );
 }
 
-export function Avatar({ name, team, size = 44, className }: { name: string; team?: string; size?: number; className?: string }) {
+/** Monochrome team mark. Stands in for headshots, which we do not have rights to. */
+export function Avatar({ team, size = 36, className }: { name?: string; team?: string; size?: number; className?: string }) {
   return (
-    <span className={cn("relative inline-flex shrink-0", className)} style={{ width: size, height: size }}>
-      <span
-        className="inline-flex h-full w-full items-center justify-center rounded-full border border-line bg-card-2 text-ink-2"
-        style={{ fontSize: size * 0.32 }}
-      >
-        {initials(name)}
-      </span>
-      {team && (
-        <span className="absolute -right-1 -bottom-0.5 rounded-[4px] border border-bg bg-card-3 px-1 text-[9px] leading-[14px] text-ink">
-          {team}
-        </span>
-      )}
+    <span
+      className={cn("inline-flex shrink-0 items-center justify-center rounded-[5px] border border-line-2 text-ink-2", className)}
+      style={{ width: size, height: size, fontSize: Math.max(9, size * 0.28) }}
+    >
+      {team ?? ""}
     </span>
   );
 }
@@ -280,19 +273,19 @@ export const rankText = (rank: number) => {
   return b <= 1 ? "text-neg" : b === 2 ? "text-ink-2" : "text-pos";
 };
 
-export function Card({ className, children, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
+export function Card({ className, children, ...rest }: React.HTMLAttributes<HTMLElement>) {
   return (
-    <div className={cn("rounded-lg border border-line bg-card", className)} {...rest}>
+    <section className={cn("border-t border-line", className)} {...rest}>
       {children}
-    </div>
+    </section>
   );
 }
 
 export function SectionHeader({ title, right, sub }: { title: ReactNode; right?: ReactNode; sub?: ReactNode }) {
   return (
-    <div className="flex items-start justify-between gap-3 px-4 pt-4 pb-3">
+    <div className="flex items-start justify-between gap-3 px-4 pt-5 pb-3">
       <div className="min-w-0">
-        <h3 className="text-base text-ink">{title}</h3>
+        <h3 className="text-lg text-ink">{title}</h3>
         {sub && <div className="mt-1.5 flex flex-wrap gap-1.5">{sub}</div>}
       </div>
       {right && <div className="flex shrink-0 items-center gap-2">{right}</div>}

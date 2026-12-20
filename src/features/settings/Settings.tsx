@@ -51,9 +51,6 @@ export function Settings() {
         <Row label="Theme" hint="Saved on this device">
           <Segmented value={s.theme} onChange={s.setTheme} options={[{ value: "dark", label: "Dark" }, { value: "light", label: "Light" }]} />
         </Row>
-        <Row label="Prop layout">
-          <Segmented value={s.view} onChange={s.setView} options={[{ value: "card", label: "Cards" }, { value: "compact", label: "List" }]} />
-        </Row>
       </Group>
 
       <Group title="Odds">

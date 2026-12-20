@@ -11,6 +11,7 @@
 import type { Game, GameLogEntry, Player, PlayerDetail, Prop, Slate, Team } from "../../types";
 import { NBA_MARKETS } from "./markets";
 import { gradeFromRank, dvpRank } from "./mock";
+import { hitRates } from "../../derive";
 
 const BASE = "/api/bzz/basketball/api/v2";
 
@@ -145,6 +146,8 @@ export function createNbaApiSource() {
           line, book: "model", over: fair(hitRate), under: fair(1 - hitRate),
           prices: [{ book: "model", line, over: fair(hitRate), under: fair(1 - hitRate), openLine: line, openOver: fair(hitRate), openUnder: fair(1 - hitRate), openedAt: now, updatedAt: now }],
           l10, hits: l10.filter((x) => x.hit).length, grade: gradeFromRank(rank), oppRank: rank,
+          rates: hitRates(vals, line),
+          recent: log.slice(0, 20).reverse().map((g) => ({ value: m.value(g.stats), date: g.date, opp: teams[g.opponentId]?.abbr ?? g.opponentId.slice(0, 3), home: g.home })),
           projection: Math.round(mean * 10) / 10, edge: 0, lean: "none",
         });
       }

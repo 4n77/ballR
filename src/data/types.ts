@@ -83,6 +83,10 @@ export interface Prop {
   prices: BookPrice[];
   l10: { value: number; hit: boolean; date: string; opp: string }[]; // oldest first
   hits: number;
+  /** Hit rate over the line for each window (0 to 1). */
+  rates: { l5: number; l10: number; l20: number; szn: number };
+  /** Up to the last 20 results, oldest first. */
+  recent: { value: number; date: string; opp: string; home: boolean }[];
   grade: Grade;
   oppRank: number; // 1 = toughest defence for this stat and position
   projection: number;

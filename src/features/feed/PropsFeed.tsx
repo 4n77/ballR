@@ -1,16 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpDown, ChevronDown, ChevronRight, ClipboardList, LayoutList, Rows3, Settings2, SlidersHorizontal } from "lucide-react";
+import { ArrowUpDown, ChevronDown, ChevronRight, Settings2, SlidersHorizontal } from "lucide-react";
 import { UnderlineTabs } from "@/components/Tabs";
 import { Button, Empty, IconButton, Pill, Skeleton } from "@/components/ui";
 import { useMarkets, useSlate } from "@/data/hooks";
 import { useFeed } from "@/store/feed";
-import { useSettings, useTimeZone } from "@/store/settings";
+import { useTimeZone } from "@/store/settings";
 import { useUi } from "@/store/ui";
-import { PropCard } from "./PropCard";
+import { BoardHeader, PropCard } from "./PropCard";
 import { useFeedProps } from "./useFeedProps";
 import { CheatSheet, FilterSheet, GamesSheet, SortSheet } from "./FeedSheets";
 import { MarketsSheet } from "./MarketsSheet";
-import { cn } from "@/lib/cn";
 import type { Slate } from "@/data/types";
 
 const PAGE = 24;
@@ -19,23 +18,18 @@ export function CheatSheetBanner({ slate }: { slate: Slate }) {
   const open = useUi((s) => s.open);
   const tz = useTimeZone();
   const first = slate.games[0]?.startsAt ?? slate.generatedAt;
-  const badge = new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "short", timeZone: tz }).format(new Date(first)).toUpperCase();
+  const day = new Intl.DateTimeFormat("en-AU", { weekday: "short", day: "numeric", month: "short", timeZone: tz }).format(new Date(first));
   return (
     <button
       onClick={() => open("cheatsheet")}
-      className="flex w-full items-center gap-3 rounded-lg border border-line bg-card p-3 text-left transition-colors hover:border-line-2"
+      className="group flex w-full items-center gap-4 border-y border-line px-4 py-3.5 text-left transition-colors hover:bg-card"
     >
-      <span className="flex h-11 w-11 items-center justify-center rounded-md bg-card-2 text-ink-2">
-        <ClipboardList size={20} />
-      </span>
+      <span className="h-8 w-1 shrink-0 bg-accent" />
       <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-2">
-          <span className="text-base text-ink">NBA cheat sheet</span>
-          <span className="rounded-[4px] bg-accent px-1.5 text-[10px] leading-[18px] text-accent-ink">{badge}</span>
-        </span>
-        <span className="block truncate text-sm text-ink-3">Best overs, unders, streaks and soft matchups</span>
+        <span className="block text-base text-ink">Cheat sheet · {day}</span>
+        <span className="block truncate text-sm text-ink-3">Best overs, unders, hot streaks and soft matchups</span>
       </span>
-      <ChevronRight size={18} className="text-ink-3" />
+      <ChevronRight size={18} className="text-ink-3 transition-transform group-hover:translate-x-0.5" />
     </button>
   );
 }
@@ -62,8 +56,6 @@ export function PropsFeed() {
   const { visible, byId } = useMarkets();
   const { market, setMarket, games, sort } = useFeed();
   const open = useUi((s) => s.open);
-  const view = useSettings((s) => s.view);
-  const setView = useSettings((s) => s.setView);
   const props = useFeedProps(slate);
   const [limit, setLimit] = useState(PAGE);
   const sentinel = useRef<HTMLDivElement>(null);
@@ -111,22 +103,9 @@ export function PropsFeed() {
             <SlidersHorizontal size={14} /> Filter{filters ? ` · ${filters}` : ""}
           </Pill>
           <div className="flex-1" />
-          <Pill onClick={() => open("sort")}>
+          <Pill onClick={() => open("sort")} className="lg:hidden">
             <ArrowUpDown size={14} /> Sort
           </Pill>
-          <div className="flex shrink-0 rounded-md border border-line bg-card p-0.5">
-            {(["card", "compact"] as const).map((v) => (
-              <button
-                key={v}
-                onClick={() => setView(v)}
-                aria-label={v === "card" ? "Card view" : "List view"}
-                aria-pressed={view === v}
-                className={cn("flex h-8 w-8 items-center justify-center rounded-[5px]", view === v ? "bg-card-3 text-ink" : "text-ink-3")}
-              >
-                {v === "card" ? <Rows3 size={16} /> : <LayoutList size={16} />}
-              </button>
-            ))}
-          </div>
         </div>
       </div>
 
@@ -134,10 +113,8 @@ export function PropsFeed() {
         <FeedSkeleton />
       ) : (
         <>
-          <div className="px-4 pb-3">
-            <CheatSheetBanner slate={slate} />
-          </div>
-          <div className="flex items-center justify-between px-4 pb-2 text-xs text-ink-3">
+          <CheatSheetBanner slate={slate} />
+          <div className="flex items-center justify-between px-4 pt-4 pb-2 text-xs text-ink-3">
             <span>{props.length.toLocaleString("en-AU")} props</span>
             {slate.source === "sample" && <span className="rounded-[4px] border border-line px-1.5 py-0.5">Sample data</span>}
           </div>
@@ -147,14 +124,9 @@ export function PropsFeed() {
               body="Try clearing filters or picking more games."
               action={<Button onClick={() => { useFeed.getState().resetFilters(); useFeed.getState().setGames([]); }}>Clear filters</Button>}
             />
-          ) : view === "compact" ? (
-            <div className="mx-4 overflow-hidden rounded-lg border border-line bg-card">
-              {props.slice(0, limit).map((p) => (
-                <PropCard key={p.id} prop={p} slate={slate} market={byId[p.marketId]} />
-              ))}
-            </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3 px-4 lg:grid-cols-2">
+            <div className="border-t border-line">
+              <BoardHeader />
               {props.slice(0, limit).map((p) => (
                 <PropCard key={p.id} prop={p} slate={slate} market={byId[p.marketId]} />
               ))}

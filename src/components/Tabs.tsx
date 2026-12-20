@@ -13,12 +13,15 @@ export function UnderlineTabs({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const el = ref.current?.querySelector<HTMLElement>(`[data-v="${CSS.escape(value)}"]`);
-    el?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+    const strip = ref.current;
+    const el = strip?.querySelector<HTMLElement>(`[data-v="${CSS.escape(value)}"]`);
+    if (strip && el && (el.offsetLeft < strip.scrollLeft || el.offsetLeft + el.offsetWidth > strip.scrollLeft + strip.clientWidth)) {
+      strip.scrollTo({ left: el.offsetLeft - 16, behavior: "smooth" });
+    }
   }, [value]);
   return (
     <div className={cn("flex items-stretch border-b border-line", className)}>
-      <div ref={ref} role="tablist" className="no-scrollbar flex min-w-0 flex-1 gap-6 overflow-x-auto px-4">
+      <div ref={ref} role="tablist" className="no-scrollbar flex min-w-0 flex-1 gap-5 overflow-x-auto px-4">
         {items.map((it) => (
           <button
             key={it.value}
@@ -27,14 +30,14 @@ export function UnderlineTabs({
             aria-selected={value === it.value}
             onClick={() => onChange(it.value)}
             className={cn(
-              "relative shrink-0 py-3 text-base whitespace-nowrap transition-colors duration-150",
+              "relative shrink-0 py-3 text-sm whitespace-nowrap transition-colors duration-150",
               value === it.value ? "text-ink" : "text-ink-3 hover:text-ink-2",
             )}
           >
             {it.label}
             <span
               className={cn(
-                "absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-ink transition-opacity duration-200",
+                "absolute inset-x-0 -bottom-px h-0.5 bg-accent transition-opacity duration-200",
                 value === it.value ? "opacity-100" : "opacity-0",
               )}
             />

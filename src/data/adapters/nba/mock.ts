@@ -10,6 +10,7 @@ import type {
 } from "../../types";
 import { NBA_MARKETS, NBA_MARKET_MAP, NBA_STATS, DVP_STATS } from "./markets";
 import { NBA_TEAMS, VENUES, BOOKS } from "./teams";
+import { hitRates } from "../../derive";
 
 const POSITIONS = ["PG", "SG", "SF", "PF", "C"] as const;
 type Pos = (typeof POSITIONS)[number];
@@ -401,6 +402,8 @@ function buildProps(w: World): Prop[] {
             id: `${game.id}:${pid}:${m.id}`, sport: "nba", playerId: pid, gameId: game.id, marketId: m.id,
             line, book: head.book, over: head.over, under: head.under, prices, l10,
             hits: l10.filter((x) => x.hit).length, grade: gradeFromRank(oppRank), oppRank,
+            rates: hitRates(vals, line),
+            recent: log.slice(0, 20).reverse().map((g) => ({ value: m.value(g.stats), date: g.date, opp: w.teams[g.opponentId].abbr, home: g.home })),
             projection: m.kind === "yesno" ? pOver : round1(projection), edge,
             lean: edge > 0.03 ? "over" : edge < -0.03 ? "under" : "none",
           });

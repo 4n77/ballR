@@ -9,78 +9,88 @@ import { useSlip } from "@/store/slip";
 import { useUi } from "@/store/ui";
 import type { BookPrice, MarketDef, Prop } from "@/data/types";
 
+/** Joined Over/Under price control plus an add-to-slip button. Picking a side sets what "+" adds. */
 export function OddsButtons({ prop, price, market, size = "md" }: { prop: Prop; price: BookPrice; market: MarketDef; size?: "md" | "sm" }) {
   const fmt = useSettings((s) => s.oddsFormat);
-  const favs = useFavourites((s) => s.props);
-  const toggleFav = useFavourites((s) => s.toggleProp);
   const inSlip = useSlip((s) => s.legs.find((l) => l.propId === prop.id));
   const add = useSlip((s) => s.add);
   const remove = useSlip((s) => s.remove);
   const toast = useUi((s) => s.showToast);
   const [side, setSide] = useState<"over" | "under">(inSlip?.side ?? (prop.lean === "under" ? "under" : "over"));
   const yes = market.kind === "yesno";
-
-  const Side = ({ s }: { s: "over" | "under" }) => {
-    const odds = s === "over" ? price.over : price.under;
-    const fav = favs.includes(`${prop.id}|${s}`);
-    const active = side === s;
-    return (
-      <div
-        className={cn(
-          "flex min-w-0 flex-1 items-center rounded-md border transition-colors duration-150",
-          size === "md" ? "h-11" : "h-9",
-          active ? "border-line-2 bg-card-3" : "border-transparent bg-card-2",
-        )}
-      >
-        <button
-          onClick={() => setSide(s)}
-          aria-pressed={active}
-          aria-label={`${s === "over" ? (yes ? "Yes" : "Over") : yes ? "No" : "Under"} at ${formatOdds(odds, fmt)}`}
-          className="flex h-full min-w-0 flex-1 items-center justify-center gap-1 pl-1.5 text-sm"
-        >
-          <span className="text-ink-3">{s === "over" ? (yes ? "Y" : "O") : yes ? "N" : "U"}</span>
-          <span className={s === "over" ? "text-pos" : "text-neg"}>
-            <Num>{formatOdds(odds, fmt)}</Num>
-          </span>
-        </button>
-        <button
-          onClick={() => {
-            toggleFav(prop.id, s);
-            toast(fav ? "Removed from favourites" : "Saved to favourites");
-          }}
-          aria-label={fav ? "Remove from favourites" : "Add to favourites"}
-          aria-pressed={fav}
-          className="flex h-full w-7 shrink-0 items-center justify-center pr-1 text-ink-3 hover:text-ink"
-        >
-          <Star size={14} className={fav ? "fill-accent text-accent" : ""} />
-        </button>
-      </div>
-    );
-  };
+  const added = inSlip && inSlip.side === side;
+  const h = size === "md" ? "h-10" : "h-9";
 
   return (
     <div className="flex items-center gap-1.5">
-      <Side s="over" />
-      <Side s="under" />
+      <div className={cn("flex flex-1 overflow-hidden rounded-[6px] border border-line-2", h)} role="radiogroup" aria-label="Side">
+        {(["over", "under"] as const).map((s, i) => {
+          const odds = s === "over" ? price.over : price.under;
+          const on = side === s;
+          const label = s === "over" ? (yes ? "Yes" : "Over") : yes ? "No" : "Under";
+          return (
+            <button
+              key={s}
+              role="radio"
+              aria-checked={on}
+              aria-label={`${label} ${formatOdds(odds, fmt)}`}
+              onClick={() => setSide(s)}
+              className={cn(
+                "flex min-w-0 flex-1 items-center justify-between gap-1 px-2.5 text-sm transition-colors duration-150",
+                i === 1 && "border-l border-line-2",
+                on ? "bg-card-3" : "hover:bg-card-2",
+              )}
+            >
+              <span className="text-xs text-ink-3">{s === "over" ? (yes ? "Y" : "O") : yes ? "N" : "U"}</span>
+              <span className={on ? (s === "over" ? "text-pos" : "text-neg") : "text-ink-2"}>
+                <Num>{formatOdds(odds, fmt)}</Num>
+              </span>
+            </button>
+          );
+        })}
+      </div>
       <button
         onClick={() => {
-          if (inSlip && inSlip.side === side) {
+          if (added) {
             remove(prop.id);
             toast("Removed from bet slip");
           } else {
             add({ propId: prop.id, side, book: price.book, line: price.line, odds: side === "over" ? price.over : price.under });
-            toast("Added to bet slip");
+            toast(`${side === "over" ? (yes ? "Yes" : "Over") : yes ? "No" : "Under"} added to bet slip`);
           }
         }}
-        aria-label={inSlip && inSlip.side === side ? "Remove from bet slip" : "Add to bet slip"}
+        aria-label={added ? "Remove from bet slip" : "Add to bet slip"}
         className={cn(
-          "flex shrink-0 items-center justify-center rounded-full border transition-colors duration-150",
-          size === "md" ? "h-11 w-11" : "h-9 w-9",
-          inSlip && inSlip.side === side ? "border-accent bg-accent text-accent-ink" : "border-line-2 text-ink hover:bg-card-2",
+          "flex shrink-0 items-center justify-center rounded-[6px] border transition-colors duration-150",
+          h,
+          size === "md" ? "w-10" : "w-9",
+          added ? "border-accent bg-accent text-accent-ink" : "border-line-2 text-ink hover:border-accent hover:text-accent",
         )}
       >
-        {inSlip && inSlip.side === side ? <Check size={18} /> : <Plus size={18} />}
+        {added ? <Check size={16} strokeWidth={2.5} /> : <Plus size={16} strokeWidth={2.5} />}
       </button>
     </div>
+  );
+}
+
+export function FavStar({ prop, className }: { prop: Prop; className?: string }) {
+  const favs = useFavourites((s) => s.props);
+  const toggle = useFavourites((s) => s.toggleProp);
+  const toast = useUi((s) => s.showToast);
+  const side = favs.find((k) => k.startsWith(`${prop.id}|`))?.split("|")[1] as "over" | "under" | undefined;
+  const on = Boolean(side);
+  return (
+    <button
+      onClick={(e) => {
+        e.stopPropagation();
+        toggle(prop.id, side ?? (prop.lean === "under" ? "under" : "over"));
+        toast(on ? "Removed from favourites" : "Saved to favourites");
+      }}
+      aria-label={on ? "Remove from favourites" : "Save to favourites"}
+      aria-pressed={on}
+      className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] text-ink-3 hover:text-ink", className)}
+    >
+      <Star size={15} className={on ? "fill-accent text-accent" : ""} />
+    </button>
   );
 }
