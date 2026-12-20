@@ -1,43 +1,88 @@
 import { useMemo } from "react";
-import { useFeed, type SortKey } from "@/store/feed";
-import { useMarkets } from "@/data/hooks";
+import { useFeed, type FeedFilters, type SortKey } from "@/store/feed";
+import { useAdapter, useAsync, useMarkets } from "@/data/hooks";
 import type { Prop, Slate } from "@/data/types";
 
-const gradeGroup = (g: string) => (g.startsWith("A") ? "A" : g.startsWith("B") ? "B" : g.startsWith("C") ? "C" : "D/F");
+export const gradeGroup = (g: string) => (g.startsWith("A") ? "A" : g.startsWith("B") ? "B" : g.startsWith("C") ? "C" : "D/F");
+
+export const SORTS: { value: SortKey; label: string; hint: string }[] = [
+  { value: "edge", label: "Strongest lean", hint: "Projection furthest from the season hit rate" },
+  { value: "l5", label: "L5 hit rate", hint: "Most overs in the last 5" },
+  { value: "l10", label: "L10 hit rate", hint: "Most overs in the last 10" },
+  { value: "l20", label: "L20 hit rate", hint: "Most overs in the last 20" },
+  { value: "szn", label: "Season hit rate", hint: "Most overs this season" },
+  { value: "h2h", label: "H2H hit rate", hint: "Most overs against tonight's opponent, two seasons" },
+  { value: "grade", label: "Matchup (DvP)", hint: "Softest defence against his position first" },
+  { value: "diff", label: "L10 avg v line", hint: "Biggest gap between recent average and the line" },
+  { value: "streak", label: "Streak", hint: "Longest current run of overs" },
+  { value: "odds", label: "Over odds", hint: "Longest fair over price first" },
+  { value: "time", label: "Tip-off", hint: "Earliest game first" },
+  { value: "name", label: "Player name", hint: "A to Z" },
+];
 
 export function sortProps(list: Prop[], sort: SortKey, slate: Slate) {
   const start = Object.fromEntries(slate.games.map((g) => [g.id, g.startsAt]));
   const arr = list.slice();
   switch (sort) {
     case "edge": return arr.sort((a, b) => Math.abs(b.edge) - Math.abs(a.edge));
-    case "hit": return arr.sort((a, b) => b.hits - a.hits || b.edge - a.edge);
+    case "l5": case "l10": case "l20": case "szn":
+      return arr.sort((a, b) => b.rates[sort] - a.rates[sort] || b.rates.szn - a.rates.szn);
+    case "h2h": return arr.sort((a, b) => b.h2h.rate - a.h2h.rate || b.h2h.n - a.h2h.n);
     case "grade": return arr.sort((a, b) => b.oppRank - a.oppRank || b.hits - a.hits);
+    case "diff": return arr.sort((a, b) => b.diff / Math.max(1, b.line) - a.diff / Math.max(1, a.line));
+    case "streak": return arr.sort((a, b) => b.streak - a.streak);
     case "odds": return arr.sort((a, b) => b.over - a.over);
     case "time": return arr.sort((a, b) => start[a.gameId].localeCompare(start[b.gameId]));
     case "name": return arr.sort((a, b) => slate.players[a.playerId].name.localeCompare(slate.players[b.playerId].name));
   }
 }
 
+const absenceCache = new Map<string, Promise<Record<string, string[]>>>();
+
+/** Rotation players missing from each slate team's latest box scores, by team. */
+export function useTeamAbsences(slate: Slate | null) {
+  const adapter = useAdapter();
+  return useAsync(async () => {
+    if (!slate) return {};
+    const key = `${adapter.sport}|${slate.generatedAt}`;
+    let p = absenceCache.get(key);
+    if (!p) {
+      const teams = [...new Set(slate.games.flatMap((g) => [g.homeId, g.awayId]))];
+      p = Promise.all(teams.map(async (t) => [t, (await adapter.getAbsences(t)).map((a) => a.playerId)] as const)).then(Object.fromEntries);
+      absenceCache.set(key, p);
+    }
+    return p;
+  }, [slate, adapter.sport]);
+}
+
+export function matchesFeed(p: Prop, f: FeedFilters, slate: Slate, out: Record<string, string[]>) {
+  const pl = slate.players[p.playerId];
+  if (f.teams.length && !f.teams.includes(pl.teamId)) return false;
+  if (f.positions.length && !f.positions.includes(pl.position)) return false;
+  if (f.oddsMin !== null && p.over < f.oddsMin) return false;
+  if (f.oddsMax !== null && p.over > f.oddsMax) return false;
+  if (f.minRate && p.rates[f.rateWindow] < f.minRate) return false;
+  if (f.grades.length && !f.grades.includes(gradeGroup(p.grade))) return false;
+  if (f.lean !== "any" && p.lean !== f.lean) return false;
+  if (f.teammateOut && !(out[pl.teamId] ?? []).some((id) => id !== pl.id)) return false;
+  return true;
+}
+
 export function useFeedProps(slate: Slate | null) {
-  const { market, games, sort, minHits, grades, lean } = useFeed();
+  const state = useFeed();
+  const { market, games, sort } = state;
   const { visible } = useMarkets();
+  const absences = useTeamAbsences(slate);
+  const out = absences.data;
+  const f: FeedFilters = useMemo(
+    () => ({ teams: state.teams, positions: state.positions, oddsMin: state.oddsMin, oddsMax: state.oddsMax, minRate: state.minRate, rateWindow: state.rateWindow, grades: state.grades, lean: state.lean, teammateOut: state.teammateOut }),
+    [state.teams, state.positions, state.oddsMin, state.oddsMax, state.minRate, state.rateWindow, state.grades, state.lean, state.teammateOut],
+  );
   return useMemo(() => {
     if (!slate) return [];
     const allowed = new Set(market === "multi" ? visible.map((m) => m.id) : [market]);
     const gameSet = new Set(games);
-    const list = slate.props.filter(
-      (p) =>
-        allowed.has(p.marketId) &&
-        (!gameSet.size || gameSet.has(p.gameId)) &&
-        p.hits >= minHits &&
-        (!grades.length || grades.includes(gradeGroup(p.grade))) &&
-        (lean === "any" || p.lean === lean),
-    );
+    const list = slate.props.filter((p) => allowed.has(p.marketId) && (!gameSet.size || gameSet.has(p.gameId)) && matchesFeed(p, f, slate, out ?? {}));
     return sortProps(list, sort, slate);
-  }, [slate, market, games, sort, minHits, grades, lean, visible]);
-}
-
-export function activeFilterCount() {
-  const { minHits, grades, lean } = useFeed.getState();
-  return (minHits ? 1 : 0) + (grades.length ? 1 : 0) + (lean !== "any" ? 1 : 0);
+  }, [slate, market, games, sort, f, visible, out]);
 }

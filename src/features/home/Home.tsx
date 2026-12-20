@@ -8,6 +8,7 @@ import { useTimeZone } from "@/store/settings";
 import { SPORTS } from "@/data/sports";
 import { relTime, tipOff } from "@/lib/format";
 import { CheatSheetBanner } from "../feed/PropsFeed";
+import { TeamLogo } from "@/components/media";
 import { CheatSheet } from "../feed/FeedSheets";
 import { BoardHeader, PropCard } from "../feed/PropCard";
 
@@ -65,6 +66,14 @@ export function Home() {
       </section>
 
       <CheatSheetBanner slate={slate} />
+      <Link to={`/${slate.sport}/dvp`} className="group flex w-full items-center gap-4 border-b border-line px-4 py-3.5 transition-colors hover:bg-card">
+        <span className="h-8 w-1 shrink-0 bg-ink-3" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-base text-ink">Defence vs position</span>
+          <span className="block truncate text-sm text-ink-3">All 30 teams by position or play style, season, L10 and L5</span>
+        </span>
+        <ArrowRight size={16} className="text-ink-3 transition-transform group-hover:translate-x-0.5" />
+      </Link>
 
       <section className="pt-8">
         <div className="flex items-baseline justify-between px-4 pb-3">
@@ -93,8 +102,8 @@ export function Home() {
                 className="group flex w-full items-center gap-3 px-4 py-4 text-left transition-colors hover:bg-card"
               >
                 <div className="min-w-0 flex-1">
-                  <div className="text-lg text-ink">
-                    {slate.teams[g.awayId].abbr} <span className="text-ink-3">@</span> {slate.teams[g.homeId].abbr}
+                  <div className="flex items-center gap-2 text-lg text-ink">
+                    <TeamLogo team={slate.teams[g.awayId]} size={22} /> {slate.teams[g.awayId].abbr} <span className="text-ink-3">@</span> <TeamLogo team={slate.teams[g.homeId]} size={22} /> {slate.teams[g.homeId].abbr}
                   </div>
                   <div className="truncate text-xs text-ink-3">{tipOff(g.startsAt, tz)} · {propCount.get(g.id) ?? 0} props</div>
                 </div>

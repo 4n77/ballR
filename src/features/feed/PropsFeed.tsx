@@ -1,10 +1,12 @@
 import { relTime } from "@/lib/format";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpDown, ChevronDown, ChevronRight, Settings2, SlidersHorizontal } from "lucide-react";
+import { ArrowUpDown, ChevronDown, ChevronRight, LayoutList, Settings2, SlidersHorizontal, Table2, X } from "lucide-react";
 import { UnderlineTabs } from "@/components/Tabs";
 import { Button, Empty, IconButton, Pill, Skeleton } from "@/components/ui";
 import { useMarkets, useSlate } from "@/data/hooks";
-import { useFeed } from "@/store/feed";
+import { EMPTY_FEED_FILTERS, filterCount, useFeed } from "@/store/feed";
+import { PropTable } from "./PropTable";
+import { SORTS } from "./useFeedProps";
 import { useTimeZone } from "@/store/settings";
 import { useUi } from "@/store/ui";
 import { BoardHeader, PropCard } from "./PropCard";
@@ -55,15 +57,15 @@ function FeedSkeleton() {
 export function PropsFeed() {
   const { data: slate, loading, error } = useSlate();
   const { visible, byId } = useMarkets();
-  const { market, setMarket, games, sort } = useFeed();
+  const feed = useFeed();
+  const { market, setMarket, games, sort, view, setView } = feed;
   const open = useUi((s) => s.open);
   const props = useFeedProps(slate);
   const [limit, setLimit] = useState(PAGE);
   const sentinel = useRef<HTMLDivElement>(null);
-  const { minHits, grades, lean } = useFeed();
-  const filters = (minHits ? 1 : 0) + (grades.length ? 1 : 0) + (lean !== "any" ? 1 : 0);
+  const filters = filterCount(feed);
 
-  useEffect(() => setLimit(PAGE), [market, games, sort, minHits, grades, lean]);
+  useEffect(() => setLimit(PAGE), [market, games, sort, props.length]);
   useEffect(() => {
     if (market !== "multi" && !visible.some((m) => m.id === market)) setMarket("multi");
   }, [visible, market, setMarket]);
@@ -95,7 +97,8 @@ export function PropsFeed() {
             </IconButton>
           }
         />
-        <div className="no-scrollbar flex items-center gap-2 overflow-x-auto px-4 py-3">
+        <div className="flex items-center gap-2 py-3 pr-4">
+        <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pl-4">
           <Pill onClick={() => open("games")} active={games.length > 0}>
             {games.length ? `${games.length} of ${slate?.games.length ?? 0} games` : `${slate?.games.length ?? 0} games`}
             <ChevronDown size={14} className="opacity-60" />
@@ -103,10 +106,13 @@ export function PropsFeed() {
           <Pill onClick={() => open("filter")} active={filters > 0}>
             <SlidersHorizontal size={14} /> Filter{filters ? ` · ${filters}` : ""}
           </Pill>
-          <div className="flex-1" />
-          <Pill onClick={() => open("sort")} className="lg:hidden">
-            <ArrowUpDown size={14} /> Sort
+          <Pill onClick={() => open("sort")}>
+            <ArrowUpDown size={14} /> {SORTS.find((s) => s.value === sort)?.label ?? "Sort"}
           </Pill>
+        </div>
+          <IconButton label={view === "cards" ? "Table view" : "Card view"} onClick={() => setView(view === "cards" ? "table" : "cards")} className="shrink-0 border border-line-2">
+            {view === "cards" ? <Table2 size={16} /> : <LayoutList size={16} />}
+          </IconButton>
         </div>
       </div>
 
@@ -119,14 +125,17 @@ export function PropsFeed() {
             <span>{props.length.toLocaleString("en-AU")} props</span>
             <span>Model lines from box scores · updated {relTime(slate.generatedAt)}</span>
           </div>
+          {slate && <FilterChips slate={slate} />}
           {props.length === 0 ? (
             <Empty
               title="No props match"
               body="Try clearing filters or picking more games."
-              action={<Button onClick={() => { useFeed.getState().resetFilters(); useFeed.getState().setGames([]); }}>Clear filters</Button>}
+              action={<Button onClick={() => { useFeed.getState().resetFilters(); useFeed.getState().setGames([]); }}>Reset filters</Button>}
             />
           ) : (
-            <div className="border-t border-line">
+            view === "table" ? (
+              <div className="border-t border-line"><PropTable props={props.slice(0, limit)} slate={slate} /></div>
+            ) : <div className="border-t border-line">
               <BoardHeader />
               {props.slice(0, limit).map((p) => (
                 <PropCard key={p.id} prop={p} slate={slate} market={byId[p.marketId]} />
@@ -135,12 +144,37 @@ export function PropsFeed() {
           )}
           {limit < props.length && <div ref={sentinel} className="h-10" />}
           <MarketsSheet />
-          <FilterSheet count={props.length} />
+          <FilterSheet count={props.length} slate={slate} />
           <SortSheet />
           <GamesSheet slate={slate} />
           <CheatSheet slate={slate} />
         </>
       )}
+    </div>
+  );
+}
+
+/** Active feed filters as removable chips. */
+function FilterChips({ slate }: { slate: Slate }) {
+  const f = useFeed();
+  const set = f.setFilter;
+  const chips: { key: string; label: string; clear: () => void }[] = [];
+  if (f.teams.length) chips.push({ key: "t", label: f.teams.map((t) => slate.teams[t]?.abbr).join(", "), clear: () => set({ teams: [] }) });
+  if (f.positions.length) chips.push({ key: "p", label: f.positions.join(", "), clear: () => set({ positions: [] }) });
+  if (f.oddsMin !== null || f.oddsMax !== null) chips.push({ key: "o", label: `Odds ${f.oddsMin ?? "any"} to ${f.oddsMax ?? "any"}`, clear: () => set({ oddsMin: null, oddsMax: null }) });
+  if (f.minRate) chips.push({ key: "r", label: `${f.rateWindow.toUpperCase()} hit ${f.minRate * 100}%+`, clear: () => set({ minRate: 0 }) });
+  if (f.grades.length) chips.push({ key: "g", label: `Grade ${f.grades.join(", ")}`, clear: () => set({ grades: [] }) });
+  if (f.lean !== "any") chips.push({ key: "l", label: `Lean ${f.lean}`, clear: () => set({ lean: "any" }) });
+  if (f.teammateOut) chips.push({ key: "m", label: "Teammate out", clear: () => set({ teammateOut: false }) });
+  if (!chips.length) return null;
+  return (
+    <div className="flex flex-wrap gap-1.5 px-4 pb-3">
+      {chips.map((c) => (
+        <button key={c.key} onClick={c.clear} className="inline-flex h-7 items-center gap-1 rounded-[6px] bg-accent-soft px-2 text-xs text-accent">
+          {c.label} <X size={12} />
+        </button>
+      ))}
+      <button onClick={() => set(EMPTY_FEED_FILTERS)} className="h-7 px-1.5 text-xs text-ink-3 hover:text-ink hover:underline">Reset all</button>
     </div>
   );
 }

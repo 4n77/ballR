@@ -159,18 +159,6 @@ export function Select({ value, onChange, options, className, label }: {
   );
 }
 
-/** Monochrome team mark. Stands in for headshots, which we do not have rights to. */
-export function Avatar({ team, size = 36, className }: { name?: string; team?: string; size?: number; className?: string }) {
-  return (
-    <span
-      className={cn("inline-flex shrink-0 items-center justify-center rounded-[5px] border border-line-2 text-ink-2", className)}
-      style={{ width: size, height: size, fontSize: Math.max(9, size * 0.28) }}
-    >
-      {team ?? ""}
-    </span>
-  );
-}
-
 export function TeamChip({ abbr, className }: { abbr: string; className?: string }) {
   return (
     <span className={cn("inline-flex h-5 items-center rounded-[4px] bg-card-3 px-1.5 text-[10px] tracking-wide text-ink", className)}>

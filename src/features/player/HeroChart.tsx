@@ -314,7 +314,7 @@ function TimeChart({ games: newest, type, overlays, tz }: { games: GameRecord[];
                 <svg className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" viewBox={`0 0 ${n} 100`} preserveAspectRatio="none" aria-hidden>
                   <polyline
                     fill="none"
-                    stroke="var(--ink-2)"
+                    style={{ stroke: "var(--text-2)" }}
                     strokeWidth="1.5"
                     vectorEffect="non-scaling-stroke"
                     points={vals.map((x, i) => `${i + 0.5},${100 - pct(x)}`).join(" ")}
@@ -347,7 +347,7 @@ function TimeChart({ games: newest, type, overlays, tz }: { games: GameRecord[];
                     <polyline
                       key={o}
                       fill="none"
-                      stroke="var(--ink)"
+                      style={{ stroke: "var(--text)" }}
                       strokeOpacity="0.7"
                       strokeWidth="1.25"
                       strokeDasharray={DASH[OVERLAYS.findIndex((x) => x.key === o)]}

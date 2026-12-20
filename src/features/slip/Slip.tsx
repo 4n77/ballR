@@ -1,12 +1,13 @@
 import { Link } from "react-router-dom";
 import { X } from "lucide-react";
-import { Avatar, BookBadge, Button, Empty, Num, Segmented, Skeleton } from "@/components/ui";
+import { BookBadge, Button, Empty, Num, Segmented, Skeleton } from "@/components/ui";
 import { useAdapter, useMarkets, useSlate } from "@/data/hooks";
 import { useSlip, type SlipLeg } from "@/store/slip";
 import { useSettings } from "@/store/settings";
 import { formatLine, formatOdds, type OddsFormat } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { bookMeta } from "../feed/PropCard";
+import { PlayerFace } from "@/components/media";
 
 const money = (n: number) => n.toLocaleString("en-AU", { style: "currency", currency: "AUD", minimumFractionDigits: 2 });
 
@@ -77,7 +78,7 @@ export function Slip() {
                 <LegRow key={leg.propId} books={adapter.books} fmt={fmt} leg={leg} odds={odds} moved={moved} showStake={mode === "single"} onStake={(n) => setStake(leg.propId, n)} onRemove={() => remove(leg.propId)}>
                   {prop ? (
                     <div className="flex items-center gap-3">
-                      <Avatar name={slate.players[prop.playerId].name} team={slate.teams[slate.players[prop.playerId].teamId].abbr} size={36} />
+                      <PlayerFace player={slate.players[prop.playerId]} team={slate.teams[slate.players[prop.playerId].teamId]} size={36} />
                       <div className="min-w-0">
                         <div className="truncate text-base text-ink">{slate.players[prop.playerId].name}</div>
                         <div className="text-sm text-ink-2">

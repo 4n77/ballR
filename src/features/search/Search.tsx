@@ -1,12 +1,15 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Search as SearchIcon, X } from "lucide-react";
-import { Avatar, Empty, TeamChip } from "@/components/ui";
-import { useMarkets, useSlate } from "@/data/hooks";
+import { Empty } from "@/components/ui";
+import { PlayerFace, TeamLogo } from "@/components/media";
+import { playerHref } from "@/lib/links";
+import { useAdapter, useMarkets, useSlate } from "@/data/hooks";
 import { useFeed } from "@/store/feed";
 
 export function Search() {
   const { data: slate } = useSlate();
+  const sport = useAdapter().sport;
   const { all } = useMarkets();
   const [q, setQ] = useState("");
   const nav = useNavigate();
@@ -73,8 +76,8 @@ export function Search() {
               <ul className="overflow-hidden rounded-lg border border-line bg-card">
                 {results.players.map((p) => (
                   <li key={p.id}>
-                    <Link to={`/player/${p.id}`} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-b-0 hover:bg-card-2">
-                      <Avatar name={p.name} team={slate!.teams[p.teamId].abbr} size={36} />
+                    <Link to={playerHref(sport, p)} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-b-0 hover:bg-card-2">
+                      <PlayerFace player={p} team={slate!.teams[p.teamId]} size={36} />
                       <span className="flex-1 text-base text-ink">{p.name}</span>
                       <span className="text-sm text-ink-3">{p.position}</span>
                     </Link>
@@ -95,7 +98,7 @@ export function Search() {
                         onClick={() => { setGames([g.id]); setMarket("multi"); nav("/props"); }}
                         className="flex w-full items-center gap-3 border-b border-line px-4 py-3 text-left last:border-b-0 hover:bg-card-2"
                       >
-                        <TeamChip abbr={t.abbr} />
+                        <TeamLogo team={t} size={24} />
                         <span className="flex-1 text-base text-ink">{t.city} {t.name}</span>
                         <span className="text-sm text-ink-3">View props</span>
                       </button>

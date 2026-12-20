@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { ChevronDown, House, LayoutList, Moon, Search, Settings, Star, Sun, ReceiptText } from "lucide-react";
+import { ChevronDown, House, Shield, LayoutList, Moon, Search, Settings, Star, Sun, ReceiptText } from "lucide-react";
 import { useEffect } from "react";
 import { Logo } from "./Logo";
 import { SportPicker } from "./SportPicker";
@@ -57,6 +57,7 @@ function SlipCount({ className }: { className?: string }) {
 
 export function AppShell() {
   const theme = useSettings((s) => s.theme);
+  const sport = useSettings((s) => s.sport);
   const toast = useUi((s) => s.toast);
   const { pathname } = useLocation();
   const onPlayer = /\/player\//.test(pathname);
@@ -78,7 +79,7 @@ export function AppShell() {
               <NavLink to="/" aria-label="ballR home"><Logo /></NavLink>
             </div>
             <nav className="hidden items-center gap-1 md:flex">
-              {NAV.map((n) => (
+              {[...NAV.slice(0, 2), { to: `/${sport}/dvp`, label: "DvP", icon: Shield, end: false }, ...NAV.slice(2)].map((n) => (
                 <NavLink
                   key={n.to}
                   to={n.to}

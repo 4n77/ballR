@@ -110,7 +110,8 @@ export const slugify = (name: string) =>
 
 function teamFor(name: string): Team | null {
   const n = name.toLowerCase();
-  return NBA_TEAMS.find((t) => n.endsWith(t.name.toLowerCase())) ?? null;
+  // Match on " Name" so "Hornets" does not match "Nets".
+  return NBA_TEAMS.find((t) => n === `${t.city} ${t.name}`.toLowerCase() || n.endsWith(` ${t.name.toLowerCase()}`)) ?? null;
 }
 
 function build(snap: Snapshot): World {

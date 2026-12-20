@@ -1,24 +1,18 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Check } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { Sheet } from "@/components/Sheet";
-import { Avatar, Button, GradeBadge, LeanTag, Num, Segmented } from "@/components/ui";
-import { useFeed, type SortKey } from "@/store/feed";
+import { Button, GradeBadge, LeanTag, Num, Segmented, Toggle } from "@/components/ui";
+import { PlayerFace, TeamLogo } from "@/components/media";
+import { SORTS } from "./useFeedProps";
+import { playerHref } from "@/lib/links";
+import { useFeed } from "@/store/feed";
 import { useUi } from "@/store/ui";
-import { useMarkets } from "@/data/hooks";
+import { useAdapter, useMarkets } from "@/data/hooks";
 import { useTimeZone } from "@/store/settings";
 import { cn } from "@/lib/cn";
 import { formatLine, tipOff, shortDate } from "@/lib/format";
 import type { Slate } from "@/data/types";
-
-const SORTS: { value: SortKey; label: string; hint: string }[] = [
-  { value: "edge", label: "Strongest lean", hint: "Projection furthest from the season hit rate" },
-  { value: "hit", label: "L10 hit rate", hint: "Most overs in the last 10" },
-  { value: "grade", label: "Matchup grade", hint: "Softest defence first" },
-  { value: "odds", label: "Over odds", hint: "Longest fair over price first" },
-  { value: "time", label: "Tip-off", hint: "Earliest game first" },
-  { value: "name", label: "Player name", hint: "A to Z" },
-];
 
 export function SortSheet() {
   const open = useUi((s) => s.sheet === "sort");
@@ -31,7 +25,7 @@ export function SortSheet() {
           <li key={s.value}>
             <button
               onClick={() => { setSort(s.value); close(); }}
-              className="flex w-full items-center gap-3 rounded-md px-2 py-3 text-left hover:bg-card-2"
+              className="flex w-full items-center gap-3 rounded-md px-2 py-2.5 text-left hover:bg-card-2"
             >
               <span className="flex-1">
                 <span className="block text-base text-ink">{s.label}</span>
@@ -46,63 +40,133 @@ export function SortSheet() {
   );
 }
 
-export function FilterSheet({ count }: { count: number }) {
+function ChipBtn({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      onClick={onClick}
+      aria-pressed={on}
+      className={cn("h-8 shrink-0 rounded-[6px] border px-2.5 text-xs transition-colors", on ? "border-accent text-accent" : "border-line-2 text-ink-2 hover:text-ink")}
+    >
+      {children}
+    </button>
+  );
+}
+
+const flip = <T,>(list: T[], x: T) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
+
+export function FilterSheet({ count, slate }: { count: number; slate: Slate }) {
   const open = useUi((s) => s.sheet === "filter");
   const close = useUi((s) => s.close);
-  const { minHits, grades, lean, setFilter, resetFilters } = useFeed();
-  const groups = ["A", "B", "C", "D/F"];
+  const showToast = useUi((s) => s.showToast);
+  const adapter = useAdapter();
+  const st = useFeed();
+  const set = st.setFilter;
+  const [name, setName] = useState("");
+  const teamIds = [...new Set(slate.games.flatMap((g) => [g.awayId, g.homeId]))];
+  const num = (v: string) => (v === "" ? null : Number(v));
   return (
     <Sheet
       open={open}
       onClose={close}
-      title="Filter"
+      size="lg"
+      title="Filter props"
       footer={
         <div className="grid grid-cols-2 gap-2">
-          <Button size="lg" onClick={resetFilters}>Clear all</Button>
+          <Button size="lg" onClick={st.resetFilters}>Reset all</Button>
           <Button size="lg" variant="primary" onClick={close}>Show {count} props</Button>
         </div>
       }
     >
-      <div className="space-y-6 pt-1">
+      <div className="space-y-5 pt-1">
         <section>
-          <h4 className="label mb-2.5">L10 hit rate, at least</h4>
-          <Segmented
-            value={String(minHits)}
-            onChange={(v) => setFilter({ minHits: Number(v) })}
-            options={[0, 5, 6, 7, 8].map((n) => ({ value: String(n), label: n ? `${n}/10` : "Any" }))}
-          />
+          <h4 className="label mb-2">Saved filters</h4>
+          <div className="flex flex-wrap gap-1.5">
+            {st.presets.map((p) => (
+              <span key={p.name} className="inline-flex h-8 items-center rounded-[6px] border border-line-2">
+                <button onClick={() => { st.applyPreset(p.name); showToast(`Applied ${p.name}`); }} className="h-full px-2.5 text-xs text-ink">{p.name}</button>
+                <button onClick={() => st.deletePreset(p.name)} aria-label={`Delete ${p.name}`} className="flex h-full w-7 items-center justify-center border-l border-line-2 text-ink-3 hover:text-ink"><X size={12} /></button>
+              </span>
+            ))}
+            <form className="flex gap-1.5" onSubmit={(e) => { e.preventDefault(); if (name.trim()) { st.savePreset(name.trim()); showToast(`Saved ${name.trim()}`); setName(""); } }}>
+              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name this filter" className="h-8 w-36 rounded-[6px] border border-line-2 bg-card px-2 text-xs text-ink outline-none placeholder:text-ink-3 focus:border-accent" />
+              <button type="submit" disabled={!name.trim()} className="h-8 rounded-[6px] bg-card-3 px-2.5 text-xs text-ink disabled:opacity-40">Save</button>
+            </form>
+          </div>
+          <p className="mt-1.5 text-xs text-ink-3">Saves the market, sort and filters on this device.</p>
         </section>
+
         <section>
-          <h4 className="label mb-2.5">Matchup grade</h4>
-          <div className="flex flex-wrap gap-2">
-            {groups.map((g) => {
-              const on = grades.includes(g);
-              return (
-                <button
-                  key={g}
-                  onClick={() => setFilter({ grades: on ? grades.filter((x) => x !== g) : [...grades, g] })}
-                  className={cn(
-                    "h-9 rounded-md border px-4 text-sm transition-colors",
-                    on ? "border-transparent bg-ink text-bg" : "border-line bg-card text-ink-2 hover:border-line-2",
-                  )}
-                >
-                  {g} range
-                </button>
-              );
-            })}
+          <h4 className="label mb-2">Hit rate, at least</h4>
+          <div className="flex flex-wrap items-center gap-2">
+            <Segmented
+              size="sm"
+              value={st.rateWindow}
+              onChange={(v) => set({ rateWindow: v })}
+              options={[{ value: "l5", label: "L5" }, { value: "l10", label: "L10" }, { value: "l20", label: "L20" }, { value: "szn", label: "Season" }]}
+            />
+            <Segmented
+              size="sm"
+              value={String(st.minRate)}
+              onChange={(v) => set({ minRate: Number(v) })}
+              options={[0, 0.5, 0.6, 0.7, 0.8].map((n) => ({ value: String(n), label: n ? `${n * 100}%` : "Any" }))}
+            />
           </div>
         </section>
+
         <section>
-          <h4 className="label mb-2.5">Model lean</h4>
+          <h4 className="label mb-2">Team</h4>
+          <div className="flex flex-wrap gap-1.5">
+            {teamIds.map((t) => (
+              <ChipBtn key={t} on={st.teams.includes(t)} onClick={() => set({ teams: flip(st.teams, t) })}>
+                <span className="inline-flex items-center gap-1.5"><TeamLogo team={slate.teams[t]} size={14} />{slate.teams[t].abbr}</span>
+              </ChipBtn>
+            ))}
+          </div>
+        </section>
+
+        <section>
+          <h4 className="label mb-2">Position</h4>
+          <div className="flex flex-wrap gap-1.5">
+            {adapter.positions.map((p) => (
+              <ChipBtn key={p} on={st.positions.includes(p)} onClick={() => set({ positions: flip(st.positions, p) })}>{adapter.positionNames[p] ?? p}</ChipBtn>
+            ))}
+          </div>
+        </section>
+
+        <section>
+          <h4 className="label mb-2">Fair over odds (decimal)</h4>
+          <div className="flex items-center gap-2">
+            <input type="number" step="0.05" inputMode="decimal" aria-label="Minimum odds" placeholder="Min" value={st.oddsMin ?? ""} onChange={(e) => set({ oddsMin: num(e.target.value) })} className="h-8 w-24 rounded-[6px] border border-line-2 bg-card px-2 text-xs text-ink outline-none focus:border-accent" />
+            <span className="text-xs text-ink-3">to</span>
+            <input type="number" step="0.05" inputMode="decimal" aria-label="Maximum odds" placeholder="Max" value={st.oddsMax ?? ""} onChange={(e) => set({ oddsMax: num(e.target.value) })} className="h-8 w-24 rounded-[6px] border border-line-2 bg-card px-2 text-xs text-ink outline-none focus:border-accent" />
+          </div>
+        </section>
+
+        <section>
+          <h4 className="label mb-2">Matchup grade</h4>
+          <div className="flex flex-wrap gap-1.5">
+            {["A", "B", "C", "D/F"].map((g) => (
+              <ChipBtn key={g} on={st.grades.includes(g)} onClick={() => set({ grades: flip(st.grades, g) })}>{g} range</ChipBtn>
+            ))}
+          </div>
+        </section>
+
+        <section>
+          <h4 className="label mb-2">Model lean</h4>
           <Segmented
-            value={lean}
-            onChange={(v) => setFilter({ lean: v })}
-            options={[
-              { value: "any", label: "Any" },
-              { value: "over", label: "Over" },
-              { value: "under", label: "Under" },
-            ]}
+            size="sm"
+            value={st.lean}
+            onChange={(v) => set({ lean: v })}
+            options={[{ value: "any", label: "Any" }, { value: "over", label: "Over" }, { value: "under", label: "Under" }]}
           />
+        </section>
+
+        <section className="flex items-center justify-between gap-4">
+          <div>
+            <h4 className="text-sm text-ink">Teammate out tonight</h4>
+            <p className="text-xs text-ink-3">A rotation teammate missed his team's latest games. Not an official injury status.</p>
+          </div>
+          <Toggle label="Teammate out tonight" checked={st.teammateOut} onChange={(v) => set({ teammateOut: v })} />
         </section>
       </div>
     </Sheet>
@@ -177,6 +241,7 @@ export function CheatSheet({ slate }: { slate: Slate }) {
   const open = useUi((s) => s.sheet === "cheatsheet");
   const close = useUi((s) => s.close);
   const nav = useNavigate();
+  const sport = useAdapter().sport;
   const { byId, visible } = useMarkets();
   const sections = useMemo(() => {
     const vis = new Set(visible.map((m) => m.id));
@@ -210,10 +275,10 @@ export function CheatSheet({ slate }: { slate: Slate }) {
                   return (
                     <li key={p.id}>
                       <button
-                        onClick={() => { close(); nav(`/player/${pl.id}?market=${p.marketId}`); }}
+                        onClick={() => { close(); nav(playerHref(sport, pl, { market: p.marketId, line: p.line })); }}
                         className="flex w-full items-center gap-3 border-b border-line bg-card px-3 py-2.5 text-left last:border-b-0 hover:bg-card-2"
                       >
-                        <Avatar name={pl.name} team={slate.teams[pl.teamId].abbr} size={32} />
+                        <PlayerFace player={pl} team={slate.teams[pl.teamId]} size={32} />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm text-ink">{pl.name}</span>
                           <span className="block text-xs text-ink-3">

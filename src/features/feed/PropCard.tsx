@@ -4,6 +4,8 @@ import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { dayMonth, formatLine, formatOdds, ordinal, signed, tipOff } from "@/lib/format";
 import { BookBadge, Num, rankText } from "@/components/ui";
+import { PlayerFace } from "@/components/media";
+import { playerHref } from "@/lib/links";
 import { HitStrip, rateTone } from "./HitStrip";
 import { FavStar, OddsButtons } from "./OddsButtons";
 import { useAdapter, useHeadline } from "@/data/hooks";
@@ -50,10 +52,10 @@ export function BoardHeader() {
     <div className={cn("hidden border-b border-line px-4 py-2.5", GRID)}>
       <HeaderCell k="name">Player</HeaderCell>
       <HeaderCell>Line</HeaderCell>
-      <HeaderCell right>L5</HeaderCell>
-      <HeaderCell k="hit" right>L10</HeaderCell>
-      <HeaderCell right>L20</HeaderCell>
-      <HeaderCell right>Szn</HeaderCell>
+      <HeaderCell k="l5" right>L5</HeaderCell>
+      <HeaderCell k="l10" right>L10</HeaderCell>
+      <HeaderCell k="l20" right>L20</HeaderCell>
+      <HeaderCell k="szn" right>Szn</HeaderCell>
       <HeaderCell>Last 10</HeaderCell>
       <HeaderCell k="grade" right>Def rank</HeaderCell>
       <HeaderCell k="edge" right>Proj</HeaderCell>
@@ -78,7 +80,7 @@ export const PropCard = memo(function PropCard({ prop, slate, market }: { prop: 
   const book = bookMeta(adapter.books, price.book);
   const yes = market.kind === "yesno";
   const diff = prop.projection - price.line;
-  const href = `/player/${player.id}?market=${prop.marketId}`;
+  const href = playerHref(adapter.sport, player, { market: prop.marketId, line: price.line });
   const toggle = () => setOpen((o) => !o);
 
   return (
@@ -95,7 +97,10 @@ export const PropCard = memo(function PropCard({ prop, slate, market }: { prop: 
         className={cn("cursor-pointer px-4 py-3.5 transition-colors duration-150 hover:bg-card", open && "bg-card", GRID)}
       >
         <div className="flex min-w-0 items-start justify-between gap-3">
-          <div className="min-w-0">
+          <Link to={href} onClick={(e) => e.stopPropagation()} aria-hidden tabIndex={-1} className="shrink-0">
+            <PlayerFace player={player} team={team} size={40} />
+          </Link>
+          <div className="min-w-0 flex-1">
             <Link to={href} onClick={(e) => e.stopPropagation()} className="block truncate text-base text-ink hover:text-accent">
               {player.name}
             </Link>

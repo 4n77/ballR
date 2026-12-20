@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Avatar, BookBadge, Card, Chip, Empty, Num, Select, Skeleton } from "@/components/ui";
+import { BookBadge, Card, Chip, Empty, Num, Select, Skeleton } from "@/components/ui";
 import { useAdapter, useAsync, useSlate } from "@/data/hooks";
 import { formatLine, shortName, signed } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { bookMeta } from "../../feed/PropCard";
+import { PlayerFace } from "@/components/media";
 import type { MarketDef, PlayerDetail } from "@/data/types";
 
 
@@ -62,7 +63,7 @@ export function SimilarSection({ data, market }: { data: PlayerDetail; market: M
               <div key={i} className="grid grid-cols-[1fr_64px_96px] items-center border-t border-line px-4 py-3">
                 <div className="flex min-w-0 items-center gap-3">
                   <span className="relative">
-                    <Avatar name={p?.name ?? "?"} team={team?.abbr} size={36} />
+                    <PlayerFace player={p} team={team} size={36} badge={false} />
                     <span
                       className={cn(
                         "absolute -right-1 -bottom-1 flex h-4 w-4 items-center justify-center rounded-full border-2 border-card text-[8px]",

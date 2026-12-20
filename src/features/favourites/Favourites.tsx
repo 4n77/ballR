@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ChevronRight, Star } from "lucide-react";
-import { Avatar, Button, Empty, Segmented, Skeleton } from "@/components/ui";
-import { useMarkets, useSlate } from "@/data/hooks";
+import { Button, Empty, Segmented, Skeleton } from "@/components/ui";
+import { useAdapter, useMarkets, useSlate } from "@/data/hooks";
+import { PlayerFace } from "@/components/media";
+import { playerHref } from "@/lib/links";
 import { useFavourites } from "@/store/favourites";
 import { useTimeZone } from "@/store/settings";
 import { tipOff } from "@/lib/format";
@@ -10,6 +12,7 @@ import { BoardHeader, PropCard } from "../feed/PropCard";
 
 export function Favourites() {
   const { data: slate } = useSlate();
+  const sport = useAdapter().sport;
   const { byId } = useMarkets();
   const tz = useTimeZone();
   const [tab, setTab] = useState<"props" | "players">("props");
@@ -72,8 +75,8 @@ export function Favourites() {
             const count = slate.props.filter((x) => x.playerId === id).length;
             return (
               <li key={id} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-b-0">
-                <Link to={`/player/${id}`} className="flex min-w-0 flex-1 items-center gap-3">
-                  <Avatar name={p.name} team={slate.teams[p.teamId].abbr} size={40} />
+                <Link to={playerHref(sport, p)} className="flex min-w-0 flex-1 items-center gap-3">
+                  <PlayerFace player={p} team={slate.teams[p.teamId]} size={40} />
                   <div className="min-w-0">
                     <div className="truncate text-base text-ink">{p.name}</div>
                     <div className="text-sm text-ink-3">

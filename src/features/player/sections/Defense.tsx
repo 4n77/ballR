@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { Card, Num, Segmented, Select, Skeleton, StrengthTag, rankText, strengthFromRank } from "@/components/ui";
 import { useAdapter, useAsync, useSlate } from "@/data/hooks";
 import { ordinal } from "@/lib/format";
@@ -25,7 +26,7 @@ export function DefenseSection({ data, market }: { data: PlayerDetail; market: M
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4">
         <h3 className="text-base text-ink">Defence vs position</h3>
-        <span className="text-xs text-ink-3">From every box score this season</span>
+        <Link to={`/${adapter.sport}/dvp`} className="text-xs text-accent hover:underline">All 30 teams</Link>
       </div>
       <div className="flex gap-2 px-4 pt-3 pb-3">
         <Select label="Position" value={pos} onChange={setPos} options={adapter.positions.map((p) => ({ value: p, label: p }))} className="w-24" />
