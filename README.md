@@ -4,7 +4,7 @@ Player props research for NBA, on real data. Built so NFL, tennis, soccer, AFL a
 
 Research only. ballR does not place bets.
 
-Live site: https://4n77.github.io/ballr/
+Live site: https://4n77.github.io/ballR/
 
 ## Data
 
