@@ -1,4 +1,4 @@
-import { HashRouter, Route, Routes } from "react-router-dom";
+import { HashRouter, MemoryRouter, Route, Routes } from "react-router-dom";
 import { AppShell } from "./layout/AppShell";
 import { Home } from "./features/home/Home";
 import { PropsFeed } from "./features/feed/PropsFeed";
@@ -9,9 +9,12 @@ import { Search } from "./features/search/Search";
 import { Settings } from "./features/settings/Settings";
 import { Empty } from "./components/ui";
 
+// Embedded hosts (such as a sandboxed preview frame) use in-memory routing; the web build uses the URL hash.
+const Router = import.meta.env.VITE_ROUTER === "memory" ? MemoryRouter : HashRouter;
+
 export default function App() {
   return (
-    <HashRouter>
+    <Router>
       <Routes>
         <Route element={<AppShell />}>
           <Route index element={<Home />} />
@@ -24,6 +27,6 @@ export default function App() {
           <Route path="*" element={<Empty title="Page not found" />} />
         </Route>
       </Routes>
-    </HashRouter>
+    </Router>
   );
 }

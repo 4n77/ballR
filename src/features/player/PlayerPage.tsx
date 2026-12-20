@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft, HeartPulse, ListOrdered, PieChart, Shield, Star, Target, Trophy, Users,
 } from "lucide-react";
@@ -49,7 +49,8 @@ export function PlayerPage() {
   const togglePlayer = useFavourites((s) => s.togglePlayer);
   const fav = favPlayers.includes(id);
 
-  const back = () => (window.history.length > 1 ? nav(-1) : nav("/props"));
+  const location = useLocation();
+  const back = () => (location.key !== "default" ? nav(-1) : nav("/props"));
 
   return (
     <div>
