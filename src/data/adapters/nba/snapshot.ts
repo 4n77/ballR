@@ -300,7 +300,7 @@ function buildProps(w: World): Prop[] {
           const pos = pl.position as Pos;
           const oppRank = dvpRank(w, opp, pos, m.primaryStat);
 
-          let line = 0.5, projection: number, pOver: number;
+          let line = 0.5, projection: number, pOver: number, base = 0.5;
           if (yes) {
             pOver = (vals.filter((v) => v > 0).length + 1) / (vals.length + 2);
             projection = pOver;
@@ -315,8 +315,10 @@ function buildProps(w: World): Prop[] {
             const normal = 1 - phi((line - projection) / Math.max(0.8, sd(vals)));
             const seen = (vals.filter((v) => v > line).length + 1) / (vals.length + 2);
             pOver = 0.6 * normal + 0.4 * seen;
+            base = seen;
           }
-          const edge = yes ? 0 : pOver - 0.5;
+          // Lean: what the projection adds over his own season record at this line.
+          const edge = yes ? 0 : pOver - base;
           const over = fair(pOver), under = fair(1 - pOver);
           const recent = log.slice(0, 20).reverse();
           const last10 = log.slice(0, 10).reverse().map((g) => {
@@ -332,7 +334,7 @@ function buildProps(w: World): Prop[] {
             recent: recent.map((g) => ({ value: m.value(g.stats), date: g.date, opp: w.teams[g.opponentId]?.abbr ?? "", home: g.home })),
             grade: gradeFromRank(oppRank), oppRank,
             projection: yes ? pOver : round1(projection), pOver, edge,
-            lean: edge > 0.06 ? "over" : edge < -0.06 ? "under" : "none",
+            lean: edge > 0.04 ? "over" : edge < -0.04 ? "under" : "none",
           });
         }
       }

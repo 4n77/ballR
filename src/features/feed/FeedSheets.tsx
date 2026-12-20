@@ -12,7 +12,7 @@ import { formatLine, tipOff, shortDate } from "@/lib/format";
 import type { Slate } from "@/data/types";
 
 const SORTS: { value: SortKey; label: string; hint: string }[] = [
-  { value: "edge", label: "Strongest lean", hint: "Model chance furthest from 50%" },
+  { value: "edge", label: "Strongest lean", hint: "Projection furthest from the season hit rate" },
   { value: "hit", label: "L10 hit rate", hint: "Most overs in the last 10" },
   { value: "grade", label: "Matchup grade", hint: "Softest defence first" },
   { value: "odds", label: "Over odds", hint: "Longest fair over price first" },
@@ -186,8 +186,8 @@ export function CheatSheet({ slate }: { slate: Slate }) {
       return list.filter((p) => (seen.has(p.playerId) ? false : (seen.add(p.playerId), true))).slice(0, n);
     };
     return [
-      { title: "Best overs", sub: "Projection above the line, 6+ hits in L10", items: top(pool.filter((p) => p.lean === "over" && p.hits >= 6).sort((a, b) => b.edge - a.edge)) },
-      { title: "Best unders", sub: "Projection below the line, 4 or fewer hits", items: top(pool.filter((p) => p.lean === "under" && p.hits <= 4).sort((a, b) => a.edge - b.edge)) },
+      { title: "Best overs", sub: "Form and matchup push the over, 6+ hits in L10", items: top(pool.filter((p) => p.lean === "over" && p.hits >= 6).sort((a, b) => b.edge - a.edge)) },
+      { title: "Best unders", sub: "Form and matchup push the under, 4 or fewer hits", items: top(pool.filter((p) => p.lean === "under" && p.hits <= 4).sort((a, b) => a.edge - b.edge)) },
       { title: "Hot streaks", sub: "8+ overs in the last 10", items: top(pool.filter((p) => p.hits >= 8).sort((a, b) => b.hits - a.hits || b.edge - a.edge)) },
       { title: "Softest matchups", sub: "Opponent ranks bottom five against the position", items: top(pool.filter((p) => p.oppRank >= 26).sort((a, b) => b.oppRank - a.oppRank || b.edge - a.edge)) },
     ];

@@ -92,7 +92,7 @@ export interface Prop {
   projection: number;
   /** Model chance the result goes over the line (0 to 1). For yes/no markets, the chance of yes. */
   pOver: number;
-  /** pOver minus 50%: positive favours the over, negative the under. Zero for yes/no markets. */
+  /** pOver minus the player's season hit rate at this line: positive favours the over. Zero for yes/no markets. */
   edge: number;
   lean: "over" | "under" | "none";
 }
