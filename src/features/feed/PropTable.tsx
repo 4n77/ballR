@@ -8,6 +8,8 @@ import { useAdapter, useMarkets } from "@/data/hooks";
 import { useSettings } from "@/store/settings";
 import { useFeed, type SortKey } from "@/store/feed";
 import { rateTone } from "./HitStrip";
+import { FavStar } from "./OddsButtons";
+import { sideRate, useSide } from "@/store/side";
 import type { Prop, Slate } from "@/data/types";
 
 /** Dense, sortable view of the whole board. Tap a row for the player report at that market and line. */
@@ -17,6 +19,7 @@ export function PropTable({ props, slate }: { props: Prop[]; slate: Slate }) {
   const { byId } = useMarkets();
   const fmt = useSettings((s) => s.oddsFormat);
   const { sort, setSort } = useFeed();
+  const side = useSide((s) => s.side);
   const H = ({ k, children, left }: { k?: SortKey; children: React.ReactNode; left?: boolean }) => (
     <th className={cn("px-2 py-2.5 font-normal whitespace-nowrap", left ? "text-left" : "text-right")}>
       {k ? (
@@ -45,6 +48,7 @@ export function PropTable({ props, slate }: { props: Prop[]; slate: Slate }) {
             <H k="grade">DVP</H>
             <H k="edge">PROJ</H>
             <H k="odds">FAIR O / U</H>
+            <H> </H>
           </tr>
         </thead>
         <tbody>
@@ -71,18 +75,19 @@ export function PropTable({ props, slate }: { props: Prop[]; slate: Slate }) {
                 </td>
                 <td className="px-2 whitespace-nowrap text-ink-2">{m.short}</td>
                 <td className="px-2 text-right text-ink"><Num>{yes ? "Yes" : formatLine(p.line)}</Num></td>
-                {pctCell(p.rates.l5)}
-                {pctCell(p.rates.l10)}
-                {pctCell(p.rates.l20)}
-                {pctCell(p.rates.szn)}
-                {pctCell(p.h2h.rate, p.h2h.n)}
+                {pctCell(sideRate(p.rates.l5, side))}
+                {pctCell(sideRate(p.rates.l10, side))}
+                {pctCell(sideRate(p.rates.l20, side))}
+                {pctCell(sideRate(p.rates.szn, side))}
+                {pctCell(sideRate(p.h2h.rate, side), p.h2h.n)}
                 <td className={cn("px-2 text-right whitespace-nowrap", p.streak > 0 ? "text-pos" : p.streak < 0 ? "text-neg" : "text-ink-3")}>
                   <Num>{p.streak > 0 ? `${p.streak}O` : p.streak < 0 ? `${-p.streak}U` : "-"}</Num>
                 </td>
                 <td className={cn("px-2 text-right", yes ? "text-ink-3" : p.diff > 0 ? "text-pos" : p.diff < 0 ? "text-neg" : "text-ink-3")}><Num>{yes ? "-" : signed(p.diff)}</Num></td>
                 <td className={cn("px-2 text-right whitespace-nowrap", rankText(p.oppRank))}>{ordinal(p.oppRank)} <span className="text-ink-3">{p.grade}</span></td>
                 <td className="px-2 text-right text-ink"><Num>{yes ? `${Math.round(p.projection * 100)}%` : p.projection.toFixed(1)}</Num></td>
-                <td className="px-2 pr-4 text-right whitespace-nowrap"><Num className="text-pos">{formatOdds(p.over, fmt)}</Num> <span className="text-ink-3">/</span> <Num className="text-neg">{formatOdds(p.under, fmt)}</Num></td>
+                <td className="px-2 text-right whitespace-nowrap"><Num className={side === "over" ? "text-pos" : "text-ink-3"}>{formatOdds(p.over, fmt)}</Num> <span className="text-ink-3">/</span> <Num className={side === "under" ? "text-neg" : "text-ink-3"}>{formatOdds(p.under, fmt)}</Num></td>
+                <td className="pr-3" onClick={(e) => e.stopPropagation()}><FavStar prop={p} /></td>
               </tr>
             );
           })}

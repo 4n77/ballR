@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
-import type { GameFilter, GameRecord, FilterContext } from "@/stats/engine";
+import type { GameFilter, GameRecord, FilterContext, LineProbs } from "@/stats/engine";
+import type { Side } from "@/store/side";
 import type { MarketDef, Player, PlayerDetail, Prop, Team } from "@/data/types";
 
 /** Everything the player page's tabs share: the selected market and line, and the filtered games. */
@@ -22,6 +23,13 @@ export interface PlayerView extends FilterContext {
   /** Apply "without this teammate", or remove it when already applied, and bring the chart into view. */
   toggleWithout: (playerId: string) => void;
   setTab: (tab: string) => void;
+  sport: string;
+  /** Over or under, shared with the feed. */
+  side: Side;
+  setSide: (s: Side) => void;
+  /** Model chances and fair odds at the current line. */
+  probs: LineProbs;
+  price: Record<Side, number>;
 }
 
 export const ViewContext = createContext<PlayerView | null>(null);

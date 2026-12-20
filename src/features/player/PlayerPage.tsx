@@ -14,11 +14,13 @@ import { formatLine, formatOdds, ordinal, signed, tipOff } from "@/lib/format";
 import { playerHref } from "@/lib/links";
 import { cn } from "@/lib/cn";
 import { EMPTY_FILTER, applyFilter, modelLine, type GameFilter } from "@/stats/engine";
-import { OddsButtons, FavStar } from "../feed/OddsButtons";
+import { priceAt } from "@/data/pricing";
+import { useSide } from "@/store/side";
+import { OddsButtons } from "../feed/OddsButtons";
 import { rateTone } from "../feed/HitStrip";
 import { HeroChart } from "./HeroChart";
 import { FilterSheet } from "./FilterSheet";
-import { ViewContext, type PlayerView } from "./view";
+import { ViewContext, useView, type PlayerView } from "./view";
 import { MatchupSection } from "./sections/Matchup";
 import { VsOpponentSection } from "./sections/VsOpponent";
 import { OddsSection } from "./sections/Odds";
@@ -128,6 +130,13 @@ function Report({ data }: { data: PlayerDetail }) {
   }, [market, prop, data.games]);
   const urlLine = Number.parseFloat(params.get("line") ?? "");
   const line = market.kind === "yesno" ? 0.5 : Number.isFinite(urlLine) ? urlLine : defaultLine;
+  const side = useSide((s) => s.side);
+  const setSide = useSide((s) => s.setSide);
+
+  // Model chances and fair odds at whatever line is showing: the same formula that priced the feed.
+  const priced = useMemo(() => priceAt(data, market, line), [data, market, line]);
+  const probs = priced.probs;
+  const price = useMemo(() => ({ over: priced.over, under: priced.under }), [priced]);
 
   const update = useCallback((p: Record<string, string | null>) => {
     setParams((prev) => {
@@ -172,8 +181,9 @@ function Report({ data }: { data: PlayerDetail }) {
         chartRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       },
       setTab: (t) => update({ tab: t }),
+      sport: adapter.sport, side, setSide, probs, price,
     };
-  }, [data, market, prop, line, defaultLine, filter, oppRank, opponent.id, teams, players, statLabel, update, patchStore, resetStore, player.id, showToast]);
+  }, [adapter.sport, side, setSide, probs, price, data, market, prop, line, defaultLine, filter, oppRank, opponent.id, teams, players, statLabel, update, patchStore, resetStore, player.id, showToast]);
 
   // Tabs keep their own scroll position. Visited tabs stay mounted so switching back is instant.
   const scrolls = useRef<Record<string, number>>({});
@@ -272,43 +282,54 @@ function NoProp({ market }: { market: MarketDef }) {
     <aside className="min-w-0 text-sm">
       <div className="text-sm text-ink-3">No model line tonight</div>
       <p className="mt-1 text-ink-2">
-        {market.label} is below the model's minimum for him, so there is no projection or fair price. The chart starts at the half point that splits his season most evenly; move it to test any line.
+        {market.label} is below the model's minimum for him, so the line starts at the half point that splits his season most evenly. The fair odds above use his form only, with no matchup adjustment. Move the line to test any number.
       </p>
     </aside>
   );
 }
 
+/** Model line, fair prices and hit rates, all at the line and side on screen. */
 function Summary({ prop, market, position, oppAbbr }: { prop: Prop; market: MarketDef; position: string; oppAbbr: string }) {
+  const v = useView();
   const headline = useHeadline();
   const fmt = useSettings((s) => s.oddsFormat);
-  const price = headline(prop);
   const yes = market.kind === "yesno";
-  const diff = prop.projection - price.line;
+  const { line, side } = v;
+  // Prices at the current line, so the slip gets exactly what is shown.
+  const price = { ...headline(prop), line, over: v.price.over, under: v.price.under };
+  const diff = prop.projection - line;
+  const at = (games: typeof v.data.games) => {
+    const vals = games.map((g) => market.value(g.stats));
+    const hit = vals.filter((x) => (side === "over" ? x > line : x < line)).length;
+    return { n: vals.length, rate: vals.length ? hit / vals.length : 0 };
+  };
+  const season = v.data.games.filter((g) => g.season === "current");
+  const l10 = at(season.slice(0, 10));
+  const szn = at(season);
+  const h2h = at(v.data.games.filter((g) => g.opp === v.tonightOpp));
+  const sideWord = side === "over" ? (yes ? "yes" : "over") : yes ? "no" : "under";
   const cells: { k: string; v: string; tone?: string }[] = [
     { k: "Projection", v: yes ? `${Math.round(prop.projection * 100)}%` : prop.projection.toFixed(1) },
-    yes
-      ? { k: "L5 hit", v: `${Math.round(prop.rates.l5 * 100)}%`, tone: rateTone(prop.rates.l5) }
-      : { k: "Proj v line", v: signed(diff), tone: diff > 0 ? "text-pos" : "text-neg" },
+    yes ? { k: "Model line", v: "Yes / no" } : { k: "Proj v line", v: signed(diff), tone: diff === 0 ? "" : (diff > 0) === (side === "over") ? "text-pos" : "text-neg" },
     { k: `${oppAbbr} v ${position}s`, v: ordinal(prop.oppRank), tone: rankText(prop.oppRank) },
-    yes
-      ? { k: "L20 hit", v: `${Math.round(prop.rates.l20 * 100)}%`, tone: rateTone(prop.rates.l20) }
-      : { k: "Model over chance", v: `${Math.round(prop.pOver * 100)}%`, tone: prop.lean === "over" ? "text-pos" : prop.lean === "under" ? "text-neg" : "text-ink" },
-    { k: "L10 hit", v: `${Math.round(prop.rates.l10 * 100)}%`, tone: rateTone(prop.rates.l10) },
-    { k: `H2H hit (${prop.h2h.n})`, v: prop.h2h.n ? `${Math.round(prop.h2h.rate * 100)}%` : "-", tone: prop.h2h.n ? rateTone(prop.h2h.rate) : "text-ink-3" },
+    { k: `Model ${sideWord} chance`, v: `${Math.round(v.probs[side] * 100)}%`, tone: v.probs[side] >= 0.55 ? "text-pos" : v.probs[side] <= 0.45 ? "text-neg" : "text-ink" },
+    { k: `L10 ${sideWord}`, v: l10.n ? `${Math.round(l10.rate * 100)}%` : "-", tone: rateTone(l10.rate) },
+    { k: `Season ${sideWord}`, v: szn.n ? `${Math.round(szn.rate * 100)}%` : "-", tone: rateTone(szn.rate) },
+    { k: `H2H ${sideWord} (${h2h.n})`, v: h2h.n ? `${Math.round(h2h.rate * 100)}%` : "-", tone: h2h.n ? rateTone(h2h.rate) : "text-ink-3" },
+    { k: "Lean at model line", v: prop.lean === "none" ? "None" : prop.lean === "over" ? "Over" : "Under", tone: prop.lean === "over" ? "text-pos" : prop.lean === "under" ? "text-neg" : "text-ink-3" },
   ];
   return (
     <aside className="min-w-0">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <div className="text-sm text-ink-3">Model line</div>
+          <div className="text-sm text-ink-3">{line === prop.line ? "Model line" : `Your line (model ${formatLine(prop.line)})`}</div>
           <div className="mt-0.5 text-2xl text-ink">
-            {yes ? market.label : <><Num>{formatLine(price.line)}</Num> <span className="text-ink-2">{market.short}</span></>}
+            {yes ? market.label : <><Num>{formatLine(line)}</Num> <span className="text-ink-2">{market.short}</span></>}
           </div>
-          <div className="mt-1 text-xs text-ink-3">Fair odds, no bookmaker margin</div>
+          <div className="mt-1 text-xs text-ink-3">Fair odds at this line, no bookmaker margin</div>
         </div>
-        <FavStar prop={prop} className="-mr-2" />
       </div>
-      <div className="mt-4"><OddsButtons prop={prop} price={price} market={market} /></div>
+      <div className="mt-4"><OddsButtons prop={prop} price={price} market={market} side={side} onSide={v.setSide} /></div>
       <dl className="mt-5 grid grid-cols-2 border-t border-line">
         {cells.map((c, i) => (
           <div key={c.k} className={cn("border-b border-line py-3", i % 2 === 0 ? "pr-3" : "border-l pl-3")}>
@@ -318,7 +339,7 @@ function Summary({ prop, market, position, oppAbbr }: { prop: Prop; market: Mark
         ))}
       </dl>
       <p className="mt-3 text-xs text-ink-3">
-        Line: the half point near recent form that splits his last 20 games most evenly. Projection weights recent games and adds the matchup and home court. Fair over {formatOdds(price.over, fmt)} is the model's {Math.round(prop.pOver * 100)}% chance as odds.
+        Model line: the half point near recent form that splits his last 20 games most evenly. Fair {sideWord} {formatOdds(price[side], fmt)} is the model's {Math.round(v.probs[side] * 100)}% chance at {formatLine(line)} as odds{v.probs.push > 0.005 ? `, with a ${Math.round(v.probs.push * 100)}% push refunded` : ""}. Bookmakers do not price player props in this data.
       </p>
     </aside>
   );

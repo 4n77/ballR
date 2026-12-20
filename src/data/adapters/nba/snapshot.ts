@@ -13,7 +13,7 @@ import type {
   Absence, Defender, DepthSlot, DvpGroupBy, DvpRow, DvpTeamRow, Game, GameLogEntry, GameOdds, Grade, Movement, Player,
   PlayerDetail, Prop, RankingRow, SimilarRow, Slate, StatLine, Team, TeamContext,
 } from "../../types";
-import { modelLine, summarise, type GameRecord } from "@/stats/engine";
+import { fairOdds, lineProbs, modelLine, summarise, yesProbs, type GameRecord } from "@/stats/engine";
 import { NBA_MARKETS, NBA_MARKET_MAP, NBA_STATS, DVP_STATS } from "./markets";
 import { NBA_TEAMS, VENUES, headshotUrl } from "./teams";
 import { hitRates } from "../../derive";
@@ -93,18 +93,15 @@ const sd = (n: number[]) => {
   return Math.sqrt(avg(n.map((x) => (x - m) ** 2)));
 };
 const round1 = (n: number) => Math.round(n * 10) / 10;
-function phi(z: number) {
-  const t = 1 / (1 + 0.2316419 * Math.abs(z));
-  const d = 0.3989423 * Math.exp((-z * z) / 2);
-  const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
-  return z > 0 ? 1 - p : p;
-}
-const fair = (p: number) => Math.round((1 / Math.min(0.97, Math.max(0.03, p))) * 100) / 100;
 const height = (cm: number | null) => {
   if (!cm) return "";
   const inches = Math.round(cm / 2.54);
   return `${Math.floor(inches / 12)}'${inches % 12}"`;
 };
+/** Bzzoiro's free image API: no key, cached, hotlinking allowed. A missing image comes back as a 1x1 blank. */
+const bzzImage = (type: "team" | "player", id: number) =>
+  `https://sports.bzzoiro.com/img/basketball/${type}/${id}/${type === "team" ? "?bg=transparent" : ""}`;
+
 export const slugify = (name: string) =>
   name.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
@@ -122,7 +119,8 @@ function build(snap: Snapshot): World {
   for (const t of snap.teams) {
     const team = teamFor(t.name) ?? { id: `t${t.id}`, abbr: t.short.slice(0, 3).toUpperCase(), city: t.name.replace(` ${t.short}`, ""), name: t.short };
     tid.set(t.id, team.id);
-    teams[team.id] = team;
+    // Logos from Bzzoiro's image API (same ids as the data), the NBA's CDN as a fallback.
+    teams[team.id] = { ...team, logo: bzzImage("team", t.id), logoAlt: team.logo };
   }
   const T = (id: number) => tid.get(id) ?? `t${id}`;
   const k = Object.fromEntries(snap.rowKeys.map((key, i) => [key, i]));
@@ -211,7 +209,7 @@ function build(snap: Snapshot): World {
       id: pid, name, teamId: team != null ? T(team) : lastTeam[pid], position: POSITIONS.includes(pos as Pos) ? pos : "F",
       height: height(cm), heightCm: cm, number: Number.parseInt(num, 10) || 0,
       role: s.length && s.filter(Boolean).length >= s.length / 2 ? "starter" : "bench",
-      slug, photo: headshotUrl(nbaId ?? null),
+      slug, photo: bzzImage("player", id), photoAlt: headshotUrl(nbaId ?? null),
     };
   }
 
@@ -375,25 +373,25 @@ function buildProps(w: World): Prop[] {
           const szn = avg(vals);
           const oppRank = dvpRank(w, opp, pl.position, m.primaryStat);
 
-          let line = 0.5, projection: number, pOver: number, base = 0.5;
+          let line = 0.5, projection: number, base = 0.5;
+          const spread = Math.max(0.8, sd(vals));
+          let probs;
           if (yes) {
-            pOver = (vals.filter((v) => v > 0).length + 1) / (vals.length + 2);
-            projection = pOver;
+            probs = yesProbs(vals);
+            projection = probs.over;
           } else {
             line = modelLine(vals);
             const lg = leagueAllowed(w, "pos", pl.position, m.primaryStat, "szn");
             const vsLeague = lg ? allowedAvg(w, "pos", opp, pl.position, m.primaryStat, "szn") / lg - 1 : 0;
             const matchup = 1 + Math.max(-0.12, Math.min(0.12, vsLeague * 0.5));
             projection = (0.5 * l10 + 0.3 * szn + 0.2 * l5) * matchup * (home ? 1.015 : 0.985);
-            // Normal model around the projection, blended with how often he cleared this line this season.
-            const normal = 1 - phi((line - projection) / Math.max(0.8, sd(vals)));
-            const seen = (vals.filter((v) => v > line).length + 1) / (vals.length + 2);
-            pOver = 0.6 * normal + 0.4 * seen;
-            base = seen;
+            probs = lineProbs(vals, projection, spread, line);
+            base = (vals.filter((v) => v > line).length + 1) / (vals.length + 2);
           }
+          const pOver = probs.over;
           // Lean: what the projection adds over his own season record at this line.
           const edge = yes ? 0 : pOver - base;
-          const over = fair(pOver), under = fair(1 - pOver);
+          const over = fairOdds(probs.over, probs.push), under = fairOdds(probs.under, probs.push);
           const last10 = log.slice(0, 10).reverse().map((g) => {
             const v = m.value(g.stats);
             return { value: v, hit: v > line, date: g.date, opp: w.teams[g.opponentId]?.abbr ?? "" };
@@ -411,7 +409,7 @@ function buildProps(w: World): Prop[] {
             rates: hitRates(vals, line),
             recent: log.slice(0, 20).reverse().map((g) => ({ value: m.value(g.stats), date: g.date, opp: w.teams[g.opponentId]?.abbr ?? "", home: g.home })),
             grade: gradeFromRank(oppRank), oppRank,
-            projection: yes ? pOver : round1(projection), pOver, edge,
+            projection: yes ? pOver : projection, sd: spread, pOver, edge,
             lean: edge > 0.04 ? "over" : edge < -0.04 ? "under" : "none",
           });
         }

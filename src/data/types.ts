@@ -24,6 +24,7 @@ export interface Team {
   city: string;
   abbr: string;
   logo?: string;
+  logoAlt?: string;
 }
 
 export interface Player {
@@ -37,6 +38,7 @@ export interface Player {
   role: "starter" | "bench";
   slug: string;
   photo: string | null;
+  photoAlt?: string | null;
 }
 
 export interface Game {
@@ -101,6 +103,8 @@ export interface Prop {
   grade: Grade;
   oppRank: number; // 1 = toughest defence for this stat and position
   projection: number;
+  /** Spread of his results this season, used to price any line. */
+  sd: number;
   /** Model chance the result goes over the line (0 to 1). For yes/no markets, the chance of yes. */
   pOver: number;
   /** pOver minus the player's season hit rate at this line: positive favours the over. Zero for yes/no markets. */

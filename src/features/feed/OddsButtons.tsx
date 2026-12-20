@@ -1,24 +1,31 @@
-import { Check, Plus, Star } from "lucide-react";
+import { Bookmark, BookmarkCheck, Check, Plus } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/cn";
 import { formatOdds } from "@/lib/format";
 import { Num } from "@/components/ui";
 import { useSettings } from "@/store/settings";
-import { useFavourites } from "@/store/favourites";
+import { pickKey, useFavourites } from "@/store/favourites";
 import { useSlip } from "@/store/slip";
 import { useUi } from "@/store/ui";
+import { useSide } from "@/store/side";
 import type { BookPrice, MarketDef, Prop } from "@/data/types";
 
 /** Joined Over/Under price control plus an add-to-slip button. Picking a side sets what "+" adds. */
-export function OddsButtons({ prop, price, market, size = "md" }: { prop: Prop; price: BookPrice; market: MarketDef; size?: "md" | "sm" }) {
+export function OddsButtons({ prop, price, market, size = "md", side: controlled, onSide }: {
+  prop: Prop; price: BookPrice; market: MarketDef; size?: "md" | "sm"; side?: "over" | "under"; onSide?: (s: "over" | "under") => void;
+}) {
   const fmt = useSettings((s) => s.oddsFormat);
   const inSlip = useSlip((s) => s.legs.find((l) => l.propId === prop.id));
   const add = useSlip((s) => s.add);
   const remove = useSlip((s) => s.remove);
   const toast = useUi((s) => s.showToast);
-  const [side, setSide] = useState<"over" | "under">(inSlip?.side ?? (prop.lean === "under" ? "under" : "over"));
+  const shared = useSide((s) => s.side);
+  const [local, setLocal] = useState<"over" | "under" | null>(null);
+  // Follows the shared over/under switch unless this card picked a side itself.
+  const side = controlled ?? local ?? inSlip?.side ?? shared;
+  const setSide = (s: "over" | "under") => (onSide ? onSide(s) : setLocal(s));
   const yes = market.kind === "yesno";
-  const added = inSlip && inSlip.side === side;
+  const added = inSlip && inSlip.side === side && inSlip.line === price.line;
   const h = size === "md" ? "h-10" : "h-9";
 
   return (
@@ -73,24 +80,26 @@ export function OddsButtons({ prop, price, market, size = "md" }: { prop: Prop; 
   );
 }
 
-export function FavStar({ prop, className }: { prop: Prop; className?: string }) {
-  const favs = useFavourites((s) => s.props);
-  const toggle = useFavourites((s) => s.toggleProp);
+/** Bookmark this prop as a pick: the line shown and the side on the shared over/under switch. */
+export function FavStar({ prop, line, odds, className }: { prop: Prop; line?: number; odds?: { over: number; under: number }; className?: string }) {
+  const side = useSide((s) => s.side);
+  const L = line ?? prop.line;
+  const key = pickKey({ playerId: prop.playerId, marketId: prop.marketId, line: L, side });
+  const on = useFavourites((s) => s.picks.some((p) => p.key === key));
+  const toggle = useFavourites((s) => s.togglePick);
   const toast = useUi((s) => s.showToast);
-  const side = favs.find((k) => k.startsWith(`${prop.id}|`))?.split("|")[1] as "over" | "under" | undefined;
-  const on = Boolean(side);
   return (
     <button
       onClick={(e) => {
         e.stopPropagation();
-        toggle(prop.id, side ?? (prop.lean === "under" ? "under" : "over"));
-        toast(on ? "Removed from favourites" : "Saved to favourites");
+        const now = toggle({ sport: prop.sport, playerId: prop.playerId, marketId: prop.marketId, line: L, side, odds: (odds ?? prop)[side], gameId: prop.gameId });
+        toast(now ? `Saved ${side} ${L}` : "Pick removed");
       }}
-      aria-label={on ? "Remove from favourites" : "Save to favourites"}
+      aria-label={on ? "Remove pick" : `Save ${side} ${L} as a pick`}
       aria-pressed={on}
-      className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] text-ink-3 hover:text-ink", className)}
+      className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] hover:text-ink", on ? "text-accent" : "text-ink-3", className)}
     >
-      <Star size={15} className={on ? "fill-accent text-accent" : ""} />
+      {on ? <BookmarkCheck size={16} /> : <Bookmark size={16} />}
     </button>
   );
 }

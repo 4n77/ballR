@@ -1,0 +1,292 @@
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { GripHorizontal } from "lucide-react";
+import { Num } from "@/components/ui";
+import { TeamLogo } from "@/components/media";
+import { cn } from "@/lib/cn";
+import { dayMonth, formatLine } from "@/lib/format";
+import { useTimeZone } from "@/store/settings";
+import type { Team } from "@/data/types";
+
+export interface ChartBar {
+  key: string;
+  value: number;
+  date: string;
+  opp?: Team;
+  home?: boolean;
+  /** Marked with a dashed outline, e.g. games against tonight's opponent. */
+  outline?: boolean;
+  title?: string;
+}
+
+const side = (v: number, line: number) => (v > line ? "over" : v < line ? "under" : "push");
+const FILL = {
+  over: "linear-gradient(180deg, var(--pos), color-mix(in srgb, var(--pos) 62%, transparent))",
+  under: "linear-gradient(180deg, var(--neg), color-mix(in srgb, var(--neg) 62%, transparent))",
+  push: "linear-gradient(180deg, var(--text-3), color-mix(in srgb, var(--text-3) 50%, transparent))",
+};
+const TEXT = { over: "text-pos", under: "text-neg", push: "text-ink-3" } as const;
+const DOT = { over: "bg-pos", under: "bg-neg", push: "bg-ink-3" } as const;
+
+/** Round up to a tidy axis maximum and pick a tick step. */
+function axis(top: number) {
+  const raw = Math.max(1, top) / 4;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) ?? raw;
+  const max = Math.ceil(top / step) * step;
+  const ticks: number[] = [];
+  for (let t = 0; t <= max + 1e-9; t += step) ticks.push(Math.round(t * 100) / 100);
+  return { max, ticks };
+}
+
+/**
+ * Bars (or a line) per game against a line you can drag. The line, bars and axis share one scale,
+ * so the line sits exactly at its value. Green cleared the line, red fell short, grey landed on it.
+ */
+export function BarChart({
+  bars, line, onLine, type = "bar", height = 200, avg, selected, onSelect, layers, compact, minColumn = 32,
+}: {
+  bars: ChartBar[]; // oldest first
+  line: number;
+  onLine?: (n: number) => void;
+  type?: "bar" | "line";
+  height?: number;
+  avg?: number;
+  selected?: number | null;
+  onSelect?: (i: number | null) => void;
+  /** Extra SVG layers drawn over the plot, in a 0..n by 0..100 viewBox. */
+  layers?: (max: number) => ReactNode;
+  compact?: boolean;
+  minColumn?: number;
+}) {
+  const tz = useTimeZone();
+  const n = bars.length;
+  const { max, ticks } = axis(Math.max(line, avg ?? 0, ...bars.map((b) => b.value)) * 1.12 || 1);
+  const pct = (v: number) => Math.min(100, Math.max(0, (v / max) * 100));
+  const scroll = useRef<HTMLDivElement>(null);
+  const plot = useRef<HTMLDivElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const press = useRef<{ y: number; on: boolean } | null>(null);
+  const swallowClick = useRef(false);
+  const hits = bars.filter((b) => b.value > line).length;
+
+  // Newest game on the right: start scrolled to the end.
+  useLayoutEffect(() => {
+    const el = scroll.current;
+    if (el) el.scrollLeft = el.scrollWidth;
+  }, [n, bars[n - 1]?.key]);
+
+  const setFromPointer = (clientY: number) => {
+    const r = plot.current!.getBoundingClientRect();
+    const v = (1 - (clientY - r.top) / r.height) * max;
+    onLine?.(Math.max(0, Math.round(Math.min(max, v) * 2) / 2));
+  };
+  const plotHandlers = onLine ? {
+    onPointerDown: (e: React.PointerEvent) => { press.current = { y: e.clientY, on: false }; },
+    onPointerMove: (e: React.PointerEvent) => {
+      const p = press.current;
+      if (!p) return;
+      if (!p.on && Math.abs(e.clientY - p.y) > 6) {
+        p.on = true;
+        setDragging(true);
+        (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+      }
+      if (p.on) setFromPointer(e.clientY);
+    },
+    onPointerUp: () => { swallowClick.current = !!press.current?.on; press.current = null; setDragging(false); },
+    onPointerCancel: () => { press.current = null; setDragging(false); },
+    onClickCapture: (e: React.MouseEvent) => { if (swallowClick.current) { e.stopPropagation(); swallowClick.current = false; } },
+  } : {};
+
+  const yAxisW = compact ? 0 : 28;
+
+  return (
+    <div className="relative select-none">
+      <div className="flex">
+        {/* Y axis */}
+        {!compact && (
+          <div className="relative shrink-0" style={{ width: yAxisW, height }}>
+            {ticks.map((t) => (
+              <span key={t} className="absolute right-1.5 translate-y-1/2 text-[10px] leading-none text-ink-3" style={{ bottom: `${pct(t)}%` }}>
+                <Num>{formatLine(t)}</Num>
+              </span>
+            ))}
+          </div>
+        )}
+
+        <div ref={scroll} className="no-scrollbar min-w-0 flex-1 overflow-x-auto">
+          <div style={{ minWidth: compact ? undefined : n * minColumn }}>
+            <div
+              ref={plot}
+              {...plotHandlers}
+              className={cn("relative rounded-[4px]", onLine && "cursor-ns-resize")}
+              style={{ height, touchAction: onLine ? "pan-x" : undefined }}
+            >
+              {/* Over and under zones */}
+              <div className="absolute inset-x-0 top-0 bg-pos/[0.06]" style={{ bottom: `${pct(line)}%` }} />
+              <div className="absolute inset-x-0 bottom-0 bg-neg/[0.06]" style={{ height: `${pct(line)}%` }} />
+              {/* Grid */}
+              {!compact && ticks.map((t) => (
+                <div key={t} className={cn("absolute inset-x-0 border-t", t === 0 ? "border-line-2" : "border-line")} style={{ bottom: `${pct(t)}%` }} />
+              ))}
+              {/* Average */}
+              {avg !== undefined && avg > 0 && !compact && (
+                <div className="pointer-events-none absolute inset-x-0 z-[5] border-t border-dotted border-ink-2" style={{ bottom: `${pct(avg)}%` }}>
+                  {/* The label hides when it would sit on the prop line; the dotted rule still shows. */}
+                  {Math.abs(pct(avg) - pct(line)) / 100 * height >= 12 && (
+                    <span className="absolute -top-2 left-1 rounded-[3px] bg-bg/90 px-1 text-[9px] leading-4 tracking-wide text-ink-2">
+                      AVG <Num>{avg.toFixed(1)}</Num>
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {type === "bar" ? (
+                <div className="absolute inset-0 flex">
+                  {bars.map((b, i) => {
+                    const s = side(b.value, line);
+                    const h = pct(b.value);
+                    const inside = (h / 100) * height > 20 && !compact;
+                    return (
+                      <button
+                        key={b.key}
+                        type="button"
+                        title={b.title}
+                        aria-label={b.title ?? `${b.value}`}
+                        onClick={() => onSelect?.(selected === i ? null : i)}
+                        className="group relative h-full min-w-0 flex-1"
+                      >
+                        <span
+                          className={cn(
+                            "absolute bottom-0 block rounded-t-[4px]",
+                            compact ? "inset-x-[2px]" : "inset-x-[3px] sm:inset-x-[6px]",
+                            " transition-[height,opacity] duration-200 ease-[var(--ease-out)] group-hover:brightness-110",
+                            selected != null && selected !== i && "opacity-35",
+                            b.outline && "outline-2 outline-offset-2 outline-accent outline-dashed",
+                          )}
+                          style={{ height: `${Math.max(h, 0.8)}%`, background: FILL[s] }}
+                        />
+                        <span
+                          className={cn(
+                            "absolute inset-x-0 text-center leading-none",
+                            compact ? "text-[9px]" : "text-[11px]",
+                            inside ? "text-bg" : TEXT[s],
+                          )}
+                          style={inside ? { bottom: `calc(${h}% - 15px)` } : { bottom: `calc(${h}% + 3px)` }}
+                        >
+                          <Num>{formatLine(b.value)}</Num>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <>
+                  <svg className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" viewBox={`0 0 ${n} 100`} preserveAspectRatio="none" aria-hidden>
+                    <polygon
+                      points={`0.5,100 ${bars.map((b, i) => `${i + 0.5},${100 - pct(b.value)}`).join(" ")} ${n - 0.5},100`}
+                      style={{ fill: "color-mix(in srgb, var(--text) 6%, transparent)" }}
+                    />
+                    <polyline
+                      fill="none"
+                      style={{ stroke: "var(--text-2)" }}
+                      strokeWidth="1.75"
+                      strokeLinejoin="round"
+                      vectorEffect="non-scaling-stroke"
+                      points={bars.map((b, i) => `${i + 0.5},${100 - pct(b.value)}`).join(" ")}
+                    />
+                  </svg>
+                  {bars.map((b, i) => {
+                    const s = side(b.value, line);
+                    return (
+                      <button
+                        key={b.key}
+                        type="button"
+                        title={b.title}
+                        onClick={() => onSelect?.(selected === i ? null : i)}
+                        className="absolute z-10 flex -translate-x-1/2 translate-y-1/2 flex-col items-center"
+                        style={{ left: `${((i + 0.5) / n) * 100}%`, bottom: `${pct(b.value)}%` }}
+                      >
+                        <span className={cn("absolute bottom-3 text-[11px] leading-none", TEXT[s])}><Num>{formatLine(b.value)}</Num></span>
+                        <span className={cn("block h-3 w-3 rounded-full border-2 border-bg", DOT[s], selected === i && "ring-2 ring-accent", b.outline && "outline-2 outline-offset-2 outline-accent outline-dashed")} />
+                      </button>
+                    );
+                  })}
+                </>
+              )}
+
+              {layers && (
+                <svg className="pointer-events-none absolute inset-0 z-[6] h-full w-full overflow-visible" viewBox={`0 0 ${n} 100`} preserveAspectRatio="none" aria-hidden>
+                  {layers(max)}
+                </svg>
+              )}
+            </div>
+
+            {/* X axis: opponent and date under every game */}
+            <div className="mt-1.5 flex">
+              {bars.map((b) => (
+                <div key={b.key} className="flex min-w-0 flex-1 flex-col items-center gap-0.5 overflow-hidden text-center leading-none">
+                  {b.opp && <TeamLogo team={b.opp} size={compact ? 12 : 16} />}
+                  <span className={cn("whitespace-nowrap text-ink-2", compact ? "text-[8px]" : "text-[9px]")}>
+                    {b.home === false ? "@" : ""}{b.opp?.abbr ?? ""}
+                  </span>
+                  <span className={cn("whitespace-nowrap text-ink-3", compact ? "text-[8px]" : "text-[9px]")}><Num>{dayMonth(b.date, tz)}</Num></span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* The line, kept in view while the bars scroll underneath. */}
+      <div className="pointer-events-none absolute top-0 right-0 z-20" style={{ left: yAxisW, height }}>
+        <div className="absolute inset-x-0 border-t-2 border-accent" style={{ bottom: `${pct(line)}%`, marginBottom: -1 }}>
+          {onLine ? (
+            <LineHandle line={line} max={max} onLine={onLine} dragging={dragging} setDragging={setDragging} plot={plot} hits={hits} n={n} compact={compact} />
+          ) : (
+            <span className="absolute -top-2.5 right-0 rounded-[3px] bg-accent px-1 text-[10px] leading-4 text-accent-ink"><Num>{formatLine(line)}</Num></span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function LineHandle({ line, max, onLine, dragging, setDragging, plot, hits, n, compact }: {
+  line: number; max: number; onLine: (n: number) => void; dragging: boolean; setDragging: (b: boolean) => void;
+  plot: React.RefObject<HTMLDivElement | null>; hits: number; n: number; compact?: boolean;
+}) {
+  const set = (clientY: number) => {
+    const r = plot.current!.getBoundingClientRect();
+    const v = (1 - (clientY - r.top) / r.height) * max;
+    onLine(Math.max(0, Math.round(Math.min(max, v) * 2) / 2));
+  };
+  return (
+    <span
+      role="slider"
+      tabIndex={0}
+      aria-label="Line"
+      aria-valuenow={line}
+      aria-valuemin={0}
+      aria-valuemax={max}
+      onKeyDown={(e) => {
+        const step = e.key === "PageUp" || e.key === "PageDown" ? 2.5 : 0.5;
+        if (e.key === "ArrowUp" || e.key === "PageUp") { e.preventDefault(); onLine(Math.min(max, line + step)); }
+        if (e.key === "ArrowDown" || e.key === "PageDown") { e.preventDefault(); onLine(Math.max(0, line - step)); }
+      }}
+      onPointerDown={(e) => { e.preventDefault(); (e.currentTarget as Element).setPointerCapture(e.pointerId); setDragging(true); }}
+      onPointerMove={(e) => dragging && set(e.clientY)}
+      onPointerUp={() => setDragging(false)}
+      onPointerCancel={() => setDragging(false)}
+      className={cn(
+        "pointer-events-auto absolute right-0 flex -translate-y-1/2 cursor-ns-resize items-center gap-1 rounded-full bg-accent text-accent-ink shadow-[0_2px_10px_rgb(0_0_0/0.35)] outline-none focus-visible:ring-2 focus-visible:ring-ink",
+        compact ? "h-5 px-1.5 text-[10px]" : "h-7 px-2 text-xs",
+        dragging && "scale-105",
+      )}
+      style={{ top: -1, touchAction: "none" }}
+    >
+      <GripHorizontal size={compact ? 10 : 13} />
+      <Num>{formatLine(line)}</Num>
+      {dragging && <span className="opacity-75"><Num>{`· ${hits}/${n}`}</Num></span>}
+    </span>
+  );
+}

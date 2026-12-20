@@ -202,3 +202,65 @@ export function modelLine(valuesNewestFirst: number[]) {
   const score = (l: number) => Math.abs(recent.filter((v) => v > l).length / recent.length - 0.5) + Math.abs(l - form) * 0.01;
   return candidates.sort((x, y) => score(x) - score(y))[0];
 }
+
+/* ---------------------------------------------------------------- model prices at any line */
+
+const mean = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
+
+/** Standard normal CDF. */
+export function phi(z: number) {
+  const t = 1 / (1 + 0.2316419 * Math.abs(z));
+  const d = 0.3989423 * Math.exp((-z * z) / 2);
+  const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
+  return z > 0 ? 1 - p : p;
+}
+
+export function stdDev(values: number[]) {
+  const m = mean(values);
+  return Math.sqrt(mean(values.map((x) => (x - m) ** 2)));
+}
+
+/** Form projection with no matchup: 50% last 10, 30% season, 20% last 5. Values newest first. */
+export function projectionOf(valuesNewestFirst: number[]) {
+  return 0.5 * mean(valuesNewestFirst.slice(0, 10)) + 0.3 * mean(valuesNewestFirst) + 0.2 * mean(valuesNewestFirst.slice(0, 5));
+}
+
+export interface LineProbs { over: number; under: number; push: number }
+
+/**
+ * Chance of over, under and push at any line: 60% a normal curve around the projection,
+ * 40% how often the season's games landed on each side (smoothed). Whole-number stats get a
+ * continuity correction, so a whole-number line has a real push chance.
+ */
+export function lineProbs(seasonValues: number[], projection: number, sd: number, line: number): LineProbs {
+  const s = Math.max(0.8, sd);
+  const whole = seasonValues.every(Number.isInteger);
+  const overAt = whole ? Math.floor(line) + 0.5 : line;
+  const underAt = whole ? Math.ceil(line) - 0.5 : line;
+  const n = seasonValues.length;
+  const eOver = (seasonValues.filter((v) => v > line).length + 1) / (n + 2);
+  const eUnder = (seasonValues.filter((v) => v < line).length + 1) / (n + 2);
+  let over = 0.6 * (1 - phi((overAt - projection) / s)) + 0.4 * eOver;
+  let under = 0.6 * phi((underAt - projection) / s) + 0.4 * eUnder;
+  if (!whole || !Number.isInteger(line)) {
+    const t = over + under;
+    return { over: over / t, under: under / t, push: 0 };
+  }
+  if (over + under > 1) {
+    const t = over + under;
+    over /= t;
+    under /= t;
+  }
+  return { over, under, push: Math.max(0, 1 - over - under) };
+}
+
+/** Yes/no markets: smoothed season rate of yes. */
+export function yesProbs(seasonValues: number[]): LineProbs {
+  const over = (seasonValues.filter((v) => v > 0).length + 1) / (seasonValues.length + 2);
+  return { over, under: 1 - over, push: 0 };
+}
+
+/** Fair decimal odds for one side. With a push refunded, fair odds are (1 - push) / p. */
+export function fairOdds(p: number, push = 0) {
+  return Math.round(((1 - push) / Math.min(0.97, Math.max(0.03, p))) * 100) / 100;
+}

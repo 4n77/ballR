@@ -282,7 +282,7 @@ export function CheatSheet({ slate }: { slate: Slate }) {
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm text-ink">{pl.name}</span>
                           <span className="block text-xs text-ink-3">
-                            <Num>{formatLine(p.line)}</Num> {m.label} · proj <Num>{String(p.projection)}</Num> · {p.hits}/10
+                            <Num>{formatLine(p.line)}</Num> {m.label} · proj <Num>{p.projection.toFixed(1)}</Num> · {p.hits}/10
                           </span>
                         </span>
                         <span className={cn("text-right text-sm", p.edge > 0 ? "text-pos" : "text-neg")}>

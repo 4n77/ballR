@@ -2,11 +2,13 @@ import { memo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { dayMonth, formatLine, formatOdds, ordinal, signed, tipOff } from "@/lib/format";
+import { formatLine, formatOdds, ordinal, signed, tipOff } from "@/lib/format";
 import { BookBadge, Num, rankText } from "@/components/ui";
 import { PlayerFace } from "@/components/media";
 import { playerHref } from "@/lib/links";
 import { HitStrip, rateTone } from "./HitStrip";
+import { BarChart } from "../player/BarChart";
+import { sideRate, useSide } from "@/store/side";
 import { FavStar, OddsButtons } from "./OddsButtons";
 import { useAdapter, useHeadline } from "@/data/hooks";
 import { useSettings, useTimeZone } from "@/store/settings";
@@ -72,6 +74,7 @@ export const PropCard = memo(function PropCard({ prop, slate, market }: { prop: 
   const tz = useTimeZone();
   const fmt = useSettings((s) => s.oddsFormat);
   const price = headline(prop);
+  const side = useSide((s) => s.side);
   const player = slate.players[prop.playerId];
   const game = slate.games.find((g) => g.id === prop.gameId)!;
   const team = slate.teams[player.teamId];
@@ -112,6 +115,7 @@ export const PropCard = memo(function PropCard({ prop, slate, market }: { prop: 
             <div className="text-xl leading-6 text-ink">{yes ? "Yes" : <Num>{formatLine(price.line)}</Num>}</div>
             <div className="text-xs text-ink-3">{market.label}</div>
           </div>
+          <div className="-mt-1 -mr-2 lg:hidden" onClick={(e) => e.stopPropagation()}><FavStar prop={prop} /></div>
         </div>
 
         <div className="hidden min-w-0 lg:block">
@@ -120,10 +124,10 @@ export const PropCard = memo(function PropCard({ prop, slate, market }: { prop: 
         </div>
 
         <div className="mt-3 flex items-end gap-4 lg:contents">
-          <Rate label="L5" v={prop.rates.l5} />
-          <Rate label="L10" v={prop.rates.l10} />
-          <Rate label="L20" v={prop.rates.l20} />
-          <Rate label="Szn" v={prop.rates.szn} />
+          <Rate label={`L5${side === "under" ? " U" : ""}`} v={sideRate(prop.rates.l5, side)} />
+          <Rate label={`L10${side === "under" ? " U" : ""}`} v={sideRate(prop.rates.l10, side)} />
+          <Rate label={`L20${side === "under" ? " U" : ""}`} v={sideRate(prop.rates.l20, side)} />
+          <Rate label={`Szn${side === "under" ? " U" : ""}`} v={sideRate(prop.rates.szn, side)} />
           <HitStrip values={prop.l10.map((x) => x.value)} line={price.line} className="ml-auto w-[96px] lg:ml-0 lg:w-auto" />
         </div>
 
@@ -163,9 +167,9 @@ export const PropCard = memo(function PropCard({ prop, slate, market }: { prop: 
             <div className="min-w-0">
               <div className="mb-2 flex items-baseline justify-between">
                 <span className="text-sm text-ink">Last 10 games</span>
-                <span className="text-xs text-ink-3">Dashed line {yes ? "0.5" : formatLine(price.line)}</span>
+                <span className="text-xs text-ink-3">Line {yes ? "0.5" : formatLine(price.line)}</span>
               </div>
-              <MiniLog prop={prop} line={price.line} />
+              <MiniLog prop={prop} line={price.line} teams={slate.teams} />
             </div>
             <div className="min-w-0">
               <div className="mb-2 text-sm text-ink">{book.id === "model" ? "Model" : "Prices"}</div>
@@ -199,7 +203,6 @@ export const PropCard = memo(function PropCard({ prop, slate, market }: { prop: 
               </ul>
               )}
               <div className="mt-3 flex items-center justify-between">
-                <span className="lg:hidden"><FavStar prop={prop} className="-ml-2" /></span>
                 <Link to={href} className="ml-auto inline-flex items-center gap-1 text-sm text-accent hover:underline">
                   Full player report <ArrowUpRight size={14} />
                 </Link>
@@ -215,33 +218,16 @@ export const PropCard = memo(function PropCard({ prop, slate, market }: { prop: 
   );
 });
 
-/** Bar chart of the last 10 results against the line. */
-export function MiniLog({ prop, line }: { prop: Prop; line: number }) {
-  const tz = useTimeZone();
-  const max = Math.max(line * 1.6, ...prop.l10.map((x) => x.value), 1);
+/** The last 10 results against the line, with opponent and date under each bar. */
+export function MiniLog({ prop, line, teams }: { prop: Prop; line: number; teams: Slate["teams"] }) {
+  const byAbbr = Object.fromEntries(Object.values(teams).map((t) => [t.abbr, t]));
+  const games = prop.recent.slice(-10);
   return (
-    <div>
-      <div className="relative flex h-24 items-end gap-1.5">
-        <div className="absolute inset-x-0 border-t border-dashed border-accent" style={{ bottom: `${(line / max) * 72}%` }} />
-        {prop.l10.map((g, i) => (
-          <div key={i} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
-            <span className={cn("text-[10px]", g.value > line ? "text-pos" : "text-neg")}><Num>{g.value}</Num></span>
-            <span
-              className={cn("w-full rounded-[2px]", g.value > line ? "bg-pos" : "bg-neg")}
-              style={{ height: `${Math.max(3, (g.value / max) * 72)}%` }}
-            />
-          </div>
-        ))}
-      </div>
-      <div className="mt-1.5 flex gap-1.5">
-        {prop.l10.map((g, i) => (
-          <div key={i} className="min-w-0 flex-1 overflow-hidden text-center text-[9px] leading-3 text-ink-3">
-            {g.opp}
-            <br />
-            <Num>{dayMonth(g.date, tz)}</Num>
-          </div>
-        ))}
-      </div>
-    </div>
+    <BarChart
+      compact
+      height={110}
+      line={line}
+      bars={games.map((g, i) => ({ key: `${g.date}-${i}`, value: g.value, date: g.date, opp: byAbbr[g.opp], home: g.home, title: `${g.home ? "v" : "@"} ${g.opp}: ${g.value}` }))}
+    />
   );
 }

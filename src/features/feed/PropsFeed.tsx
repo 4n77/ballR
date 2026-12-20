@@ -6,6 +6,8 @@ import { Button, Empty, IconButton, Pill, Skeleton } from "@/components/ui";
 import { useMarkets, useSlate } from "@/data/hooks";
 import { EMPTY_FEED_FILTERS, filterCount, useFeed } from "@/store/feed";
 import { PropTable } from "./PropTable";
+import { useSide } from "@/store/side";
+import { cn } from "@/lib/cn";
 import { SORTS } from "./useFeedProps";
 import { useTimeZone } from "@/store/settings";
 import { useUi } from "@/store/ui";
@@ -110,6 +112,7 @@ export function PropsFeed() {
             <ArrowUpDown size={14} /> {SORTS.find((s) => s.value === sort)?.label ?? "Sort"}
           </Pill>
         </div>
+          <SideToggle />
           <IconButton label={view === "cards" ? "Table view" : "Card view"} onClick={() => setView(view === "cards" ? "table" : "cards")} className="shrink-0 border border-line-2">
             {view === "cards" ? <Table2 size={16} /> : <LayoutList size={16} />}
           </IconButton>
@@ -175,6 +178,27 @@ function FilterChips({ slate }: { slate: Slate }) {
         </button>
       ))}
       <button onClick={() => set(EMPTY_FEED_FILTERS)} className="h-7 px-1.5 text-xs text-ink-3 hover:text-ink hover:underline">Reset all</button>
+    </div>
+  );
+}
+
+/** Over/under switch for the whole board. The player page uses the same setting. */
+export function SideToggle() {
+  const side = useSide((s) => s.side);
+  const setSide = useSide((s) => s.setSide);
+  return (
+    <div role="radiogroup" aria-label="Side" className="inline-flex h-9 shrink-0 rounded-full border border-line-2 p-0.5">
+      {(["over", "under"] as const).map((s) => (
+        <button
+          key={s}
+          role="radio"
+          aria-checked={side === s}
+          onClick={() => setSide(s)}
+          className={cn("rounded-full px-2.5 text-xs transition-colors", side === s ? (s === "over" ? "bg-pos text-bg" : "bg-neg text-bg") : "text-ink-3 hover:text-ink")}
+        >
+          {s === "over" ? "Over" : "Under"}
+        </button>
+      ))}
     </div>
   );
 }
