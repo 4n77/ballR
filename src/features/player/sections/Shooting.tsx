@@ -40,9 +40,9 @@ export function ShootingSection({ data }: { data: PlayerDetail }) {
   return (
     <>
       <Card>
-        <div className="px-4 pt-4 pb-3">
+        <div className="px-4 pt-3.5 pb-2.5">
           <h3 className="text-base text-ink">Shooting splits</h3>
-          <p className="mt-1 text-sm text-ink-3">From {szn.games} box scores this season.</p>
+          <p className="mt-0.5 text-xs text-ink-3">From {szn.games} box scores this season.</p>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -74,13 +74,12 @@ export function ShootingSection({ data }: { data: PlayerDetail }) {
             </tbody>
           </table>
         </div>
-        <p className="border-t border-line px-4 py-3 text-xs text-ink-3">TS% counts threes and free throws: points / (2 × (FGA + 0.44 × FTA)). Attempts are per game.</p>
       </Card>
 
       <Card>
-        <div className="px-4 pt-4 pb-3">
+        <div className="px-4 pt-3.5 pb-2.5">
           <h3 className="text-base text-ink">Against {opp}</h3>
-          <p className="mt-1 text-sm text-ink-3">What {opp} allows to opposing {posName}, ranked across the league. 30th is the softest.</p>
+          <p className="mt-0.5 text-xs text-ink-3">Allowed to {posName}, league rank. 30th is softest.</p>
         </div>
         {!dvp.data ? (
           <Skeleton className="mx-4 mb-4 h-40" />

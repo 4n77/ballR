@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
-import { BarChart3, Bookmark, BookmarkCheck, LineChart, Minus, Plus, RotateCcw, SlidersHorizontal, Sigma, X } from "lucide-react";
-import { Num, Segmented } from "@/components/ui";
+import { BarChart3, Bookmark, BookmarkCheck, Layers, LineChart, Minus, Plus, RotateCcw, SlidersHorizontal, Sigma, X } from "lucide-react";
+import { Num, PANEL, Segmented } from "@/components/ui";
 import { TeamLogo } from "@/components/media";
 import { Sheet } from "@/components/Sheet";
 import { cn } from "@/lib/cn";
@@ -39,6 +39,7 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
   });
   const [savingPreset, setSavingPreset] = useState(false);
   const [sel, setSel] = useState<number | null>(null);
+  const [options, setOptions] = useState(false);
   const label = (s: "over" | "under") => (s === "over" ? (yes ? "Yes" : "Over") : yes ? "No" : "Under");
   const good = (x: number) => (side === "over" ? x > 0 : x < 0);
   const streak = sum.streak && sum.streak.count > 0
@@ -57,195 +58,195 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
   const chronological = useMemo(() => games.slice().reverse(), [games]);
   const selected = sel !== null && sel < chronological.length ? chronological[sel] : null;
 
+  const overlayOn = prefs.type !== "dist" && prefs.overlays.length > 0;
+
   return (
-    <div>
-      {/* Side, price and bookmark */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <SideSwitch />
-        <PriceTag />
-      </div>
-
-      {/* Headline */}
-      <div className="mt-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div>
-          <div className="text-sm text-ink-3">
-            {yes ? `${market.label}: ${label(side).toLowerCase()}` : <>{label(side)} <Num>{formatLine(line)}</Num> {market.label.toLowerCase()}</>}
-          </div>
-          <div className="mt-0.5 flex items-baseline gap-2">
-            <span className={cn("text-4xl", !sum.n ? "text-ink" : rate >= 0.6 ? "text-pos" : rate <= 0.4 ? "text-neg" : "text-ink")}>
-              <Num>{sum.n ? `${Math.round(rate * 100)}%` : "-"}</Num>
-            </span>
-            <span className="text-sm text-ink-2"><Num>{`${sideHits} of ${sum.n}`}</Num>{sum.pushes ? <span className="text-ink-3"> · {sum.pushes} push</span> : null}</span>
-          </div>
+    <div className="space-y-3">
+      {/* Pick: side, line, price */}
+      <section className={PANEL + " p-3.5"}>
+        <div className="flex items-center justify-between gap-2">
+          <SideSwitch />
+          <PriceTag />
         </div>
-        {!yes && <LineStepper />}
-      </div>
-
-      {/* Hit rate by range */}
-      <div className="no-scrollbar -mx-4 mt-4 flex gap-1.5 overflow-x-auto px-4" role="tablist" aria-label="Range">
-        {tiles.map((t) => {
-          const on = filter.range === t.value;
-          return (
-            <button
-              key={t.value}
-              role="tab"
-              aria-selected={on}
-              onClick={() => v.patch({ range: t.value, from: undefined, to: undefined })}
-              className={cn(
-                "flex min-w-[58px] shrink-0 flex-col items-start rounded-[6px] border px-2 py-1.5 text-left transition-colors",
-                on ? "border-accent bg-accent-soft" : "border-line-2 hover:border-ink-3",
-              )}
-            >
-              <span className={cn("text-[10px]", on ? "text-accent" : "text-ink-3")}>{t.label}</span>
-              <span className={cn("text-sm", !t.n ? "text-ink-3" : t.rate >= 0.6 ? "text-pos" : t.rate <= 0.4 ? "text-neg" : "text-ink")}>
-                <Num>{t.n ? `${Math.round(t.rate * 100)}%` : "-"}</Num>
+        <div className="mt-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+          <div>
+            <div className="text-xs text-ink-3">
+              {yes ? `${market.label}: ${label(side).toLowerCase()}` : <>{label(side)} <Num>{formatLine(line)}</Num> {market.short}</>}
+            </div>
+            <div className="flex items-baseline gap-2">
+              <span className={cn("text-3xl", !sum.n ? "text-ink" : rate >= 0.6 ? "text-pos" : rate <= 0.4 ? "text-neg" : "text-ink")}>
+                <Num>{sum.n ? `${Math.round(rate * 100)}%` : "-"}</Num>
               </span>
-              <span className="text-[9px] text-ink-3"><Num>{`${t.h}/${t.n}`}</Num></span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Summary chips */}
-      <dl className="mt-3 grid grid-cols-4 gap-px overflow-hidden rounded-md border border-line bg-line text-center">
-        <Stat k="Average" v={sum.n ? sum.avg.toFixed(1) : "-"} />
-        <Stat k="Median" v={sum.n ? formatLine(sum.median) : "-"} />
-        <Stat k="Avg v line" v={sum.n && !yes ? signed(sum.diff) : "-"} tone={!sum.n || yes || !sum.diff ? "" : good(sum.diff) ? "text-pos" : "text-neg"} />
-        <Stat k="Streak" v={streak} tone={sum.streak?.side === "push" || !sum.streak ? "" : sum.streak.side === side ? "text-pos" : "text-neg"} />
-      </dl>
-
-      {/* Filters and chart type */}
-      <div className="mt-3 flex flex-wrap items-center gap-1.5">
-        <button
-          onClick={onOpenFilters}
-          className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-line-2 px-2.5 text-xs text-ink hover:border-accent"
-        >
-          <SlidersHorizontal size={14} /> Filters{chips.length ? <span className="text-accent">{chips.length}</span> : null}
-        </button>
-        <span className="text-xs text-ink-3"><Num>{`${games.length} of ${pool.length}`}</Num> games</span>
-        <div className="ml-auto">
-          <Segmented
-            size="sm"
-            value={prefs.type}
-            onChange={(t: ChartType) => prefs.set({ type: t })}
-            options={[
-              { value: "bar", label: <span aria-label="Bar chart"><BarChart3 size={13} /></span> },
-              { value: "line", label: <span aria-label="Line chart"><LineChart size={13} /></span> },
-              { value: "dist", label: <span aria-label="Distribution"><Sigma size={13} /></span> },
-            ]}
-          />
-        </div>
-      </div>
-
-      {chips.length > 0 && (
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {chips.map((c) => (
-            <button key={c.key} onClick={() => v.patch(c.clear)} className="inline-flex h-7 items-center gap-1 rounded-[6px] bg-accent-soft px-2 text-xs text-accent">
-              {c.label} <X size={12} />
-            </button>
-          ))}
-          <button onClick={v.reset} className="h-7 px-1.5 text-xs text-ink-3 underline-offset-2 hover:text-ink hover:underline">Reset all</button>
-        </div>
-      )}
-
-      <div className="mt-4">
-        {games.length === 0 ? (
-          <div className="flex h-[220px] flex-col items-center justify-center rounded-md border border-dashed border-line-2 text-center">
-            <p className="text-sm text-ink">No games match these filters</p>
-            <button onClick={v.reset} className="mt-3 h-8 rounded-[6px] border border-line-2 px-3 text-xs text-ink hover:border-accent">Reset filters</button>
+              <span className="text-sm text-ink-2"><Num>{`${sideHits}/${sum.n}`}</Num>{sum.pushes ? <span className="text-ink-3"> · {sum.pushes} push</span> : null}</span>
+            </div>
           </div>
-        ) : prefs.type === "dist" ? (
-          <Distribution values={values} />
-        ) : (
-          <BarChart
-            bars={chronological.map((g) => {
-              const val = market.value(g.stats);
-              return {
-                key: g.id, value: val, date: g.date, opp: v.teams[g.opp], home: g.home, outline: g.opp === v.data.opponent.id,
-                title: `${shortDate(g.date, tz)} ${g.home ? "v" : "@"} ${v.teams[g.opp]?.abbr ?? ""}: ${val} ${market.short} in ${g.minutes} min`,
-              };
-            })}
-            line={line}
-            onLine={yes ? undefined : v.setLine}
-            maxLine={market.max}
-            type={prefs.type}
-            height={PLOT_H}
-            avg={yes ? undefined : sum.avg}
-            selected={sel}
-            onSelect={setSel}
-            layers={prefs.overlays.length ? () => prefs.overlays.map((o) => {
-              const ov = chronological.map((g) => overlayValue(o, g, v.oppRank));
-              const top = o === "dvp" ? 30 : Math.max(1, ...ov) * 1.1;
-              return (
-                <polyline
-                  key={o}
-                  fill="none"
-                  style={{ stroke: "var(--text)" }}
-                  strokeOpacity="0.75"
-                  strokeWidth="1.5"
-                  strokeDasharray={DASH[OVERLAYS.findIndex((x) => x.key === o)]}
-                  vectorEffect="non-scaling-stroke"
-                  points={ov.map((x, i) => `${i + 0.5},${100 - (x / top) * 100}`).join(" ")}
-                />
-              );
-            }) : undefined}
-          />
+          {!yes && <LineStepper />}
+        </div>
+      </section>
+
+      {/* Chart */}
+      <section className={PANEL}>
+        <div className="flex items-center gap-1.5 px-3.5 pt-3">
+          <button
+            onClick={onOpenFilters}
+            className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-line-2 px-2.5 text-xs text-ink hover:border-accent"
+          >
+            <SlidersHorizontal size={14} /> Filters{chips.length ? <span className="text-accent">{chips.length}</span> : null}
+          </button>
+          <span className="text-xs text-ink-3"><Num>{`${games.length}/${pool.length}`}</Num> games</span>
+          <div className="ml-auto flex items-center gap-1.5">
+            <button
+              onClick={() => setOptions(!options)}
+              aria-expanded={options}
+              aria-label="Chart options"
+              className={cn("inline-flex h-8 w-8 items-center justify-center rounded-[6px] border transition-colors", options || overlayOn ? "border-accent text-accent" : "border-line-2 text-ink-2 hover:text-ink")}
+            >
+              <Layers size={14} />
+            </button>
+            <Segmented
+              size="sm"
+              value={prefs.type}
+              onChange={(t: ChartType) => prefs.set({ type: t })}
+              options={[
+                { value: "bar", label: <span aria-label="Bar chart"><BarChart3 size={13} /></span> },
+                { value: "line", label: <span aria-label="Line chart"><LineChart size={13} /></span> },
+                { value: "dist", label: <span aria-label="Distribution"><Sigma size={13} /></span> },
+              ]}
+            />
+          </div>
+        </div>
+
+        {chips.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1.5 px-3.5">
+            {chips.map((c) => (
+              <button key={c.key} onClick={() => v.patch(c.clear)} className="inline-flex h-7 items-center gap-1 rounded-[6px] bg-accent-soft px-2 text-xs text-accent">
+                {c.label} <X size={12} />
+              </button>
+            ))}
+            <button onClick={v.reset} className="h-7 px-1.5 text-xs text-ink-3 underline-offset-2 hover:text-ink hover:underline">Reset all</button>
+          </div>
         )}
-      </div>
 
-      {selected && <GameDetail g={selected} tz={tz} onClose={() => setSel(null)} />}
+        {options && (
+          <div className="anim-fade mx-3.5 mt-2.5 space-y-2 rounded-lg bg-card-2 p-2.5">
+            {prefs.type !== "dist" && (
+              <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
+                <span className="w-14 shrink-0 text-[11px] text-ink-3">Overlay</span>
+                {OVERLAYS.map((o, i) => {
+                  const on = prefs.overlays.includes(o.key);
+                  return (
+                    <button
+                      key={o.key}
+                      onClick={() => prefs.toggleOverlay(o.key)}
+                      aria-pressed={on}
+                      className={cn("inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[6px] border px-2 text-[11px] transition-colors", on ? "border-line-2 bg-card-3 text-ink" : "border-line text-ink-3 hover:text-ink-2")}
+                    >
+                      <svg width="14" height="4" aria-hidden><line x1="0" y1="2" x2="14" y2="2" stroke="currentColor" strokeWidth="1.5" strokeDasharray={DASH[i]} /></svg>
+                      {o.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
+              <span className="w-14 shrink-0 text-[11px] text-ink-3">Views</span>
+              <button onClick={() => setSavingPreset(true)} className="inline-flex h-7 shrink-0 items-center gap-1 rounded-[6px] border border-dashed border-line-2 px-2 text-[11px] text-ink-2 hover:text-ink">
+                <Bookmark size={12} /> Save
+              </button>
+              {prefs.presets.map((p) => (
+                <span key={p.name} className="inline-flex h-7 shrink-0 items-center rounded-[6px] border border-line">
+                  <button onClick={() => { v.patch({ range: p.range }); prefs.set({ type: p.type, overlays: p.overlays }); }} className="h-full px-2 text-[11px] text-ink-2 hover:text-ink">
+                    {p.name}
+                  </button>
+                  <button onClick={() => prefs.deletePreset(p.name)} aria-label={`Delete preset ${p.name}`} className="flex h-full w-6 items-center justify-center border-l border-line text-ink-3 hover:text-ink">
+                    <X size={11} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
 
-      {/* Overlays */}
-      {prefs.type !== "dist" && (
-        <div className="no-scrollbar -mx-4 mt-3 flex items-center gap-1.5 overflow-x-auto px-4">
-          <span className="shrink-0 text-[11px] text-ink-3">Overlay</span>
-          {OVERLAYS.map((o, i) => {
-            const on = prefs.overlays.includes(o.key);
+        <div className="px-3.5 pt-3 pb-3.5">
+          {games.length === 0 ? (
+            <div className="flex h-[220px] flex-col items-center justify-center rounded-md border border-dashed border-line-2 text-center">
+              <p className="text-sm text-ink">No games match these filters</p>
+              <button onClick={v.reset} className="mt-3 h-8 rounded-[6px] border border-line-2 px-3 text-xs text-ink hover:border-accent">Reset filters</button>
+            </div>
+          ) : prefs.type === "dist" ? (
+            <Distribution values={values} />
+          ) : (
+            <BarChart
+              bars={chronological.map((g) => {
+                const val = market.value(g.stats);
+                return {
+                  key: g.id, value: val, date: g.date, opp: v.teams[g.opp], home: g.home, outline: g.opp === v.data.opponent.id,
+                  title: `${shortDate(g.date, tz)} ${g.home ? "v" : "@"} ${v.teams[g.opp]?.abbr ?? ""}: ${val} ${market.short} in ${g.minutes} min`,
+                };
+              })}
+              line={line}
+              onLine={yes ? undefined : v.setLine}
+              maxLine={market.max}
+              type={prefs.type}
+              height={PLOT_H}
+              avg={yes ? undefined : sum.avg}
+              selected={sel}
+              onSelect={setSel}
+              layers={overlayOn ? () => prefs.overlays.map((o) => {
+                const ov = chronological.map((g) => overlayValue(o, g, v.oppRank));
+                const top = o === "dvp" ? 30 : Math.max(1, ...ov) * 1.1;
+                return (
+                  <polyline
+                    key={o}
+                    fill="none"
+                    style={{ stroke: "var(--text)" }}
+                    strokeOpacity="0.75"
+                    strokeWidth="1.5"
+                    strokeDasharray={DASH[OVERLAYS.findIndex((x) => x.key === o)]}
+                    vectorEffect="non-scaling-stroke"
+                    points={ov.map((x, i) => `${i + 0.5},${100 - (x / top) * 100}`).join(" ")}
+                  />
+                );
+              }) : undefined}
+            />
+          )}
+          {selected && <GameDetail g={selected} tz={tz} onClose={() => setSel(null)} />}
+        </div>
+        <PresetSheet open={savingPreset} onClose={() => setSavingPreset(false)} />
+      </section>
+
+      {/* Hit rate by range, at this line and side. Tap a range to chart it. */}
+      <section className={PANEL + " p-3.5"}>
+        <div className="no-scrollbar -mx-3.5 flex gap-1.5 overflow-x-auto px-3.5" role="tablist" aria-label="Range">
+          {tiles.map((t) => {
+            const on = filter.range === t.value;
             return (
               <button
-                key={o.key}
-                onClick={() => prefs.toggleOverlay(o.key)}
-                aria-pressed={on}
-                className={cn("inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[6px] border px-2 text-[11px] transition-colors", on ? "border-line-2 bg-card-3 text-ink" : "border-line text-ink-3 hover:text-ink-2")}
+                key={t.value}
+                role="tab"
+                aria-selected={on}
+                onClick={() => v.patch({ range: t.value, from: undefined, to: undefined })}
+                className={cn(
+                  "flex min-w-[56px] shrink-0 flex-col items-start rounded-[6px] border px-2 py-1.5 text-left transition-colors",
+                  on ? "border-accent bg-accent-soft" : "border-line-2 hover:border-ink-3",
+                )}
               >
-                <svg width="14" height="4" aria-hidden><line x1="0" y1="2" x2="14" y2="2" stroke="currentColor" strokeWidth="1.5" strokeDasharray={DASH[i]} /></svg>
-                {o.label}
+                <span className={cn("text-[10px]", on ? "text-accent" : "text-ink-3")}>{t.label}</span>
+                <span className={cn("text-sm", !t.n ? "text-ink-3" : t.rate >= 0.6 ? "text-pos" : t.rate <= 0.4 ? "text-neg" : "text-ink")}>
+                  <Num>{t.n ? `${Math.round(t.rate * 100)}%` : "-"}</Num>
+                </span>
+                <span className="text-[9px] text-ink-3"><Num>{`${t.h}/${t.n}`}</Num></span>
               </button>
             );
           })}
         </div>
-      )}
-      {prefs.overlays.length > 0 && prefs.type !== "dist" && (
-        <p className="mt-1.5 text-[11px] text-ink-3">
-          Overlays use their own scale.{" "}
-          {prefs.overlays.map((o) => {
-            const ov = chronological.map((g) => overlayValue(o, g, v.oppRank));
-            const name = OVERLAYS.find((x) => x.key === o)!.label;
-            return o === "dvp" ? `${name}: 1 (toughest) at the bottom, 30 at the top. ` : `${name} ${Math.min(...ov).toFixed(0)} to ${Math.max(...ov).toFixed(0)}. `;
-          })}
-        </p>
-      )}
-
-      {/* Presets */}
-      <div className="no-scrollbar -mx-4 mt-3 flex items-center gap-1.5 overflow-x-auto px-4">
-        <button onClick={() => setSavingPreset(true)} className="inline-flex h-7 shrink-0 items-center gap-1 rounded-[6px] border border-dashed border-line-2 px-2 text-[11px] text-ink-2 hover:text-ink">
-          <Bookmark size={12} /> Save view
-        </button>
-        {prefs.presets.map((p) => (
-          <span key={p.name} className="inline-flex h-7 shrink-0 items-center rounded-[6px] border border-line">
-            <button onClick={() => { v.patch({ range: p.range }); prefs.set({ type: p.type, overlays: p.overlays }); }} className="h-full px-2 text-[11px] text-ink-2 hover:text-ink">
-              {p.name}
-            </button>
-            <button onClick={() => prefs.deletePreset(p.name)} aria-label={`Delete preset ${p.name}`} className="flex h-full w-6 items-center justify-center border-l border-line text-ink-3 hover:text-ink">
-              <X size={11} />
-            </button>
-          </span>
-        ))}
-      </div>
-      <PresetSheet open={savingPreset} onClose={() => setSavingPreset(false)} />
-      <p className="mt-2 text-[11px] text-ink-3">
-        {yes ? "" : "Drag the line, its handle, or use - and +. "}Tap a bar for the game.{games.some((g) => g.opp === v.data.opponent.id) && <> Dashed outlines are games against {v.data.opponent.abbr}.</>}
-      </p>
+        <dl className="mt-3 grid grid-cols-4 gap-px overflow-hidden rounded-md border border-line bg-line text-center">
+          <Stat k="Average" v={sum.n ? sum.avg.toFixed(1) : "-"} />
+          <Stat k="Median" v={sum.n ? formatLine(sum.median) : "-"} />
+          <Stat k="Avg v line" v={sum.n && !yes ? signed(sum.diff) : "-"} tone={!sum.n || yes || !sum.diff ? "" : good(sum.diff) ? "text-pos" : "text-neg"} />
+          <Stat k="Streak" v={streak} tone={sum.streak?.side === "push" || !sum.streak ? "" : sum.streak.side === side ? "text-pos" : "text-neg"} />
+        </dl>
+      </section>
     </div>
   );
 }
@@ -302,7 +303,7 @@ function PriceTag() {
           saved ? "border-accent bg-accent text-accent-ink" : "border-line-2 text-ink hover:border-accent",
         )}
       >
-        {saved ? <BookmarkCheck size={14} /> : <Bookmark size={14} />} {saved ? "Saved" : "Save pick"}
+        {saved ? <BookmarkCheck size={14} /> : <Bookmark size={14} />} {saved ? "Saved" : "Save"}
       </button>
     </div>
   );
@@ -322,8 +323,7 @@ function LineStepper() {
   const changed = v.line !== v.defaultLine;
   return (
     <div className="flex items-center gap-1" aria-label="Line">
-      <span className="mr-1 text-xs text-ink-3">Line</span>
-      <button onClick={() => v.setLine(v.line - 0.5)} disabled={v.line <= 0.5} aria-label="Lower line" className="disabled:opacity-30 flex h-9 w-9 items-center justify-center rounded-[6px] border border-line-2 text-ink hover:border-accent">
+            <button onClick={() => v.setLine(v.line - 0.5)} disabled={v.line <= 0.5} aria-label="Lower line" className="disabled:opacity-30 flex h-9 w-9 items-center justify-center rounded-[6px] border border-line-2 text-ink hover:border-accent">
         <Minus size={14} />
       </button>
       <span className={cn("w-12 text-center text-lg", changed ? "text-accent" : "text-ink")}><Num>{formatLine(v.line)}</Num></span>
@@ -355,7 +355,7 @@ function GameDetail({ g, tz, onClose }: { g: GameRecord; tz: string; onClose: ()
   const s = g.stats;
   const sd = value > v.line ? "over" : value < v.line ? "under" : "push";
   return (
-    <div className="anim-fade mt-3 rounded-md border border-line bg-card px-3 py-2.5">
+    <div className="anim-fade mt-3 rounded-md bg-card-2 px-3 py-2.5">
       <div className="flex items-center gap-2">
         <TeamLogo team={v.teams[g.opp]} size={20} />
         <span className="text-sm text-ink">{g.home ? "v" : "@"} {v.teams[g.opp]?.abbr} · {shortDate(g.date, tz)}</span>
@@ -436,7 +436,7 @@ function Distribution({ values }: { values: number[] }) {
           );
         })}
         <div className="pointer-events-none absolute inset-y-0 z-10 border-l border-dashed border-accent" style={{ left: `${linePos}%` }}>
-          <span className="absolute -top-1 left-1 bg-bg px-1 text-[10px] leading-4 text-accent"><Num>{formatLine(line)}</Num></span>
+          <span className="absolute -top-1 left-1 bg-card px-1 text-[10px] leading-4 text-accent"><Num>{formatLine(line)}</Num></span>
         </div>
       </div>
       <div className="mt-1.5 flex gap-[3px]">
@@ -446,7 +446,6 @@ function Distribution({ values }: { values: number[] }) {
           </div>
         ))}
       </div>
-      <p className="mt-2 text-[11px] text-ink-3">Games at each result. Green cleared the line, red fell short.</p>
     </div>
   );
 }

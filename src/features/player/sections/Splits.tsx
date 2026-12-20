@@ -53,8 +53,8 @@ export function SplitsSection() {
 
   return (
     <div>
-      <p className="px-4 pt-1 pb-3 text-sm text-ink-3">
-        {market.label} over <Num>{formatLine(line)}</Num>, built on your active filters. Tap a row to apply it to the chart, tap again to remove it.
+      <p className="px-4 pt-3 pb-2.5 text-xs text-ink-3">
+        Over <Num>{formatLine(line)}</Num> {market.short} · tap a row to chart it
       </p>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[360px] text-sm">

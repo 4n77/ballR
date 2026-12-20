@@ -42,12 +42,12 @@ export function TeammatesSection() {
 
   return (
     <div>
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-1 pb-3">
-        <p className="max-w-md text-sm text-ink-3">
-          {market.label} over <Num>{formatLine(line)}</Num> with and without each teammate, from <Num>{String(rows.n)}</Num> games on {data.team.abbr}. Tap a row to filter the chart to games without him.
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3 pb-2.5">
+        <p className="text-xs text-ink-3">
+          Over <Num>{formatLine(line)}</Num> {market.short} · <Num>{String(rows.n)}</Num> games · tap to chart without
         </p>
         <div className="flex items-center gap-1.5 text-xs text-ink-3">
-          His minutes at least
+          Min. minutes
           <button onClick={() => setPrefs({ teammateMinutes: Math.max(0, minMinutes - 5) })} aria-label="Fewer minutes" className="flex h-7 w-7 items-center justify-center rounded-[6px] border border-line-2 text-ink"><Minus size={12} /></button>
           <span className="w-6 text-center text-ink"><Num>{String(minMinutes)}</Num></span>
           <button onClick={() => setPrefs({ teammateMinutes: Math.min(40, minMinutes + 5) })} aria-label="More minutes" className="flex h-7 w-7 items-center justify-center rounded-[6px] border border-line-2 text-ink"><Plus size={12} /></button>
@@ -97,7 +97,6 @@ export function TeammatesSection() {
           </table>
         </div>
       )}
-      <p className="px-4 pt-3 text-xs text-ink-3">"Without" means the teammate did not play while he did. Relevant tonight: missing from his team's latest box scores, not an official injury status.</p>
     </div>
   );
 }

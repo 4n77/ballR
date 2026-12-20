@@ -2,15 +2,15 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Star } from "lucide-react";
 import { ThemeToggle } from "@/layout/AppShell";
-import { Empty, IconButton, Num, Skeleton, rankText } from "@/components/ui";
+import { Card, Empty, IconButton, Num, PANEL, Skeleton, rankText } from "@/components/ui";
 import { PlayerFace, TeamLogo } from "@/components/media";
 import { UnderlineTabs } from "@/components/Tabs";
 import { useAdapter, useAsync, useHeadline, useMarkets, useSlate } from "@/data/hooks";
 import { useFavourites } from "@/store/favourites";
-import { useSettings, useTimeZone } from "@/store/settings";
+import { useTimeZone } from "@/store/settings";
 import { useUi } from "@/store/ui";
 import { useGameFilter } from "@/store/player";
-import { formatLine, formatOdds, ordinal, signed, tipOff } from "@/lib/format";
+import { formatLine, ordinal, signed, tipOff } from "@/lib/format";
 import { playerHref } from "@/lib/links";
 import { cn } from "@/lib/cn";
 import { EMPTY_FILTER, applyFilter, modelLine, type GameFilter, clampLine } from "@/stats/engine";
@@ -213,22 +213,20 @@ function Report({ data }: { data: PlayerDetail }) {
   return (
     <ViewContext.Provider value={view}>
       <div className="mx-auto max-w-6xl">
-        <header className="flex items-center gap-4 px-4 pt-6 pb-4">
-          <PlayerFace player={player} team={team} size={72} />
+        <header className="flex items-center gap-3 px-4 pt-4 pb-3">
+          <PlayerFace player={player} team={team} size={56} />
           <div className="min-w-0">
-            <div className="text-sm text-ink-3">
-              {team.city} {team.name} · {player.position}{player.height ? ` · ${player.height}` : ""}{player.number ? ` · #${player.number}` : ""}
-            </div>
-            <h1 className="mt-0.5 text-3xl leading-[1.05] tracking-[-0.01em] text-ink sm:text-[44px]">{player.name}</h1>
-            <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 text-sm text-ink-2">
-              {home ? "v" : "@"} <TeamLogo team={opponent} size={18} /> {opponent.city} {opponent.name} · {tipOff(game.startsAt, tz)}
-              {game.venue && <span className="text-ink-3"> · {game.venue}</span>}
+            <h1 className="truncate text-2xl leading-tight tracking-[-0.01em] text-ink sm:text-4xl">{player.name}</h1>
+            <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-sm text-ink-2">
+              <span className="text-ink-3">{team.abbr} · {player.position}</span>
+              <span className="text-ink-3">·</span>
+              {home ? "v" : "@"} <TeamLogo team={opponent} size={16} /> {opponent.abbr} · {tipOff(game.startsAt, tz)}
             </p>
           </div>
         </header>
 
         {/* Market switcher: every market, with tonight's line where the model has one. */}
-        <div className="no-scrollbar flex gap-1 overflow-x-auto border-y border-line px-2 py-1.5">
+        <div className="no-scrollbar flex gap-1 overflow-x-auto px-3 pb-1">
           {markets.map((m) => {
             const on = m.id === market.id;
             const p = propsByMarket[m.id];
@@ -236,7 +234,7 @@ function Report({ data }: { data: PlayerDetail }) {
               <button
                 key={m.id}
                 onClick={() => update({ market: m.id, line: null })}
-                className={cn("inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[6px] px-2.5 text-sm transition-colors", on ? "bg-card-3 text-ink" : p ? "text-ink-2 hover:text-ink" : "text-ink-3 hover:text-ink-2")}
+                className={cn("inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors", on ? "border-accent bg-accent-soft text-ink" : p ? "border-line text-ink-2 hover:text-ink" : "border-transparent text-ink-3 hover:text-ink-2")}
               >
                 {m.short}
                 {p && m.kind === "ou" && <span className={on ? "text-accent" : ""}><Num>{formatLine(p.line)}</Num></span>}
@@ -245,7 +243,7 @@ function Report({ data }: { data: PlayerDetail }) {
           })}
         </div>
 
-        <div className="grid grid-cols-1 gap-x-10 gap-y-6 px-4 py-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
+        <div className="grid grid-cols-1 items-start gap-3 px-3 pt-2 pb-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
           <div ref={chartRef} className="min-w-0 scroll-mt-16"><HeroChart onOpenFilters={() => setFiltersOpen(true)} /></div>
           {prop ? <Summary prop={prop} market={market} position={player.position} oppAbbr={opponent.abbr} /> : <NoProp market={market} />}
         </div>
@@ -255,13 +253,13 @@ function Report({ data }: { data: PlayerDetail }) {
           <UnderlineTabs value={tab} onChange={selectTab} items={TABS} className="border-t" />
         </div>
 
-        <div className="min-h-[70vh] pt-4 pb-4">
+        <div className="min-h-[70vh] pt-3 pb-1">
           {TABS.filter((t) => visited.includes(t.value) || t.value === tab).map((t) => (
             <div key={t.value} hidden={t.value !== tab} role="tabpanel">
               {t.value === "matchup" && <><VsOpponentSection /><MatchupSection data={data} /></>}
-              {t.value === "splits" && <SplitsSection />}
-              {t.value === "log" && <GameLogSection />}
-              {t.value === "teammates" && <TeammatesSection />}
+              {t.value === "splits" && <Card><SplitsSection /></Card>}
+              {t.value === "log" && <Card><GameLogSection /></Card>}
+              {t.value === "teammates" && <Card><TeammatesSection /></Card>}
               {t.value === "shooting" && <ShootingSection data={data} />}
               {t.value === "defense" && <DefenseSection data={data} market={market} />}
               {t.value === "similar" && <SimilarSection data={data} market={market} />}
@@ -280,68 +278,50 @@ function Report({ data }: { data: PlayerDetail }) {
 
 function NoProp({ market }: { market: MarketDef }) {
   return (
-    <aside className="min-w-0 text-sm">
-      <div className="text-sm text-ink-3">No model line tonight</div>
-      <p className="mt-1 text-ink-2">
-        {market.label} is below the model's minimum for him, so the line starts at the half point that splits his season most evenly. The fair odds above use his form only, with no matchup adjustment. Move the line to test any number.
-      </p>
+    <aside className={cn(PANEL, "min-w-0 p-3.5 text-sm")}>
+      <div className="text-ink">No model line for {market.label.toLowerCase()}</div>
+      <p className="mt-1 text-xs text-ink-3">Below the model's minimum. The line starts where his season splits evenly; odds use form only.</p>
     </aside>
   );
 }
 
-/** Model line, fair prices and hit rates, all at the line and side on screen. */
+/** Fair prices and the model's numbers, at the line and side on screen. */
 function Summary({ prop, market, position, oppAbbr }: { prop: Prop; market: MarketDef; position: string; oppAbbr: string }) {
   const v = useView();
   const headline = useHeadline();
-  const fmt = useSettings((s) => s.oddsFormat);
   const yes = market.kind === "yesno";
   const { line, side } = v;
   // Prices at the current line, so the slip gets exactly what is shown.
   const price = { ...headline(prop), line, over: v.price.over, under: v.price.under };
   const diff = prop.projection - line;
-  const at = (games: typeof v.data.games) => {
-    const vals = games.map((g) => market.value(g.stats));
-    const hit = vals.filter((x) => (side === "over" ? x > line : x < line)).length;
-    return { n: vals.length, rate: vals.length ? hit / vals.length : 0 };
-  };
-  const season = v.data.games.filter((g) => g.season === "current");
-  const l10 = at(season.slice(0, 10));
-  const szn = at(season);
-  const h2h = at(v.data.games.filter((g) => g.opp === v.tonightOpp));
-  const sideWord = side === "over" ? (yes ? "yes" : "over") : yes ? "no" : "under";
+  const h2hGames = v.data.games.filter((g) => g.opp === v.tonightOpp).map((g) => market.value(g.stats));
+  const h2hHit = h2hGames.filter((x) => (side === "over" ? x > line : x < line)).length;
+  const h2hRate = h2hGames.length ? h2hHit / h2hGames.length : 0;
   const cells: { k: string; v: string; tone?: string }[] = [
     { k: "Projection", v: yes ? `${Math.round(prop.projection * 100)}%` : prop.projection.toFixed(1) },
-    yes ? { k: "Model line", v: "Yes / no" } : { k: "Proj v line", v: signed(diff), tone: diff === 0 ? "" : (diff > 0) === (side === "over") ? "text-pos" : "text-neg" },
-    { k: `${oppAbbr} v ${position}s`, v: ordinal(prop.oppRank), tone: rankText(prop.oppRank) },
-    { k: `Model ${sideWord} chance`, v: `${Math.round(v.probs[side] * 100)}%`, tone: v.probs[side] >= 0.55 ? "text-pos" : v.probs[side] <= 0.45 ? "text-neg" : "text-ink" },
-    { k: `L10 ${sideWord}`, v: l10.n ? `${Math.round(l10.rate * 100)}%` : "-", tone: rateTone(l10.rate) },
-    { k: `Season ${sideWord}`, v: szn.n ? `${Math.round(szn.rate * 100)}%` : "-", tone: rateTone(szn.rate) },
-    { k: `H2H ${sideWord} (${h2h.n})`, v: h2h.n ? `${Math.round(h2h.rate * 100)}%` : "-", tone: h2h.n ? rateTone(h2h.rate) : "text-ink-3" },
-    { k: "Lean at model line", v: prop.lean === "none" ? "None" : prop.lean === "over" ? "Over" : "Under", tone: prop.lean === "over" ? "text-pos" : prop.lean === "under" ? "text-neg" : "text-ink-3" },
+    yes ? { k: "Market", v: "Yes / no" } : { k: "Proj v line", v: signed(diff), tone: diff === 0 ? "" : (diff > 0) === (side === "over") ? "text-pos" : "text-neg" },
+    { k: "Model chance", v: `${Math.round(v.probs[side] * 100)}%`, tone: v.probs[side] >= 0.55 ? "text-pos" : v.probs[side] <= 0.45 ? "text-neg" : "text-ink" },
+    { k: `${oppAbbr} v ${position}`, v: ordinal(prop.oppRank), tone: rankText(prop.oppRank) },
+    { k: `v ${oppAbbr}`, v: h2hGames.length ? `${h2hHit}/${h2hGames.length}` : "-", tone: h2hGames.length ? rateTone(h2hRate) : "text-ink-3" },
+    { k: "Lean", v: prop.lean === "none" ? "None" : prop.lean === "over" ? "Over" : "Under", tone: prop.lean === "over" ? "text-pos" : prop.lean === "under" ? "text-neg" : "text-ink-3" },
   ];
   return (
-    <aside className="min-w-0">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <div className="text-sm text-ink-3">{line === prop.line ? "Model line" : `Your line (model ${formatLine(prop.line)})`}</div>
-          <div className="mt-0.5 text-2xl text-ink">
-            {yes ? market.label : <><Num>{formatLine(line)}</Num> <span className="text-ink-2">{market.short}</span></>}
-          </div>
-          <div className="mt-1 text-xs text-ink-3">Fair odds at this line, no bookmaker margin</div>
-        </div>
+    <aside className={cn(PANEL, "min-w-0")}>
+      <div className="flex items-baseline justify-between gap-3 px-3.5 pt-3">
+        <h3 className="text-sm text-ink-2">Model</h3>
+        <span className="text-xs text-ink-3">
+          {line === prop.line ? "Model line" : <>Model line <Num>{formatLine(prop.line)}</Num></>} · fair odds{v.probs.push > 0.005 ? <Num>{` · push ${Math.round(v.probs.push * 100)}%`}</Num> : null}
+        </span>
       </div>
-      <div className="mt-4"><OddsButtons prop={prop} price={price} market={market} side={side} onSide={v.setSide} /></div>
-      <dl className="mt-5 grid grid-cols-2 border-t border-line">
-        {cells.map((c, i) => (
-          <div key={c.k} className={cn("border-b border-line py-3", i % 2 === 0 ? "pr-3" : "border-l pl-3")}>
-            <dt className="text-xs text-ink-3">{c.k}</dt>
-            <dd className={cn("mt-0.5 text-lg", c.tone ?? "text-ink")}><Num>{c.v}</Num></dd>
+      <div className="px-3.5 pt-2.5"><OddsButtons prop={prop} price={price} market={market} side={side} onSide={v.setSide} /></div>
+      <dl className="m-3.5 grid grid-cols-3 gap-px overflow-hidden rounded-md border border-line bg-line">
+        {cells.map((c) => (
+          <div key={c.k} className="bg-card px-2.5 py-2">
+            <dt className="truncate text-[10px] text-ink-3">{c.k}</dt>
+            <dd className={cn("mt-0.5 text-base", c.tone ?? "text-ink")}><Num>{c.v}</Num></dd>
           </div>
         ))}
       </dl>
-      <p className="mt-3 text-xs text-ink-3">
-        Model line: the half point near recent form that splits his last 20 games most evenly. Fair {sideWord} {formatOdds(price[side], fmt)} is the model's {Math.round(v.probs[side] * 100)}% chance at {formatLine(line)} as odds{v.probs.push > 0.005 ? `, with a ${Math.round(v.probs.push * 100)}% push refunded` : ""}. Bookmakers do not price player props in this data.
-      </p>
     </aside>
   );
 }

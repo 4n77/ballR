@@ -25,14 +25,12 @@ export function OddsSection({ data, prop, market }: { data: PlayerDetail; prop: 
   return (
     <>
       <Card>
-        <div className="px-4 pt-4 pb-3">
+        <div className="px-4 pt-3.5 pb-2.5">
           <h3 className="text-base text-ink">{market.label} prop</h3>
-          <p className="mt-1 text-sm text-ink-3">
-            No bookmaker prices for player props in this data. The line is the model line and the prices are its fair odds, with no margin.
-          </p>
+          <p className="mt-0.5 text-xs text-ink-3">Model fair odds, no margin. No bookmaker prop prices in this data.</p>
         </div>
         {!prop ? (
-          <p className="border-t border-line px-4 py-4 text-sm text-ink-3">He does not reach the model's minimum for this market, so it has no fair price tonight.</p>
+          <p className="border-t border-line px-4 py-4 text-sm text-ink-3">Below the model's minimum for this market.</p>
         ) : <div className={cn("grid border-t border-line text-sm", yes ? "grid-cols-2" : "grid-cols-3")}>
           {!yes && <Stat k="Model line" v={<Num>{formatLine(prop.line)}</Num>} />}
           <Stat k={yes ? "Fair yes" : "Fair over"} v={<Num>{formatOdds(prop.over, fmt)}</Num>} />
@@ -116,7 +114,6 @@ function Table({ rows, heads, caption, fmt }: { rows: Row[]; heads: string[]; ca
           ))}
         </tbody>
       </table>
-      <p className="border-t border-line px-4 py-3 text-xs text-ink-3">Best price in each column in colour. Arrows show the latest move: down is shortening, up is drifting.</p>
     </div>
   );
 }

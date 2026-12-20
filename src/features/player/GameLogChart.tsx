@@ -93,7 +93,7 @@ export function GameLogChart({
       <div className="mt-4">
         <div className="relative flex h-44 items-end gap-[3px] sm:gap-1.5">
           <div className="pointer-events-none absolute inset-x-0 z-10 border-t border-dashed border-accent" style={{ bottom: `${(L / max) * 84}%` }}>
-            <span className="absolute -top-2.5 right-0 bg-bg px-1 text-[10px] leading-4 text-accent"><Num>{formatLine(L)}</Num></span>
+            <span className="absolute -top-2.5 right-0 bg-card px-1 text-[10px] leading-4 text-accent"><Num>{formatLine(L)}</Num></span>
           </div>
           {games.map((g, i) => {
             const over = g.v > L;

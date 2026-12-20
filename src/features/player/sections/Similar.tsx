@@ -27,7 +27,7 @@ export function SimilarSection({ data, market }: { data: PlayerDetail; market: M
           <h3 className="text-base text-ink">
             Other {adapter.positionNames[pos] ?? `${pos}s`} vs {opp}
           </h3>
-          <p className="mt-0.5 text-sm text-ink-3">{market.label}, last 40 days, players with similar output</p>
+          <p className="mt-0.5 text-xs text-ink-3">{market.label}, last 40 days, players with similar output</p>
         </div>
         <Select label="Position" value={pos} onChange={setPos} options={adapter.positions.map((p) => ({ value: p, label: p }))} className="w-24" />
       </div>

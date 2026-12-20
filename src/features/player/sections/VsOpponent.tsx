@@ -63,9 +63,7 @@ export function VsOpponentSection() {
 
       <Card>
         <SectionHeader title="Likely defenders" />
-        <p className="px-4 pb-3 text-xs text-ink-3">
-          {opp.abbr} players at his position, starters first. The data source has no matchup tracking, so possessions guarded and FG% allowed are not available; results below compare games against {opp.abbr} with and without each defender.
-        </p>
+        <p className="px-4 pb-2.5 text-xs text-ink-3">His games v {opp.abbr} with and without each.</p>
         {defenders.loading ? <Skeleton className="mx-4 mb-4 h-24" /> : !defenders.data?.length ? (
           <p className="px-4 pb-4 text-sm text-ink-3">No regular {data.player.position} on {opp.abbr}.</p>
         ) : (
@@ -110,7 +108,7 @@ export function VsOpponentSection() {
 
 function Big({ k, v, tone }: { k: string; v: string; tone?: string }) {
   return (
-    <div className="bg-bg py-3">
+    <div className="bg-card py-3">
       <div className="text-[11px] text-ink-3">{k}</div>
       <div className={cn("mt-0.5 text-xl", tone || "text-ink")}><Num>{v}</Num></div>
     </div>

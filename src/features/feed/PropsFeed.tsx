@@ -1,7 +1,7 @@
 import { relTime } from "@/lib/format";
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpDown, ChevronDown, ChevronRight, LayoutList, SlidersHorizontal, Table2, X } from "lucide-react";
-import { Button, Empty, IconButton, Num, Pill, Skeleton } from "@/components/ui";
+import { ArrowUpDown, ChevronDown, ChevronRight, LayoutList, SlidersHorizontal, Table2, X, Zap } from "lucide-react";
+import { Button, Empty, IconButton, Num, PANEL, Pill, Skeleton } from "@/components/ui";
 import { useMarkets, useSlate } from "@/data/hooks";
 import { EMPTY_FEED_FILTERS, filterCount, useFeed } from "@/store/feed";
 import { PropTable } from "./PropTable";
@@ -26,14 +26,11 @@ export function CheatSheetBanner({ slate }: { slate: Slate }) {
   return (
     <button
       onClick={() => open("cheatsheet")}
-      className="group flex w-full items-center gap-4 border-y border-line px-4 py-3.5 text-left transition-colors hover:bg-card"
+      className="group mx-3 flex w-[calc(100%-1.5rem)] items-center gap-3 rounded-xl border border-line bg-card px-3.5 py-2.5 text-left transition-colors hover:border-accent"
     >
-      <span className="h-8 w-1 shrink-0 bg-accent" />
-      <span className="min-w-0 flex-1">
-        <span className="block text-base text-ink">Cheat sheet · {day}</span>
-        <span className="block truncate text-sm text-ink-3">Best overs, unders, hot streaks and soft matchups</span>
-      </span>
-      <ChevronRight size={18} className="text-ink-3 transition-transform group-hover:translate-x-0.5" />
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent"><Zap size={16} /></span>
+      <span className="min-w-0 flex-1 truncate text-sm text-ink">Cheat sheet <span className="text-ink-3">· {day}</span></span>
+      <ChevronRight size={16} className="text-ink-3 transition-transform group-hover:translate-x-0.5" />
     </button>
   );
 }
@@ -131,8 +128,8 @@ export function PropsFeed() {
             />
           ) : (
             view === "table" && wide ? (
-              <div className="border-t border-line"><PropTable props={props.slice(0, limit)} slate={slate} /></div>
-            ) : <div className="border-t border-line lg:grid lg:grid-cols-2 lg:[&>*:nth-child(odd)]:border-r">
+              <div className={cn(PANEL, "mx-3")}><PropTable props={props.slice(0, limit)} slate={slate} /></div>
+            ) : <div className={cn(PANEL, "mx-3 [&>*:last-child]:border-b-0 lg:grid lg:grid-cols-2 lg:[&>*:nth-child(odd)]:border-r lg:[&>*:nth-last-child(2):nth-child(odd)]:border-b-0")}>
               {props.slice(0, limit).map((p) => (
                 <PropCard key={p.id} prop={p} slate={slate} market={byId[p.marketId]} />
               ))}

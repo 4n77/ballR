@@ -66,7 +66,6 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
             />
           }
         />
-        <p className="px-4 pb-3 text-xs text-ink-3">Starters from the last game, then the bench player with the most minutes at each position over five games. Tap a teammate to see his games without them.</p>
         {depth.data ? (
           <div className="border-t border-line">
             <div className="grid grid-cols-[44px_1fr_1fr] border-b border-line px-4 py-2 text-[11px] text-ink-3">
@@ -127,7 +126,6 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
         ) : (
           <Skeleton className="mx-4 mb-4 h-28" />
         )}
-        <p className="px-4 py-3 text-xs text-ink-3">Ranks out of 30. Pace: 1st plays fastest (estimated possessions, last 20 games). Points allowed: 1st allows the fewest.</p>
       </Card>
 
       {!slate && <Empty title="Loading" />}

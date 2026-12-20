@@ -139,7 +139,7 @@ export function BarChart({
                 <div className="pointer-events-none absolute inset-x-0 z-[5] border-t border-dotted border-ink-2" style={{ bottom: `${pct(avg)}%` }}>
                   {/* The label hides when it would sit on the prop line; the dotted rule still shows. */}
                   {Math.abs(pct(avg) - pct(line)) / 100 * height >= 12 && (
-                    <span className="absolute -top-2 left-1 rounded-[3px] bg-bg/90 px-1 text-[9px] leading-4 tracking-wide text-ink-2">
+                    <span className="absolute -top-2 left-1 rounded-[3px] bg-card/90 px-1 text-[9px] leading-4 tracking-wide text-ink-2">
                       AVG <Num>{avg.toFixed(1)}</Num>
                     </span>
                   )}

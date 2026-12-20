@@ -256,19 +256,37 @@ export const rankText = (rank: number) => {
   return b <= 1 ? "text-neg" : b === 2 ? "text-ink-2" : "text-pos";
 };
 
+/** A rounded, bordered panel. Sections stack as panels with a small gap between them. */
+export const PANEL = "overflow-hidden rounded-xl border border-line bg-card";
+
 export function Card({ className, children, ...rest }: React.HTMLAttributes<HTMLElement>) {
   return (
-    <section className={cn("border-t border-line", className)} {...rest}>
+    <section className={cn(PANEL, "mx-3 mb-3", className)} {...rest}>
       {children}
+    </section>
+  );
+}
+
+/** A panel with an optional small heading row. */
+export function Panel({ title, action, children, className, bodyClass }: { title?: ReactNode; action?: ReactNode; children: ReactNode; className?: string; bodyClass?: string }) {
+  return (
+    <section className={cn(PANEL, className)}>
+      {(title || action) && (
+        <div className="flex items-center justify-between gap-3 px-3.5 pt-3">
+          {title && <h3 className="text-sm text-ink-2">{title}</h3>}
+          {action}
+        </div>
+      )}
+      <div className={cn("p-3.5", bodyClass)}>{children}</div>
     </section>
   );
 }
 
 export function SectionHeader({ title, right, sub }: { title: ReactNode; right?: ReactNode; sub?: ReactNode }) {
   return (
-    <div className="flex items-start justify-between gap-3 px-4 pt-5 pb-3">
+    <div className="flex items-start justify-between gap-3 px-4 pt-3.5 pb-2.5">
       <div className="min-w-0">
-        <h3 className="text-lg text-ink">{title}</h3>
+        <h3 className="text-base text-ink">{title}</h3>
         {sub && <div className="mt-1.5 flex flex-wrap gap-1.5">{sub}</div>}
       </div>
       {right && <div className="flex shrink-0 items-center gap-2">{right}</div>}

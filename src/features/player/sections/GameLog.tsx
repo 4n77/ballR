@@ -61,14 +61,14 @@ export function GameLogSection() {
 
   return (
     <div>
-      <p className="px-4 pt-1 pb-3 text-sm text-ink-3">
-        <Num>{String(rows.length)}</Num> games from your filters. The line column is today's line; the source has no historical prop lines.
+      <p className="px-4 pt-3 pb-2.5 text-xs text-ink-3">
+        <Num>{String(rows.length)}</Num> games · line is today's
       </p>
       <div className="overflow-x-auto border-t border-line">
         <table className="w-full text-xs">
           <thead>
             <tr className="border-b border-line text-left text-[11px] text-ink-3">
-              {head("date", "DATE", "sticky left-0 z-10 bg-bg pl-4")}
+              {head("date", "DATE", "sticky left-0 z-10 bg-card pl-4")}
               <th className="px-2 py-2 font-normal">OPP</th>
               <th className="px-2 py-2 font-normal">RESULT</th>
               {cols.map((c) => head(c.key, c.label, c.key === "mkt" ? "text-accent" : ""))}
@@ -82,7 +82,7 @@ export function GameLogSection() {
               const side = val > line ? "over" : val < line ? "under" : "push";
               return (
                 <tr key={g.id} className="border-b border-line">
-                  <td className="sticky left-0 z-10 bg-bg py-2 pr-2 pl-4 whitespace-nowrap text-ink-2">
+                  <td className="sticky left-0 z-10 bg-card py-2 pr-2 pl-4 whitespace-nowrap text-ink-2">
                     <Num>{shortDate(g.date, tz)}</Num>
                     {g.season === "last" && <span className="ml-1 text-[10px] text-ink-3">LS</span>}
                   </td>

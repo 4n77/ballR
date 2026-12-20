@@ -23,12 +23,12 @@ export function InjuriesSection({ data }: { data: PlayerDetail }) {
 
   return (
     <>
-      <p className="px-4 pt-1 pb-3 text-sm text-ink-3">
-        No official injury report in this data. These are rotation players missing from each team's most recent games. Check team news before tip-off.
+      <p className="px-4 pb-2.5 text-xs text-ink-3">
+        Missing from recent box scores. Not an official injury report.
       </p>
       {[data.team, data.opponent].map((team, idx) => (
         <Card key={team.id}>
-          <div className="flex items-baseline justify-between px-4 pt-4 pb-3">
+          <div className="flex items-baseline justify-between px-4 pt-3.5 pb-2.5">
             <h3 className="text-base text-ink">{team.city} {team.name}</h3>
             <span className="text-xs text-ink-3">Missing from recent games</span>
           </div>

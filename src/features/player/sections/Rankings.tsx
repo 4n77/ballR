@@ -9,9 +9,9 @@ export function RankingsSection({ data }: { data: PlayerDetail }) {
   const rows = useAsync(() => adapter.getRankings(data.player.id), [data.player.id]);
   return (
     <Card>
-      <div className="px-4 pt-4 pb-3">
+      <div className="px-4 pt-3.5 pb-2.5">
         <h3 className="text-base text-ink">League rankings</h3>
-        <p className="mt-0.5 text-sm text-ink-3">Per game, 2026 season, players averaging 15+ minutes.</p>
+        <p className="mt-0.5 text-xs text-ink-3">Per game, 2026 season, players averaging 15+ minutes.</p>
       </div>
       {!rows.data ? (
         <Skeleton className="mx-4 mb-4 h-64" />

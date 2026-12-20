@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Num, Segmented } from "@/components/ui";
+import { Num, PANEL, Segmented } from "@/components/ui";
 import { useAdapter } from "@/data/hooks";
 import { cn } from "@/lib/cn";
 import type { MarketDef, PlayerDetail } from "@/data/types";
@@ -17,15 +17,15 @@ export function AveragesCarousel({ data, market }: { data: PlayerDetail; market:
       : [market.primaryStat],
   );
   return (
-    <section className="mt-8 border-t border-line pt-5 pb-6">
-      <div className="flex items-center justify-between px-4">
+    <section className={cn(PANEL, "mx-3 mb-6 pt-3")}>
+      <div className="flex items-center justify-between px-3.5">
         <div className="flex items-baseline gap-2">
-          <h3 className="text-2xl text-ink">Averages</h3>
+          <h3 className="text-base text-ink">Averages</h3>
           <span className="label">{avg.games} games</span>
         </div>
         <Segmented size="sm" value={season} onChange={setSeason} options={[{ value: "szn", label: "Season" }, { value: "l10", label: "Last 10" }]} />
       </div>
-      <div className="no-scrollbar mt-4 flex snap-x overflow-x-auto border-y border-line">
+      <div className="no-scrollbar mt-3 flex snap-x overflow-x-auto border-t border-line">
         {adapter.stats.map((s) => {
           const v = avg.stats[s.key];
           const on = highlight.has(s.key);
@@ -33,13 +33,13 @@ export function AveragesCarousel({ data, market }: { data: PlayerDetail; market:
             <div
               key={s.key}
               className={cn(
-                "relative flex w-[96px] shrink-0 snap-start flex-col border-r border-line px-4 py-3",
-                on && "bg-card",
+                "relative flex w-[84px] shrink-0 snap-start flex-col border-r border-line px-3.5 py-2.5",
+                on && "bg-card-2",
               )}
             >
               {on && <span className="absolute inset-x-0 top-0 h-0.5 bg-accent" />}
               <span className={cn("text-xs", on ? "text-accent" : "text-ink-3")}>{s.label}</span>
-              <span className="mt-1 text-xl text-ink">{v === undefined ? "-" : <Num>{v.toFixed(s.key === "min" ? 1 : v >= 10 ? 1 : 2)}</Num>}</span>
+              <span className="mt-0.5 text-lg text-ink">{v === undefined ? "-" : <Num>{v.toFixed(s.key === "min" ? 1 : v >= 10 ? 1 : 2)}</Num>}</span>
             </div>
           );
         })}

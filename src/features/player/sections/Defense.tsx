@@ -76,7 +76,6 @@ export function DefenseSection({ data, market }: { data: PlayerDetail; market: M
       ) : (
         <Skeleton className="mx-4 h-64" />
       )}
-      <p className="border-t border-line px-4 py-3 text-xs text-ink-3">Totals allowed to all opposing {adapter.positionNames[pos] ?? `${pos}s`} per game. 1st allows the least (toughest), 30th the most (softest).</p>
 
       <div className="border-t border-line px-4 pt-4 pb-5">
         <div className="flex flex-wrap items-center justify-between gap-3">

@@ -86,7 +86,7 @@ export const PropCard = memo(function PropCard({ prop, slate, market }: { prop: 
         onKeyDown={(e) => {
           if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); go(); }
         }}
-        className="cursor-pointer px-4 pt-3 pb-2.5 transition-colors duration-150 hover:bg-card"
+        className="cursor-pointer px-3.5 pt-3 pb-2.5 transition-colors duration-150 hover:bg-card-2"
       >
         <div className="flex min-w-0 items-center gap-3">
           <PlayerFace player={player} team={team} size={40} />
@@ -164,7 +164,6 @@ export const PropCard = memo(function PropCard({ prop, slate, market }: { prop: 
           <div className="mt-2.5" onClick={stop}>
             <OddsButtons prop={prop} price={price} market={market} size="sm" />
           </div>
-          <p className="mt-1.5 text-[11px] text-ink-3">30th = softest defence for this stat. Odds are the model's fair price. Tap the card for the full report.</p>
         </div>
       )}
     </div>
