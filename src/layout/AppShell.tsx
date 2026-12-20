@@ -1,0 +1,143 @@
+import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { ChevronDown, House, LayoutList, Moon, Search, Settings, Star, Sun, ReceiptText } from "lucide-react";
+import { useEffect } from "react";
+import { Logo } from "./Logo";
+import { SportPicker } from "./SportPicker";
+import { useSettings } from "@/store/settings";
+import { useSlip } from "@/store/slip";
+import { useUi } from "@/store/ui";
+import { SPORTS } from "@/data/sports";
+import { IconButton } from "@/components/ui";
+import { cn } from "@/lib/cn";
+
+const NAV = [
+  { to: "/", label: "Home", icon: House, end: true },
+  { to: "/props", label: "Props", icon: LayoutList },
+  { to: "/favourites", label: "Favourites", icon: Star },
+  { to: "/slip", label: "Bet Slip", icon: ReceiptText },
+  { to: "/search", label: "Search", icon: Search },
+];
+
+export function ThemeToggle({ className }: { className?: string }) {
+  const theme = useSettings((s) => s.theme);
+  const toggle = useSettings((s) => s.toggleTheme);
+  return (
+    <IconButton label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"} onClick={toggle} className={className}>
+      {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
+    </IconButton>
+  );
+}
+
+function SportPill() {
+  const sport = useSettings((s) => s.sport);
+  const open = useUi((s) => s.open);
+  const meta = SPORTS.find((s) => s.id === sport)!;
+  return (
+    <button
+      onClick={() => open("sport")}
+      className="inline-flex h-9 items-center gap-2 rounded-md border border-line bg-card pr-2.5 pl-3 text-sm text-ink transition-colors hover:border-line-2"
+      aria-label={`Sport: ${meta.short}. Change sport`}
+    >
+      <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+      {meta.short}
+      <ChevronDown size={14} className="text-ink-3" />
+    </button>
+  );
+}
+
+function SlipCount({ className }: { className?: string }) {
+  const n = useSlip((s) => s.legs.length);
+  if (!n) return null;
+  return (
+    <span className={cn("absolute inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] text-accent-ink", className)}>
+      {n}
+    </span>
+  );
+}
+
+export function AppShell() {
+  const theme = useSettings((s) => s.theme);
+  const toast = useUi((s) => s.toast);
+  const { pathname } = useLocation();
+  const onPlayer = pathname.startsWith("/player/");
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#000000" : "#f6f5f1");
+  }, [theme]);
+
+  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
+
+  return (
+    <div className="min-h-dvh bg-bg text-ink">
+      {!onPlayer && (
+        <header className="sticky top-0 z-30 border-b border-line bg-bg/90 backdrop-blur-md">
+          <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4">
+            <SportPill />
+            <div className="flex flex-1 justify-center md:justify-start md:pl-4">
+              <NavLink to="/" aria-label="ballR home"><Logo /></NavLink>
+            </div>
+            <nav className="hidden items-center gap-1 md:flex">
+              {NAV.map((n) => (
+                <NavLink
+                  key={n.to}
+                  to={n.to}
+                  end={n.end}
+                  className={({ isActive }) =>
+                    cn("relative inline-flex h-9 items-center rounded-md px-3 text-sm transition-colors", isActive ? "bg-card-2 text-ink" : "text-ink-3 hover:text-ink")
+                  }
+                >
+                  {n.label}
+                  {n.to === "/slip" && <SlipCount className="-top-1 -right-1" />}
+                </NavLink>
+              ))}
+            </nav>
+            <div className="flex items-center gap-0.5">
+              <ThemeToggle />
+              <NavLink to="/settings" aria-label="Settings">
+                {({ isActive }) => (
+                  <span className={cn("inline-flex h-9 w-9 items-center justify-center rounded-md hover:bg-card-2", isActive ? "text-ink" : "text-ink-2")}>
+                    <Settings size={18} />
+                  </span>
+                )}
+              </NavLink>
+            </div>
+          </div>
+        </header>
+      )}
+
+      <main className="mx-auto max-w-6xl pb-28 md:pb-12">
+        <Outlet />
+        <footer className="px-4 pt-10 pb-4 text-center text-xs text-ink-3">
+          For research purposes only. Gamble responsibly. 18+
+        </footer>
+      </main>
+
+      <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg/95 backdrop-blur-md md:hidden" aria-label="Main">
+        <div className="grid h-16 grid-cols-5">
+          {NAV.map((n) => (
+            <NavLink key={n.to} to={n.to} end={n.end} className="flex flex-col items-center justify-center gap-1">
+              {({ isActive }) => (
+                <>
+                  <span className="relative">
+                    <n.icon size={20} strokeWidth={isActive ? 2.2 : 1.8} className={isActive ? "text-ink" : "text-ink-3"} />
+                    {n.to === "/slip" && <SlipCount className="-top-1.5 -right-2.5" />}
+                  </span>
+                  <span className={cn("text-[10px]", isActive ? "text-ink" : "text-ink-3")}>{n.label}</span>
+                </>
+              )}
+            </NavLink>
+          ))}
+        </div>
+      </nav>
+
+      <SportPicker />
+
+      {toast && (
+        <div className="anim-rise pointer-events-none fixed inset-x-0 bottom-24 z-[60] flex justify-center md:bottom-8">
+          <div className="rounded-md border border-line-2 bg-card-3 px-4 py-2.5 text-sm text-ink">{toast}</div>
+        </div>
+      )}
+    </div>
+  );
+}

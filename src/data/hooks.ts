@@ -1,0 +1,68 @@
+import { useEffect, useMemo, useState } from "react";
+import { getAdapter } from "./adapters";
+import { useSettings } from "@/store/settings";
+import { useMarketPrefs } from "@/store/markets";
+import type { BookPrice, MarketDef, Prop, Slate } from "./types";
+
+export function useAdapter() {
+  const sport = useSettings((s) => s.sport);
+  return getAdapter(sport);
+}
+
+/** Tiny async hook: re-runs when deps change, ignores stale results. */
+export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
+  const [state, setState] = useState<{ data: T | null; error: Error | null; loading: boolean }>({
+    data: null, error: null, loading: true,
+  });
+  useEffect(() => {
+    let live = true;
+    setState((s) => ({ ...s, loading: true }));
+    fn().then(
+      (data) => live && setState({ data, error: null, loading: false }),
+      (error: Error) => live && setState({ data: null, error, loading: false }),
+    );
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  return state;
+}
+
+const slateCache = new Map<string, Promise<Slate>>();
+export function useSlate() {
+  const adapter = useAdapter();
+  return useAsync(() => {
+    let p = slateCache.get(adapter.sport);
+    if (!p) {
+      p = adapter.getSlate();
+      slateCache.set(adapter.sport, p);
+      p.catch(() => slateCache.delete(adapter.sport));
+    }
+    return p;
+  }, [adapter.sport]);
+}
+
+/** Markets in the user's saved order, split into visible and hidden. */
+export function useMarkets() {
+  const adapter = useAdapter();
+  const order = useMarketPrefs((s) => s.order[adapter.sport]);
+  const hidden = useMarketPrefs((s) => s.hidden[adapter.sport]);
+  return useMemo(() => {
+    const byId = Object.fromEntries(adapter.markets.map((m) => [m.id, m]));
+    const ids = order?.length ? [...order, ...adapter.markets.map((m) => m.id).filter((id) => !order.includes(id))] : adapter.markets.map((m) => m.id);
+    const all: MarketDef[] = ids.map((id) => byId[id]).filter(Boolean);
+    const hiddenSet = new Set(hidden ?? []);
+    return { all, visible: all.filter((m) => m.locked || !hiddenSet.has(m.id)), hidden: hiddenSet, byId };
+  }, [adapter, order, hidden]);
+}
+
+/** Best price among the user's enabled books; falls back to the prop headline. */
+export function useHeadline() {
+  const books = useSettings((s) => s.books);
+  return (prop: Prop): BookPrice => {
+    const pool = books.length ? prop.prices.filter((p) => books.includes(p.book)) : prop.prices;
+    const list = pool.length ? pool : prop.prices;
+    const atLine = list.filter((p) => p.line === prop.line);
+    const pick = (atLine.length ? atLine : list).slice().sort((a, b) => b.over - a.over)[0];
+    return pick;
+  };
+}

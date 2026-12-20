@@ -1,0 +1,51 @@
+import { Lock } from "lucide-react";
+import { Sheet } from "@/components/Sheet";
+import { SPORTS } from "@/data/sports";
+import { useSettings } from "@/store/settings";
+import { useUi } from "@/store/ui";
+import { cn } from "@/lib/cn";
+
+export function SportPicker() {
+  const open = useUi((s) => s.sheet === "sport");
+  const close = useUi((s) => s.close);
+  const sport = useSettings((s) => s.sport);
+  const setSport = useSettings((s) => s.setSport);
+  return (
+    <Sheet open={open} onClose={close} title="Choose a sport" subtitle="More sports are on the way.">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {SPORTS.map((s) => {
+          const live = s.status === "live";
+          const active = s.id === sport;
+          return (
+            <button
+              key={s.id}
+              disabled={!live}
+              aria-disabled={!live}
+              onClick={() => { setSport(s.id); close(); }}
+              className={cn(
+                "relative flex h-24 flex-col justify-between rounded-lg border p-3 text-left transition-colors duration-150",
+                live && active && "border-accent bg-accent-soft",
+                live && !active && "border-line bg-card hover:border-line-2",
+                !live && "border-line bg-card opacity-45",
+              )}
+            >
+              <span className="text-lg text-ink">{s.short}</span>
+              <span className="flex items-center justify-between">
+                <span className="text-xs text-ink-3">{s.name}</span>
+                {live ? (
+                  <span className={cn("text-[10px] tracking-wider", active ? "text-accent" : "text-ink-3")}>
+                    {active ? "ACTIVE" : "LIVE"}
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-[10px] tracking-wider text-ink-3">
+                    <Lock size={11} /> SOON
+                  </span>
+                )}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </Sheet>
+  );
+}

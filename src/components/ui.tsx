@@ -1,0 +1,332 @@
+import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
+import { cn } from "@/lib/cn";
+import { initials } from "@/lib/format";
+import type { Grade, InjuryStatus } from "@/data/types";
+
+/* Tabular figures. The font has no tnum feature, so each digit sits in a fixed-width cell. */
+export function Num({ children, className }: { children: ReactNode; className?: string }) {
+  const text = String(children);
+  return (
+    <span className={cn("whitespace-nowrap", className)} aria-label={text}>
+      {text.split("").map((ch, i) =>
+        /\d/.test(ch) ? (
+          <span key={i} className="tnum-d" aria-hidden>
+            {ch}
+          </span>
+        ) : (
+          <span key={i} aria-hidden>
+            {ch}
+          </span>
+        ),
+      )}
+    </span>
+  );
+}
+
+type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: "primary" | "secondary" | "ghost" | "outline";
+  size?: "sm" | "md" | "lg";
+};
+
+export const Button = forwardRef<HTMLButtonElement, BtnProps>(function Button(
+  { variant = "secondary", size = "md", className, ...rest },
+  ref,
+) {
+  return (
+    <button
+      ref={ref}
+      className={cn(
+        "inline-flex items-center justify-center gap-2 rounded-md transition-[background-color,color,opacity,transform] duration-150 active:scale-[0.98] disabled:opacity-40",
+        size === "sm" && "h-8 px-3 text-xs",
+        size === "md" && "h-10 px-4 text-sm",
+        size === "lg" && "h-12 px-5 text-base",
+        variant === "primary" && "bg-accent text-accent-ink hover:opacity-90",
+        variant === "secondary" && "bg-card-2 text-ink hover:bg-card-3",
+        variant === "outline" && "border border-line-2 text-ink hover:bg-card-2",
+        variant === "ghost" && "text-ink-2 hover:text-ink hover:bg-card-2",
+        className,
+      )}
+      {...rest}
+    />
+  );
+});
+
+export function IconButton({ className, label, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
+  return (
+    <button
+      aria-label={label}
+      title={label}
+      className={cn(
+        "inline-flex h-9 w-9 items-center justify-center rounded-md text-ink-2 transition-colors duration-150 hover:bg-card-2 hover:text-ink",
+        className,
+      )}
+      {...rest}
+    />
+  );
+}
+
+export function Pill({ active, className, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { active?: boolean }) {
+  return (
+    <button
+      className={cn(
+        "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border px-3 text-sm transition-colors duration-150",
+        active ? "border-transparent bg-ink text-bg" : "border-line bg-card text-ink hover:border-line-2",
+        className,
+      )}
+      {...rest}
+    />
+  );
+}
+
+export function Segmented<T extends string>({
+  value, options, onChange, size = "md", className,
+}: {
+  value: T;
+  options: { value: T; label: ReactNode }[];
+  onChange: (v: T) => void;
+  size?: "sm" | "md";
+  className?: string;
+}) {
+  return (
+    <div role="tablist" className={cn("inline-flex rounded-md border border-line bg-card p-0.5", className)}>
+      {options.map((o) => (
+        <button
+          key={o.value}
+          role="tab"
+          aria-selected={value === o.value}
+          onClick={() => onChange(o.value)}
+          className={cn(
+            "rounded-[5px] transition-colors duration-150",
+            size === "sm" ? "h-7 px-2.5 text-xs" : "h-8 px-3 text-sm",
+            value === o.value ? "bg-card-3 text-ink" : "text-ink-3 hover:text-ink-2",
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Toggle({ checked, onChange, disabled, label }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; label: string }) {
+  return (
+    <button
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={cn(
+        "relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200",
+        checked ? "bg-accent" : "bg-card-3",
+      )}
+    >
+      <span
+        className={cn(
+          "absolute top-0.5 left-0.5 h-5 w-5 rounded-full transition-transform duration-200 ease-[var(--ease-out)]",
+          checked ? "translate-x-4 bg-accent-ink" : "bg-ink-2",
+        )}
+      />
+    </button>
+  );
+}
+
+export function Select({ value, onChange, options, className, label }: {
+  value: string;
+  onChange: (v: string) => void;
+  options: { value: string; label: string }[];
+  className?: string;
+  label: string;
+}) {
+  return (
+    <label className={cn("relative inline-flex h-9 items-center rounded-md border border-line bg-card text-sm hover:border-line-2", className)}>
+      <span className="sr-only">{label}</span>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="h-full w-full appearance-none bg-transparent pr-8 pl-3 outline-none"
+      >
+        {options.map((o) => (
+          <option key={o.value} value={o.value} className="bg-card text-ink">
+            {o.label}
+          </option>
+        ))}
+      </select>
+      <ChevronDown size={14} className="pointer-events-none absolute right-2.5 text-ink-3" />
+    </label>
+  );
+}
+
+export function Avatar({ name, team, size = 44, className }: { name: string; team?: string; size?: number; className?: string }) {
+  return (
+    <span className={cn("relative inline-flex shrink-0", className)} style={{ width: size, height: size }}>
+      <span
+        className="inline-flex h-full w-full items-center justify-center rounded-full border border-line bg-card-2 text-ink-2"
+        style={{ fontSize: size * 0.32 }}
+      >
+        {initials(name)}
+      </span>
+      {team && (
+        <span className="absolute -right-1 -bottom-0.5 rounded-[4px] border border-bg bg-card-3 px-1 text-[9px] leading-[14px] text-ink">
+          {team}
+        </span>
+      )}
+    </span>
+  );
+}
+
+export function TeamChip({ abbr, className }: { abbr: string; className?: string }) {
+  return (
+    <span className={cn("inline-flex h-5 items-center rounded-[4px] bg-card-3 px-1.5 text-[10px] tracking-wide text-ink", className)}>
+      {abbr}
+    </span>
+  );
+}
+
+export function BookBadge({ code, name, size = 20 }: { code: string; name: string; size?: number }) {
+  return (
+    <span
+      title={name}
+      aria-label={name}
+      className="inline-flex shrink-0 items-center justify-center rounded-[4px] border border-line-2 bg-card-2 text-ink-2"
+      style={{ width: size, height: size, fontSize: size * 0.42 }}
+    >
+      {code}
+    </span>
+  );
+}
+
+const gradeTone = (g: Grade) => (g.startsWith("A") ? "pos" : g.startsWith("B") ? "mid" : g.startsWith("C") ? "neutral" : "neg");
+
+export function GradeBadge({ grade, className }: { grade: Grade; className?: string }) {
+  const tone = gradeTone(grade);
+  return (
+    <span
+      className={cn(
+        "inline-flex h-6 min-w-8 items-center justify-center rounded-[5px] px-1.5 text-xs",
+        tone === "pos" && "bg-pos text-bg",
+        tone === "mid" && "bg-pos-soft text-pos",
+        tone === "neutral" && "bg-card-3 text-ink-2",
+        tone === "neg" && "bg-neg-soft text-neg",
+        className,
+      )}
+    >
+      {grade}
+    </span>
+  );
+}
+
+export function StatusTag({ status }: { status: InjuryStatus }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex h-5 items-center rounded-[4px] px-1.5 text-[10px] tracking-wider",
+        status === "OUT" && "bg-neg-soft text-neg",
+        status === "DOUBT" && "bg-warn-soft text-warn",
+        status === "Q" && "bg-warn-soft text-warn",
+        status === "PROB" && "bg-card-3 text-ink-2",
+      )}
+    >
+      {status}
+    </span>
+  );
+}
+
+export type Strength = "TOUGH" | "SOLID" | "NEUTRAL" | "SOFT";
+export const strengthFromRank = (rank: number): Strength =>
+  rank <= 6 ? "TOUGH" : rank <= 12 ? "SOLID" : rank <= 20 ? "NEUTRAL" : "SOFT";
+
+export function StrengthTag({ value }: { value: Strength }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex h-6 items-center rounded-[5px] px-2 text-[10px] tracking-[0.08em]",
+        value === "TOUGH" && "bg-neg-soft text-neg",
+        value === "SOLID" && "bg-warn-soft text-warn",
+        value === "NEUTRAL" && "bg-card-3 text-ink-2",
+        value === "SOFT" && "bg-pos-soft text-pos",
+      )}
+    >
+      {value}
+    </span>
+  );
+}
+
+export function LeanTag({ lean }: { lean: "over" | "under" | "none" }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex h-6 shrink-0 items-center rounded-[5px] px-2 text-[10px] tracking-[0.08em]",
+        lean === "over" && "bg-pos-soft text-pos",
+        lean === "under" && "bg-neg-soft text-neg",
+        lean === "none" && "bg-card-3 text-ink-3",
+      )}
+    >
+      {lean === "over" ? "LEAN OVER" : lean === "under" ? "LEAN UNDER" : "NO LEAN"}
+    </span>
+  );
+}
+
+/** Rank 1 = toughest. Five bands, tough to soft. */
+export function rankBand(rank: number) {
+  return rank <= 6 ? 0 : rank <= 10 ? 1 : rank <= 15 ? 2 : rank <= 21 ? 3 : 4;
+}
+export const BAND_LABELS = ["#1-6", "#7-10", "#11-15", "#16-21", "#22-30"];
+export const bandColour = (band: number) =>
+  ["var(--neg)", "color-mix(in srgb, var(--neg) 55%, var(--card-3))", "var(--card-3)", "color-mix(in srgb, var(--pos) 55%, var(--card-3))", "var(--pos)"][band];
+export const rankText = (rank: number) => {
+  const b = rankBand(rank);
+  return b <= 1 ? "text-neg" : b === 2 ? "text-ink-2" : "text-pos";
+};
+
+export function Card({ className, children, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div className={cn("rounded-lg border border-line bg-card", className)} {...rest}>
+      {children}
+    </div>
+  );
+}
+
+export function SectionHeader({ title, right, sub }: { title: ReactNode; right?: ReactNode; sub?: ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-3 px-4 pt-4 pb-3">
+      <div className="min-w-0">
+        <h3 className="text-base text-ink">{title}</h3>
+        {sub && <div className="mt-1.5 flex flex-wrap gap-1.5">{sub}</div>}
+      </div>
+      {right && <div className="flex shrink-0 items-center gap-2">{right}</div>}
+    </div>
+  );
+}
+
+export function Chip({ tone = "neutral", children }: { tone?: "pos" | "neg" | "neutral" | "accent"; children: ReactNode }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex h-6 items-center rounded-[5px] px-2 text-xs",
+        tone === "pos" && "bg-pos-soft text-pos",
+        tone === "neg" && "bg-neg-soft text-neg",
+        tone === "neutral" && "bg-card-3 text-ink-2",
+        tone === "accent" && "bg-accent-soft text-accent",
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+export function Empty({ title, body, action }: { title: string; body?: string; action?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center px-6 py-14 text-center">
+      <div className="mb-4 h-10 w-10 rounded-md border border-dashed border-line-2" />
+      <p className="text-base text-ink">{title}</p>
+      {body && <p className="mt-1.5 max-w-xs text-sm text-ink-3">{body}</p>}
+      {action && <div className="mt-5">{action}</div>}
+    </div>
+  );
+}
+
+export function Skeleton({ className }: { className?: string }) {
+  return <div className={cn("animate-pulse rounded-md bg-card-2", className)} />;
+}

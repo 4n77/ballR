@@ -1,0 +1,76 @@
+import { useEffect, useRef, type ReactNode } from "react";
+import { cn } from "@/lib/cn";
+
+/** Horizontal underline tabs that scroll on small screens and keep the active tab in view. */
+export function UnderlineTabs({
+  value, onChange, items, trailing, className,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  items: { value: string; label: ReactNode }[];
+  trailing?: ReactNode;
+  className?: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current?.querySelector<HTMLElement>(`[data-v="${CSS.escape(value)}"]`);
+    el?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+  }, [value]);
+  return (
+    <div className={cn("flex items-stretch border-b border-line", className)}>
+      <div ref={ref} role="tablist" className="no-scrollbar flex min-w-0 flex-1 gap-6 overflow-x-auto px-4">
+        {items.map((it) => (
+          <button
+            key={it.value}
+            data-v={it.value}
+            role="tab"
+            aria-selected={value === it.value}
+            onClick={() => onChange(it.value)}
+            className={cn(
+              "relative shrink-0 py-3 text-base whitespace-nowrap transition-colors duration-150",
+              value === it.value ? "text-ink" : "text-ink-3 hover:text-ink-2",
+            )}
+          >
+            {it.label}
+            <span
+              className={cn(
+                "absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-ink transition-opacity duration-200",
+                value === it.value ? "opacity-100" : "opacity-0",
+              )}
+            />
+          </button>
+        ))}
+      </div>
+      {trailing && <div className="flex shrink-0 items-center border-l border-line px-2">{trailing}</div>}
+    </div>
+  );
+}
+
+/** Grid of section tiles used on the player page. */
+export function TileTabs({
+  value, onChange, items,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  items: { value: string; label: string; icon: ReactNode }[];
+}) {
+  return (
+    <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
+      {items.map((it) => (
+        <button
+          key={it.value}
+          role="tab"
+          aria-selected={value === it.value}
+          onClick={() => onChange(it.value)}
+          className={cn(
+            "flex h-16 flex-col items-center justify-center gap-1.5 rounded-md border text-xs transition-colors duration-150",
+            value === it.value ? "border-line-2 bg-card-3 text-ink" : "border-line bg-card text-ink-3 hover:text-ink-2",
+          )}
+        >
+          <span className={cn(value === it.value ? "text-accent" : "")}>{it.icon}</span>
+          {it.label}
+        </button>
+      ))}
+    </div>
+  );
+}
