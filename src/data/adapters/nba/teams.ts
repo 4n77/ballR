@@ -39,3 +39,14 @@ export const VENUES: Record<string, string> = {
   por: "Moda Center", sac: "Golden 1 Center", sas: "Frost Bank Center", tor: "Scotiabank Arena",
   uta: "Delta Center", was: "Capital One Arena",
 };
+
+/** Each team's home time zone, to place a tip-off in local time (day or night game). */
+export const TEAM_TZ: Record<string, string> = {
+  atl: "America/New_York", bos: "America/New_York", bkn: "America/New_York", cha: "America/New_York", chi: "America/Chicago",
+  cle: "America/New_York", dal: "America/Chicago", den: "America/Denver", det: "America/Detroit", gsw: "America/Los_Angeles",
+  hou: "America/Chicago", ind: "America/Indiana/Indianapolis", lac: "America/Los_Angeles", lal: "America/Los_Angeles",
+  mem: "America/Chicago", mia: "America/New_York", mil: "America/Chicago", min: "America/Chicago", nop: "America/Chicago",
+  nyk: "America/New_York", okc: "America/Chicago", orl: "America/New_York", phi: "America/New_York", phx: "America/Phoenix",
+  por: "America/Los_Angeles", sac: "America/Los_Angeles", sas: "America/Chicago", tor: "America/Toronto", uta: "America/Denver",
+  was: "America/New_York",
+};

@@ -21,6 +21,8 @@ export interface GameRecord {
   minutes: number;
   starter: boolean;
   rest: number | null; // full days off before this game, null for a team's first game
+  venue: string; // home team's id: the arena the game was played in
+  tipHour: number; // local tip-off hour at the arena, 0 to 23
   total: number | null; // main game total line
   spread: number | null; // this team's line, negative when favoured
   stats: StatLine;
@@ -30,6 +32,10 @@ export interface GameRecord {
 export type Range = "l5" | "l10" | "l15" | "l20" | "l30" | "season" | "last" | "h2h" | "all" | "custom";
 export type Tier = "tough" | "solid" | "soft";
 
+export type RestKey = "b2b" | "1" | "2" | "3+" | "2+";
+/** Day games tip before 5pm local. */
+export const isDayGame = (g: { tipHour: number }) => g.tipHour < 17;
+
 export interface GameFilter {
   range: Range;
   from?: string; // custom range, YYYY-MM-DD
@@ -37,7 +43,9 @@ export interface GameFilter {
   opp: string | null; // a specific team
   tiers: Tier[]; // opponent defence tier against this player and market
   location: "home" | "away" | null;
-  rest: ("b2b" | "1" | "2+")[];
+  rest: RestKey[];
+  venue: string | null; // home team id of the arena
+  tip: "day" | "night" | null;
   result: "W" | "L" | null;
   margin: "close" | "blowout" | null;
   totalMin: number | null;
@@ -55,7 +63,7 @@ export interface GameFilter {
 }
 
 export const EMPTY_FILTER: GameFilter = {
-  range: "l10", opp: null, tiers: [], location: null, rest: [], result: null, margin: null,
+  range: "l10", opp: null, tiers: [], location: null, rest: [], venue: null, tip: null, result: null, margin: null,
   totalMin: null, totalMax: null, fav: null, spreadMin: null, spreadMax: null, role: null,
   minutes: null, usage: null, thresholds: [], with: [], without: [], seasonType: null,
 };
@@ -96,9 +104,11 @@ export function matches(g: GameRecord, f: GameFilter, ctx: FilterContext): boole
   if (f.location && (f.location === "home") !== g.home) return false;
   if (f.rest.length) {
     if (g.rest === null) return false;
-    const r = g.rest === 0 ? "b2b" : g.rest === 1 ? "1" : "2+";
-    if (!f.rest.includes(r)) return false;
+    const ok = f.rest.some((k) => (k === "b2b" ? g.rest === 0 : k === "1" ? g.rest === 1 : k === "2" ? g.rest === 2 : g.rest! >= (k === "3+" ? 3 : 2)));
+    if (!ok) return false;
   }
+  if (f.venue && g.venue !== f.venue) return false;
+  if (f.tip && (f.tip === "day") !== isDayGame(g)) return false;
   if (f.result && (f.result === "W") !== g.win) return false;
   if (f.margin === "close" && Math.abs(g.margin) > 10) return false;
   if (f.margin === "blowout" && Math.abs(g.margin) < 15) return false;
@@ -158,13 +168,15 @@ export function summarise(values: number[], line: number): Summary {
 }
 
 /** Labels for every active filter, each with a patch that removes it. */
-export function activeChips(f: GameFilter, names: { team: (id: string) => string; player: (id: string) => string; stat: (k: string) => string }) {
+export function activeChips(f: GameFilter, names: { team: (id: string) => string; venue?: (id: string) => string; player: (id: string) => string; stat: (k: string) => string }) {
   const chips: { key: string; label: string; clear: Partial<GameFilter> }[] = [];
   if (f.range === "custom") chips.push({ key: "range", label: `${f.from ?? "start"} to ${f.to ?? "now"}`, clear: { range: "l10", from: undefined, to: undefined } });
   if (f.opp) chips.push({ key: "opp", label: `vs ${names.team(f.opp)}`, clear: { opp: null } });
   if (f.tiers.length) chips.push({ key: "tiers", label: `${f.tiers.join(" / ")} D`, clear: { tiers: [] } });
   if (f.location) chips.push({ key: "loc", label: f.location === "home" ? "Home" : "Away", clear: { location: null } });
-  if (f.rest.length) chips.push({ key: "rest", label: f.rest.map((r) => (r === "b2b" ? "B2B" : r === "1" ? "1 day rest" : "2+ days rest")).join(", "), clear: { rest: [] } });
+  if (f.rest.length) chips.push({ key: "rest", label: f.rest.map((r) => (r === "b2b" ? "B2B" : `${r} rest`)).join(", "), clear: { rest: [] } });
+  if (f.venue) chips.push({ key: "venue", label: `At ${names.venue?.(f.venue) ?? names.team(f.venue)}`, clear: { venue: null } });
+  if (f.tip) chips.push({ key: "tip", label: f.tip === "day" ? "Day games" : "Night games", clear: { tip: null } });
   if (f.result) chips.push({ key: "result", label: f.result === "W" ? "Wins" : "Losses", clear: { result: null } });
   if (f.margin) chips.push({ key: "margin", label: f.margin === "close" ? "Within 10" : "Blowouts 15+", clear: { margin: null } });
   if (f.totalMin !== null) chips.push({ key: "tmin", label: `Total ${f.totalMin}+`, clear: { totalMin: null } });

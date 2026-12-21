@@ -15,7 +15,7 @@ import type {
 } from "../../types";
 import { fairOdds, lineProbs, modelLine, summarise, yesProbs, type GameRecord } from "@/stats/engine";
 import { NBA_MARKETS, NBA_MARKET_MAP, NBA_STATS, DVP_STATS } from "./markets";
-import { NBA_TEAMS, VENUES, headshotUrl } from "./teams";
+import { NBA_TEAMS, TEAM_TZ, VENUES, headshotUrl } from "./teams";
 import { hitRates } from "../../derive";
 import { getInjuryReport } from "./injuries";
 
@@ -105,6 +105,15 @@ const height = (cm: number | null) => {
 const bzzImage = (type: "team" | "player", id: number) =>
   `https://sports.bzzoiro.com/img/basketball/${type}/${id}/${type === "team" ? "?bg=transparent" : ""}`;
 
+const hourFmt = new Map<string, Intl.DateTimeFormat>();
+/** Tip-off hour in the home team's time zone. */
+function localHour(ts: number, homeTeam: string): number {
+  const tz = TEAM_TZ[homeTeam] ?? "America/New_York";
+  let f = hourFmt.get(tz);
+  if (!f) { f = new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", hourCycle: "h23" }); hourFmt.set(tz, f); }
+  return Number(f.format(new Date(ts * 1000))) % 24;
+}
+
 export const slugify = (name: string) =>
   name.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
@@ -184,6 +193,7 @@ function build(snap: Snapshot): World {
         id: tg.id, date: tg.date, season: tg.current ? "current" : "last", postseason: tg.post,
         teamId: row.team, opp: tg.opp, home: tg.home, win: tg.ts_ > tg.os, margin: tg.ts_ - tg.os,
         teamScore: tg.ts_, oppScore: tg.os, minutes: Math.round(row.stats.min), starter: row.starter, rest: tg.rest,
+        venue: tg.home ? row.team : tg.opp, tipHour: localHour(tg.ts, tg.home ? row.team : tg.opp),
         total: tg.total, spread: tg.spread, stats: row.stats,
         withIds: rows.filter((x) => x.team === row.team && x.pid !== row.pid && x.stats.min > 0).map((x) => x.pid),
       });

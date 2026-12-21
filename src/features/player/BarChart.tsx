@@ -209,8 +209,8 @@ export function BarChart({
                       >
                         <span
                           className={cn(
-                            "absolute bottom-0 block rounded-t-[4px]",
-                            compact ? "inset-x-[2px]" : "inset-x-[1.5px] sm:inset-x-[4px]",
+                            "absolute bottom-0 left-1/2 block -translate-x-1/2 rounded-t-[4px]",
+                            compact ? "w-[calc(100%-4px)] max-w-[40px]" : "w-[calc(100%-3px)] max-w-[56px] sm:w-[calc(100%-8px)]",
                             !compact && "rounded-t-[5px]",
                             " transition-[height,opacity] duration-200 ease-[var(--ease-out)] group-hover:brightness-110",
                             selected != null && selected !== i && "opacity-35",

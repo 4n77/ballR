@@ -11,7 +11,7 @@ import { useSettings, useTimeZone } from "@/store/settings";
 import { OVERLAYS, useChartPrefs, type ChartType, type Overlay } from "@/store/player";
 import { useFavourites, pickKey } from "@/store/favourites";
 import { useUi } from "@/store/ui";
-import { RANGES, activeChips, applyFilter, summarise, type GameRecord } from "@/stats/engine";
+import { RANGES, activeChips, applyFilter, summarise, type GameRecord, type RestKey } from "@/stats/engine";
 import { BarChart, STEP_PX } from "./BarChart";
 import { useView } from "./view";
 
@@ -36,9 +36,24 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
   const rate = sum.n ? sideHits / sum.n : 0;
   const chips = activeChips(filter, {
     team: (id) => v.teams[id]?.abbr ?? id,
+    venue: (id) => `${v.teams[id]?.abbr ?? id} arena`,
     player: (id) => v.players[id]?.name.split(" ").slice(-1)[0] ?? id,
     stat: (k) => v.statLabel(k),
   });
+  // One-tap filters for where, when and how rested; the sheet has the rest.
+  const tonight = v.data.game.homeId;
+  const restOnly = (k: RestKey) => filter.rest.length === 1 && filter.rest[0] === k;
+  const quick = [
+    { key: "home", label: "Home", on: filter.location === "home", toggle: () => v.patch({ location: filter.location === "home" ? null : "home" }) },
+    { key: "away", label: "Away", on: filter.location === "away", toggle: () => v.patch({ location: filter.location === "away" ? null : "away" }) },
+    { key: "arena", label: `At ${v.teams[tonight]?.abbr ?? ""}`, on: filter.venue === tonight, toggle: () => v.patch({ venue: filter.venue === tonight ? null : tonight }) },
+    { key: "b2b", label: "B2B", on: restOnly("b2b"), toggle: () => v.patch({ rest: restOnly("b2b") ? [] : ["b2b"] }) },
+    { key: "rested", label: "3+ days rest", on: restOnly("3+"), toggle: () => v.patch({ rest: restOnly("3+") ? [] : ["3+"] }) },
+    { key: "day", label: "Day", on: filter.tip === "day", toggle: () => v.patch({ tip: filter.tip === "day" ? null : "day" }) },
+    { key: "night", label: "Night", on: filter.tip === "night", toggle: () => v.patch({ tip: filter.tip === "night" ? null : "night" }) },
+  ];
+  // Active filters the quick row does not already show.
+  const listed = chips.filter((c) => !["loc", "tip"].includes(c.key) && !(c.key === "venue" && filter.venue === tonight) && !(c.key === "rest" && (restOnly("b2b") || restOnly("3+"))));
   const [savingPreset, setSavingPreset] = useState(false);
   const [sel, setSel] = useState<number | null>(null);
   const [options, setOptions] = useState(false);
@@ -119,9 +134,26 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
           </div>
         </div>
 
-        {chips.length > 0 && (
+        {/* Quick game filters: tap to toggle. */}
+        <div className="no-scrollbar mt-2 flex gap-1.5 overflow-x-auto px-3.5" role="group" aria-label="Quick filters">
+          {quick.map((q) => (
+            <button
+              key={q.key}
+              onClick={q.toggle}
+              aria-pressed={q.on}
+              className={cn(
+                "h-7 shrink-0 rounded-full border px-2.5 text-xs transition-colors",
+                q.on ? "border-accent bg-accent-soft text-accent" : "border-line-2 text-ink-2 hover:text-ink",
+              )}
+            >
+              {q.label}
+            </button>
+          ))}
+        </div>
+
+        {listed.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-1.5 px-3.5">
-            {chips.map((c) => (
+            {listed.map((c) => (
               <button key={c.key} onClick={() => v.patch(c.clear)} className="inline-flex h-7 items-center gap-1 rounded-[6px] bg-accent-soft px-2 text-xs text-accent">
                 {c.label} <X size={12} />
               </button>

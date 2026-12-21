@@ -4,7 +4,8 @@ import { Sheet } from "@/components/Sheet";
 import { Button, Num } from "@/components/ui";
 import { PlayerFace } from "@/components/media";
 import { cn } from "@/lib/cn";
-import { applyFilter, RANGES, type GameFilter, type Tier } from "@/stats/engine";
+import { applyFilter, RANGES, type GameFilter, type RestKey, type Tier } from "@/stats/engine";
+import { VENUES } from "@/data/adapters/nba/teams";
 import { useAdapter } from "@/data/hooks";
 import { useView } from "./view";
 
@@ -15,6 +16,14 @@ export function FilterSheet({ open, onClose }: { open: boolean; onClose: () => v
   const f = v.filter;
   const set = v.patch;
   const count = useMemo(() => applyFilter(v.data.games, f, v), [v, f]);
+  // Arenas he has played in, tonight's first, then most games.
+  const venues = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const g of v.data.games) n.set(g.venue, (n.get(g.venue) ?? 0) + 1);
+    return [...n].map(([id, c]) => ({ id, n: c }))
+      .sort((a, b) => Number(b.id === v.data.game.homeId) - Number(a.id === v.data.game.homeId) || b.n - a.n);
+  }, [v.data.games, v.data.game.homeId]);
+  const venueName = (id: string) => VENUES[id] ?? `${v.teams[id]?.abbr ?? id} arena`;
   const teamIds = Object.keys(v.teams).sort((a, b) => v.teams[a].abbr.localeCompare(v.teams[b].abbr));
   const mates = v.data.teammates.filter((id) => v.players[id]?.teamId === v.data.player.teamId).slice(0, 14);
   const others = v.data.teammates.filter((id) => v.players[id] && v.players[id].teamId !== v.data.player.teamId).slice(0, 6);
@@ -80,11 +89,26 @@ export function FilterSheet({ open, onClose }: { open: boolean; onClose: () => v
       </Group>
 
       <Group title="Game">
-        <Row label="Venue">
+        <Row label="Home / away">
           <Chips value={[f.location ?? "any"]} options={[{ value: "any", label: "Any" }, { value: "home", label: "Home" }, { value: "away", label: "Away" }]} onPick={(x) => set({ location: x === "any" ? null : (x as "home" | "away") })} />
         </Row>
         <Row label="Rest">
-          <Chips multi value={f.rest} options={[{ value: "b2b", label: "Back-to-back" }, { value: "1", label: "1 day" }, { value: "2+", label: "2+ days" }]} onPick={(x) => set({ rest: toggle(f.rest, x as "b2b" | "1" | "2+") })} />
+          <Chips multi value={f.rest} options={[{ value: "b2b", label: "Back-to-back" }, { value: "1", label: "1 day" }, { value: "2", label: "2 days" }, { value: "3+", label: "3+ days" }]} onPick={(x) => set({ rest: toggle(f.rest, x as RestKey) })} />
+        </Row>
+        <Row label="Tip-off">
+          <Chips value={[f.tip ?? "any"]} options={[{ value: "any", label: "Any" }, { value: "day", label: "Day (before 5pm)" }, { value: "night", label: "Night" }]} onPick={(x) => set({ tip: x === "any" ? null : (x as "day" | "night") })} />
+        </Row>
+        <Row label="Arena">
+          <select
+            value={f.venue ?? ""}
+            onChange={(e) => set({ venue: e.target.value || null })}
+            className="h-9 w-full max-w-xs rounded-[6px] border border-line-2 bg-card px-2.5 text-sm text-ink"
+          >
+            <option value="">Any arena</option>
+            {venues.map(({ id, n }) => (
+              <option key={id} value={id}>{venueName(id)}{id === v.data.game.homeId ? " (tonight)" : ""} · {n} g</option>
+            ))}
+          </select>
         </Row>
         <Row label="Result">
           <Chips value={[f.result ?? "any"]} options={[{ value: "any", label: "Any" }, { value: "W", label: "Wins" }, { value: "L", label: "Losses" }]} onPick={(x) => set({ result: x === "any" ? null : (x as "W" | "L") })} />
