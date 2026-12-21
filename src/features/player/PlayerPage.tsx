@@ -1,10 +1,10 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Star } from "lucide-react";
+import { ArrowLeft, Columns2, GitCompareArrows, HeartPulse, ListOrdered, Percent, Shield, Star, Swords, Target, Trophy, Users } from "lucide-react";
 import { ThemeToggle } from "@/layout/AppShell";
 import { Card, Empty, IconButton, InjuryTag, Num, PANEL, Skeleton, rankText } from "@/components/ui";
 import { PlayerFace, TeamLogo } from "@/components/media";
-import { UnderlineTabs } from "@/components/Tabs";
+import { IconTabs } from "@/components/Tabs";
 import { useAdapter, useAsync, useHeadline, useInjuries, useMarkets, useSlate } from "@/data/hooks";
 import { useFavourites } from "@/store/favourites";
 import { useTimeZone } from "@/store/settings";
@@ -35,17 +35,18 @@ import { TeammatesSection } from "./sections/Teammates";
 import { AveragesCarousel } from "./AveragesCarousel";
 import type { MarketDef, PlayerDetail, Prop } from "@/data/types";
 
+const ICON = 18;
 const TABS = [
-  { value: "matchup", label: "Matchup" },
-  { value: "splits", label: "Splits" },
-  { value: "log", label: "Game log" },
-  { value: "teammates", label: "With/without" },
-  { value: "shooting", label: "Shooting" },
-  { value: "defense", label: "Defense" },
-  { value: "similar", label: "Similar" },
-  { value: "injuries", label: "Injuries" },
-  { value: "odds", label: "Odds" },
-  { value: "rankings", label: "Rankings" },
+  { value: "matchup", label: "Matchup", short: "Match", icon: <Swords size={ICON} /> },
+  { value: "splits", label: "Splits", icon: <Columns2 size={ICON} /> },
+  { value: "log", label: "Game log", short: "Log", icon: <ListOrdered size={ICON} /> },
+  { value: "teammates", label: "With/without", short: "With", icon: <Users size={ICON} /> },
+  { value: "shooting", label: "Shooting", short: "Shots", icon: <Target size={ICON} /> },
+  { value: "defense", label: "Defence", short: "Def", icon: <Shield size={ICON} /> },
+  { value: "similar", label: "Similar", icon: <GitCompareArrows size={ICON} /> },
+  { value: "injuries", label: "Injuries", short: "Injury", icon: <HeartPulse size={ICON} /> },
+  { value: "odds", label: "Odds", icon: <Percent size={ICON} /> },
+  { value: "rankings", label: "Rankings", short: "Ranks", icon: <Trophy size={ICON} /> },
 ];
 
 /** Old links (/player/:id) move to /nba/player/:slug with the same query. */
@@ -254,7 +255,7 @@ function Report({ data }: { data: PlayerDetail }) {
         <FilterSheet open={filtersOpen} onClose={() => setFiltersOpen(false)} />
 
         <div ref={tabsRef} className="sticky top-14 z-20 bg-bg/95 backdrop-blur-md">
-          <UnderlineTabs value={tab} onChange={selectTab} items={TABS} className="border-t" />
+          <IconTabs value={tab} onChange={selectTab} items={TABS} className="border-t" />
         </div>
 
         <div className="min-h-[70vh] pt-3 pb-1">
