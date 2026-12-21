@@ -1,25 +1,25 @@
 import { useMemo } from "react";
 import { useFeed, type FeedFilters, type SortKey } from "@/store/feed";
-import { useAdapter, useAsync, useMarkets } from "@/data/hooks";
+import { useAdapter, useAsync, useInjuries, useMarkets } from "@/data/hooks";
 import type { Prop, Slate } from "@/data/types";
 import { sideRate, useSide, type Side } from "@/store/side";
 import { useSchedule } from "./useSchedule";
 
 export const gradeGroup = (g: string) => (g.startsWith("A") ? "A" : g.startsWith("B") ? "B" : g.startsWith("C") ? "C" : "D/F");
 
-export const SORTS: { value: SortKey; label: string; short: string; hint: string }[] = [
-  { value: "edge", label: "Strongest lean", short: "Lean", hint: "Projection furthest from the season hit rate" },
-  { value: "l5", label: "L5 hit rate", short: "L5", hint: "Best record on your side (over or under) in the last 5" },
-  { value: "l10", label: "L10 hit rate", short: "L10", hint: "Best record on your side in the last 10" },
-  { value: "l20", label: "L20 hit rate", short: "L20", hint: "Best record on your side in the last 20" },
-  { value: "szn", label: "Season hit rate", short: "Season", hint: "Best record on your side this season" },
-  { value: "h2h", label: "H2H hit rate", short: "H2H", hint: "Best record on your side against this opponent, two seasons" },
-  { value: "grade", label: "Matchup (DvP)", short: "Matchup", hint: "Softest defence against his position first" },
-  { value: "diff", label: "L10 avg v line", short: "Avg v line", hint: "Biggest gap between recent average and the line" },
-  { value: "streak", label: "Streak", short: "Streak", hint: "Longest current run on your side" },
-  { value: "odds", label: "Odds", short: "Odds", hint: "Longest fair price on your side first" },
-  { value: "time", label: "Tip-off", short: "Tip-off", hint: "Earliest game first" },
-  { value: "name", label: "Player name", short: "Name", hint: "A to Z" },
+export const SORTS: { value: SortKey; label: string; short: string; hint: string; group: string }[] = [
+  { value: "grade", label: "Grade", short: "Grade", hint: "Best matchup grade first: softest defence against his position", group: "Matchup" },
+  { value: "l5", label: "L5", short: "L5", hint: "Best record on your side (over or under) in the last 5", group: "Hit rate" },
+  { value: "l10", label: "L10", short: "L10", hint: "Best record on your side in the last 10", group: "Hit rate" },
+  { value: "l20", label: "L20", short: "L20", hint: "Best record on your side in the last 20", group: "Hit rate" },
+  { value: "szn", label: "Season", short: "Season", hint: "Best record on your side this season", group: "Hit rate" },
+  { value: "h2h", label: "H2H", short: "H2H", hint: "Best record on your side against this opponent, two seasons", group: "Hit rate" },
+  { value: "edge", label: "Strongest lean", short: "Lean", hint: "Projection furthest from the season hit rate", group: "Model" },
+  { value: "diff", label: "L10 avg v line", short: "Avg v line", hint: "Biggest gap between recent average and the line", group: "Model" },
+  { value: "streak", label: "Streak", short: "Streak", hint: "Longest current run on your side", group: "Model" },
+  { value: "odds", label: "Odds", short: "Odds", hint: "Longest fair price on your side first", group: "Other" },
+  { value: "time", label: "Tip-off", short: "Tip-off", hint: "Earliest game first", group: "Other" },
+  { value: "name", label: "Player name", short: "Name", hint: "A to Z", group: "Other" },
 ];
 
 export function sortProps(list: Prop[], sort: SortKey, slate: Slate, side: Side = "over") {
@@ -80,6 +80,8 @@ export function useFeedProps(slate: Slate | null) {
   const { visible } = useMarkets();
   const absences = useTeamAbsences(slate);
   const out = absences.data;
+  // Players ruled out or doubtful drop off the board until the report clears them.
+  const injuries = useInjuries();
   const f: FeedFilters = useMemo(
     () => ({ teams: state.teams, positions: state.positions, oddsMin: state.oddsMin, oddsMax: state.oddsMax, minRate: state.minRate, rateWindow: state.rateWindow, grades: state.grades, lean: state.lean, teammateOut: state.teammateOut }),
     [state.teams, state.positions, state.oddsMin, state.oddsMax, state.minRate, state.rateWindow, state.grades, state.lean, state.teammateOut],
@@ -87,7 +89,8 @@ export function useFeedProps(slate: Slate | null) {
   return useMemo(() => {
     if (!slate) return [];
     const allowed = new Set(market === "multi" ? visible.map((m) => m.id) : [market]);
-    const list = slate.props.filter((p) => allowed.has(p.marketId) && gameIds.has(p.gameId) && matchesFeed(p, f, slate, out ?? {}, side));
+    const injured = (id: string) => ["Out", "Doubtful"].includes(injuries?.players[id]?.status ?? "");
+    const list = slate.props.filter((p) => allowed.has(p.marketId) && gameIds.has(p.gameId) && !injured(p.playerId) && matchesFeed(p, f, slate, out ?? {}, side));
     return sortProps(list, sort, slate, side);
-  }, [slate, market, gameIds, sort, f, visible, out, side]);
+  }, [slate, market, gameIds, sort, f, visible, out, side, injuries]);
 }

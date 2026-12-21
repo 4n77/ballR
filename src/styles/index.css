@@ -147,11 +147,13 @@ button:disabled { cursor: default; }
 @keyframes sheet-in { from { transform: translateY(100%); } to { transform: translateY(0); } }
 @keyframes dialog-in { from { opacity: 0; transform: translateY(8px) scale(0.985); } to { opacity: 1; transform: none; } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes menu-in { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: none; } }
 @keyframes rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
 @utility anim-sheet { animation: sheet-in 240ms var(--ease-out); }
 @utility anim-dialog { animation: dialog-in 200ms var(--ease-out); }
 @utility anim-fade { animation: fade-in 180ms ease-out; }
+@utility anim-menu { animation: menu-in 160ms var(--ease-out); }
 @utility anim-rise { animation: rise 220ms var(--ease-out) both; }
 
 @media (prefers-reduced-motion: reduce) {

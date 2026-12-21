@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { ArrowUpDown, ChevronDown, ChevronRight, LayoutList, SlidersHorizontal, Table2, X, Zap } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowUpDown, Check, ChevronDown, ChevronRight, LayoutList, SlidersHorizontal, Table2, X, Zap } from "lucide-react";
 import { Button, Empty, IconButton, Num, PANEL, Pill, Skeleton } from "@/components/ui";
 import { useMarkets, useSlate } from "@/data/hooks";
 import { EMPTY_FEED_FILTERS, filterCount, useFeed } from "@/store/feed";
@@ -54,7 +54,6 @@ function FeedSkeleton() {
 export function PropsFeed() {
   const { data: slate, loading, error } = useSlate();
   const { byId } = useMarkets();
-  const side = useSide((s) => s.side);
   const feed = useFeed();
   const { market, games, sort, view, setView } = feed;
   const open = useUi((s) => s.open);
@@ -83,9 +82,6 @@ export function PropsFeed() {
 
 
   if (error) return <Empty title="Couldn't load the slate" body={error.message} />;
-  const statName = market === "multi" ? "" : `${byId[market]?.label.toLowerCase() ?? ""} `;
-  const sideWord = byId[market]?.kind === "yesno" ? (side === "over" ? "yes" : "no") : side === "over" ? "overs" : "unders";
-  const title = sort === "edge" ? `Best ${statName}${sideWord}` : `${statName ? statName.charAt(0).toUpperCase() + statName.slice(1) : ""}${sideWord} by ${SORTS.find((x) => x.value === sort)?.short ?? ""}`;
 
   return (
     <div>
@@ -115,11 +111,8 @@ export function PropsFeed() {
         <>
           {slate && <FilterChips slate={slate} />}
           <section className={cn(PANEL, "mx-3 mb-4")}>
-            <div className="px-3.5 pt-3">
-              <h1 className="text-lg text-ink">{title}</h1>
-            </div>
-            <div className="flex items-center gap-2 pt-2.5 pr-3.5 pb-3">
-              <SortChips />
+            <div className="flex items-center gap-2 py-3 pr-3.5">
+              <SortMenu />
               <SideToggle compact />
             </div>
             {props.length === 0 ? (
@@ -148,27 +141,98 @@ export function PropsFeed() {
   );
 }
 
-/** Sort as a row of chips: lean, hit rates, matchup and the rest. */
-export function SortChips() {
+/** Sort button with a menu in the style of iOS: grouped rows, a tick on the current one. */
+export function SortMenu() {
   const sort = useFeed((s) => s.sort);
   const setSort = useFeed((s) => s.setSort);
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState({ top: 0, left: 0, maxH: 480 });
+  const btn = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const current = SORTS.find((x) => x.value === sort);
+  const groups = [...new Set(SORTS.map((x) => x.group))];
+  useLayoutEffect(() => {
+    if (!open) return;
+    const r = btn.current?.getBoundingClientRect();
+    // Fixed to the button (the panel clips overflow). Without room below it moves up to clear the
+    // bottom tab bar, as iOS menus do, and scrolls only if the whole screen is too short.
+    const h = menu.current?.scrollHeight ?? 400;
+    const floor = window.innerHeight - 84;
+    if (r) setPos({ top: Math.max(64, Math.min(r.bottom + 6, floor - h)), left: r.left, maxH: floor - 64 });
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const shut = () => setOpen(false);
+    window.addEventListener("keydown", esc);
+    window.addEventListener("scroll", shut, { passive: true });
+    window.addEventListener("resize", shut);
+    return () => { window.removeEventListener("keydown", esc); window.removeEventListener("scroll", shut); window.removeEventListener("resize", shut); };
+  }, [open]);
   return (
-    <div className="no-scrollbar flex min-w-0 flex-1 gap-1.5 overflow-x-auto pl-3.5" role="radiogroup" aria-label="Sort">
-      {SORTS.filter((s) => s.value !== "name").map((s) => (
-        <button
-          key={s.value}
-          role="radio"
-          aria-checked={sort === s.value}
-          onClick={() => setSort(s.value)}
-          title={s.hint}
-          className={cn(
-            "h-8 shrink-0 rounded-[6px] border px-2.5 text-xs transition-colors",
-            sort === s.value ? "border-accent bg-accent-soft text-accent" : "border-line-2 text-ink-2 hover:text-ink",
-          )}
-        >
-          {s.short}
-        </button>
-      ))}
+    <div className="min-w-0 flex-1 pl-3.5">
+      <button
+        ref={btn}
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`Sort by ${current?.label ?? ""}`}
+        className={cn(
+          "inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors",
+          open ? "border-accent text-accent" : "border-line-2 text-ink hover:border-accent",
+        )}
+      >
+        <ArrowUpDown size={14} className="text-ink-3" />
+        <span className="text-ink-3">Sort</span>
+        <span>{current?.short}</span>
+        <ChevronDown size={14} className={cn("opacity-60 transition-transform", open && "rotate-180")} />
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} aria-hidden />
+          <div
+            ref={menu}
+            role="menu"
+            aria-label="Sort by"
+            style={{ top: pos.top, left: pos.left, maxHeight: pos.maxH }}
+            className="anim-menu fixed z-50 w-[260px] origin-top-left overflow-y-auto overscroll-contain rounded-[14px] border border-line-2 bg-card-2/95 shadow-[0_12px_40px_rgba(0,0,0,0.45)] backdrop-blur-xl"
+          >
+            {groups.map((g, gi) => (
+              <div key={g} className={cn(gi > 0 && "border-t-[6px] border-bg/70")}>
+                <div className="px-4 pt-2 pb-1 text-[11px] text-ink-3">{g}</div>
+                {g === "Hit rate" || g === "Other" ? (
+                  // Short options sit side by side, like the small control row at the top of an iOS menu.
+                  <div className={cn("grid gap-1 px-2 pb-2", g === "Other" ? "grid-cols-3" : "grid-cols-5")}>
+                    {SORTS.filter((x) => x.group === g).map((x) => (
+                      <button
+                        key={x.value}
+                        role="menuitemradio"
+                        aria-checked={sort === x.value}
+                        aria-label={g === "Hit rate" ? `${x.label} hit rate` : x.label}
+                        onClick={() => { setSort(x.value); setOpen(false); }}
+                        className={cn(
+                          "h-10 rounded-[9px] text-[13px] transition-colors",
+                          sort === x.value ? "bg-accent text-bg" : "bg-card-3 text-ink hover:bg-line-2",
+                        )}
+                      >
+                        {x.value === "szn" ? "Szn" : x.short}
+                      </button>
+                    ))}
+                  </div>
+                ) : SORTS.filter((x) => x.group === g).map((x) => (
+                  <button
+                    key={x.value}
+                    role="menuitemradio"
+                    aria-checked={sort === x.value}
+                    onClick={() => { setSort(x.value); setOpen(false); }}
+                    className="flex h-10 w-full items-center gap-2 border-t border-line pr-4 pl-2.5 text-left text-[15px] text-ink first:border-t-0 hover:bg-card-3 active:bg-card-3"
+                  >
+                    <span className="flex w-5 shrink-0 justify-center">{sort === x.value && <Check size={16} strokeWidth={2.5} className="text-accent" />}</span>
+                    <span className="flex-1 truncate">{x.label}</span>
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
 }
