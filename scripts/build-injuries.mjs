@@ -152,16 +152,10 @@ const flip = (s) => {
 // "Injury/Illness - Left Ankle; Sprain" -> "Left Ankle; Sprain"
 const cleanReason = (r) => r.replace(/\s+/g, " ").replace(/(\w)- (\w)/g, "$1-$2").replace(/^Injury\/Illness\s*-\s*/i, "").trim();
 
-async function main() {
-  const snap = JSON.parse(await readFile(SNAP, "utf8"));
-  let urls = await fromIndex();
-  if (!urls.length) urls = await fromProbe();
-  const latest = urls.map((u) => ({ u, s: stamp(u) })).filter((x) => x.s).sort((a, b) => (a.s.key < b.s.key ? 1 : -1))[0];
-  if (!latest) throw new Error("no report found");
-  console.log(`report ${latest.s.label}: ${latest.u}`);
-
-  const res = await get(latest.u, "GET", 30000);
-  if (!res.ok) throw new Error(`${res.status} ${latest.u}`);
+/** Read one report and match its players to site ids. */
+async function parse(url, snap) {
+  const res = await get(url, "GET", 30000);
+  if (!res.ok) throw new Error(`${res.status} ${url}`);
   const lines = await rows(Buffer.from(await res.arrayBuffer()));
 
   // Walk the lines: player lines carry a status; lines with only reason text belong to the nearest player line.
@@ -189,19 +183,22 @@ async function main() {
     }
     if (best) best.e.reason.push([o.y, o.cell.Reason]);
   }
-
-  // Site ids.
-  const teamByName = new Map(snap.teams.map((t) => [norm(t.name), t.id]));
-  const byName = new Map();
-  for (const [id, name, , tid] of snap.players) {
-    const k = norm(name);
-    if (!byName.has(k)) byName.set(k, []);
-    byName.get(k).push({ id, tid, name });
-  }
   if (!entries.length) {
-    for (const d of dump) console.log(`  [${d.x.toFixed(1)}, ${d.y.toFixed(1)}] ${JSON.stringify(d.s)}`);
-    throw new Error("no players read from the report");
+    for (const d of dump.splice(0)) console.log(`  [${d.x.toFixed(1)}, ${d.y.toFixed(1)}] ${JSON.stringify(d.s)}`);
+    throw new Error(`no players read from ${url}`);
   }
+  dump.length = 0;
+
+  const teamByName = new Map(snap.teams.map((t) => [norm(t.name), t.id]));
+  const byName = snap._byName ??= (() => {
+    const m = new Map();
+    for (const [id, name, , tid] of snap.players) {
+      const k = norm(name);
+      if (!m.has(k)) m.set(k, []);
+      m.get(k).push({ id, tid, name });
+    }
+    return m;
+  })();
   const players = {};
   const missing = [];
   for (const e of entries) {
@@ -219,19 +216,107 @@ async function main() {
     if (e.status === "Available") continue;
     players[String(p.id)] = [e.status, reason];
   }
+  const teams = [...reported].map((n) => teamByName.get(norm(n))).filter((x) => x != null).map(String);
+  return { entries, players, teams, missing };
+}
 
-  const out = {
-    v: 1,
-    report: latest.s.label,
-    key: latest.s.key,
-    url: latest.u,
-    teams: [...reported].map((n) => teamByName.get(norm(n))).filter((x) => x != null).map(String),
-    players,
+const etDate = (ms) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms));
+
+// A day's last report: the newest file name that exists, from late evening back to late morning.
+async function probeDay(date) {
+  const names = [];
+  for (let m = 23 * 60 + 45; m >= 10 * 60; m -= 15) {
+    const h24 = Math.floor(m / 60), mm = String(m % 60).padStart(2, "0");
+    const hh = String(h24 % 12 || 12).padStart(2, "0"), ap = h24 < 12 ? "AM" : "PM";
+    names.push(`Injury-Report_${date}_${hh}_${mm}${ap}.pdf`);
+    if (mm === "00") names.push(`Injury-Report_${date}_${hh}${ap}.pdf`);
+  }
+  for (let i = 0; i < names.length; i += 8) {
+    const hits = await Promise.all(names.slice(i, i + 8).map(async (n) => {
+      try { return (await get(BASE + n, "HEAD", 8000)).ok ? BASE + n : null; } catch { return null; }
+    }));
+    const hit = hits.find(Boolean);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+const CODES = ["Out", "Doubtful", "Questionable", "Probable"];
+const HIST = process.argv[4] ?? OUT.replace(/[^/]+$/, "nba-injury-history.json");
+const BACKFILL_DAYS = Number(process.env.INJ_BACKFILL ?? 25);
+
+/**
+ * Season history: each game day's last report, so absences can be matched to a reason.
+ * { v, reasons: [text], days: { "YYYY-MM-DD": [[playerId, statusCode, reasonIndex], ...] | null } }
+ * Days already stored are kept; a run backfills up to BACKFILL_DAYS missing days, newest first.
+ */
+async function history(snap, urls, latest) {
+  let hist = { v: 1, reasons: [], days: {} };
+  try { const h = JSON.parse(await readFile(HIST, "utf8")); if (h?.v === 1) hist = h; } catch {}
+  const rIndex = new Map(hist.reasons.map((r, i) => [r, i]));
+  const store = (date, players) => {
+    hist.days[date] = Object.entries(players)
+      .filter(([, [st]]) => CODES.includes(st))
+      .map(([id, [st, reason]]) => {
+        if (!rIndex.has(reason)) { rIndex.set(reason, hist.reasons.length); hist.reasons.push(reason); }
+        return [Number(id), CODES.indexOf(st), rIndex.get(reason)];
+      });
   };
-  await writeFile(OUT, JSON.stringify(out));
-  console.log(`Wrote ${OUT}: ${entries.length} report lines, ${Object.keys(players).length} players tagged, ${out.teams.length} teams submitted.`);
-  if (missing.length) console.log(`Unmatched: ${missing.join(", ")}`);
-  for (const e of entries.slice(0, 12)) console.log(`  ${e.team} | ${e.name} | ${e.status} | ${cleanReason(e.reason.map((r) => r[1]).join(" "))}`);
+  if (latest) store(latest.date, latest.players);
+
+  const seasonStart = Date.parse(snap.season.start ?? `${snap.season.year}-09-20`);
+  const today = etDate(Date.now());
+  const gameDays = [...new Set(snap.games.filter((g) => g[1] * 1000 >= seasonStart).map((g) => etDate(g[1] * 1000)))]
+    .filter((d) => d < today && !(d in hist.days))
+    .sort()
+    .reverse();
+  const byDate = new Map();
+  for (const u of urls) {
+    const s = stamp(u);
+    if (!s) continue;
+    const d = s.key.slice(0, 10);
+    if (!byDate.has(d) || stamp(byDate.get(d)).key < s.key) byDate.set(d, u);
+  }
+  let done = 0;
+  for (const d of gameDays.slice(0, BACKFILL_DAYS)) {
+    try {
+      const url = byDate.get(d) ?? (await probeDay(d));
+      if (!url) { hist.days[d] = null; console.log(`history ${d}: no report found`); continue; }
+      const r = await parse(url, snap);
+      store(d, r.players);
+      done++;
+    } catch (e) {
+      console.log(`history ${d}: ${e.message}`);
+    }
+  }
+  await writeFile(HIST, JSON.stringify(hist));
+  const left = gameDays.length - Math.min(gameDays.length, BACKFILL_DAYS);
+  console.log(`Wrote ${HIST}: ${Object.keys(hist.days).length} days, ${hist.reasons.length} reasons, ${done} added this run, ${left} still to backfill.`);
+}
+
+async function main() {
+  const snap = JSON.parse(await readFile(SNAP, "utf8"));
+  let urls = await fromIndex();
+  if (!urls.length) urls = await fromProbe();
+  const latest = urls.map((u) => ({ u, s: stamp(u) })).filter((x) => x.s).sort((a, b) => (a.s.key < b.s.key ? 1 : -1))[0];
+  let parsed = null;
+  try {
+    if (!latest) throw new Error("no report found");
+    console.log(`report ${latest.s.label}: ${latest.u}`);
+    const r = await parse(latest.u, snap);
+    const out = { v: 1, report: latest.s.label, key: latest.s.key, url: latest.u, teams: r.teams, players: r.players };
+    await writeFile(OUT, JSON.stringify(out));
+    parsed = { date: latest.s.key.slice(0, 10), players: r.players };
+    console.log(`Wrote ${OUT}: ${r.entries.length} report lines, ${Object.keys(r.players).length} players tagged, ${r.teams.length} teams submitted.`);
+    if (r.missing.length) console.log(`Unmatched: ${r.missing.join(", ")}`);
+  } catch (e) {
+    console.log(`Injury report skipped: ${e.message}`);
+  }
+  try {
+    await history(snap, urls, parsed);
+  } catch (e) {
+    console.log(`Injury history skipped: ${e.message}`);
+  }
 }
 
 main().catch((e) => {
