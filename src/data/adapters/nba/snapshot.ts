@@ -556,22 +556,48 @@ export async function getDepthChart(teamId: string, gameId?: string): Promise<De
     return h >= 206 || (h > 201 && c.reb >= 5) ? 3 : 2;
   };
   const bench = active.filter((c) => !starters.includes(c)).sort((a, b) => base(b) - base(a));
-  const second: (Cand | undefined)[] = [undefined, undefined, undefined, undefined, undefined];
-  const used = new Set<string>();
-  // First the exact fits, most minutes first; then the nearest free slot.
+
+  // Which slots a player can cover: his natural slot and the ones next to it, crossing from guard to forward
+  // or forward to centre only when his build allows it.
+  const eligible = (c: Cand, i: number) => {
+    const n = natural(c);
+    if (Math.abs(i - n) > 1) return false;
+    const h = c.heightCm ?? 200;
+    if (c.pos === "G") return i <= 1 || (n === 1 && h >= 196);
+    if (c.pos === "C") return i === 4 || h <= 208 || c.ast >= 2.5;
+    if (i === 1) return n === 2 && (c.ast >= 3 || h <= 201);
+    if (i === 4) return n === 3 && h >= 206;
+    return true;
+  };
+
+  // Two backups a slot. Each bench player goes to his own slot first, else the nearest that fits; then empty
+  // places take players who already back up a slot next door (at most two slots each), then deeper bench.
+  const DEPTH = 2;
+  const backups: Cand[][] = [[], [], [], [], []];
+  const listed = new Map<string, number>();
+  const place = (c: Cand, i: number) => { backups[i].push(c); listed.set(c.id, (listed.get(c.id) ?? 0) + 1); };
+  const fitOrder = (c: Cand) => [0, 1, 2, 3, 4].filter((i) => eligible(c, i)).sort((x, y) => Math.abs(x - natural(c)) - Math.abs(y - natural(c)));
   for (const c of bench) {
-    const s = natural(c);
-    if (!second[s]) { second[s] = c; used.add(c.id); }
+    const i = fitOrder(c).find((j) => backups[j].length < DEPTH);
+    if (i !== undefined) place(c, i);
   }
-  // Empty slots: nearest build first, then a player of the slot's own type (guard, forward, centre), then minutes.
-  const slotType = ["G", "G", "F", "F", "C"];
-  for (let i = 0; i < 5; i++) {
-    if (second[i]) continue;
-    const pick = bench
-      .filter((c) => !used.has(c.id) && Math.abs(natural(c) - i) <= 1)
-      .sort((a, b) => Math.abs(natural(a) - i) - Math.abs(natural(b) - i) || Number(b.pos === slotType[i]) - Number(a.pos === slotType[i]) || base(b) - base(a))[0];
-    if (pick) { second[i] = pick; used.add(pick.id); }
+  const deep = [...cands.values()]
+    .filter((c) => !rotation.includes(c) && !isOut(c) && c.played >= 1 && base(c) >= 3)
+    .sort((a, b) => base(b) - base(a));
+  // Last resort: a starter from another slot who can slide over.
+  const others = (i: number) => starters.filter((_, j) => j !== i);
+  for (const pool of [bench, deep, null]) {
+    for (let i = 0; i < 5; i++) {
+      while (backups[i].length < DEPTH) {
+        const pick = (pool ?? others(i))
+          .filter((c) => eligible(c, i) && !backups[i].includes(c) && (listed.get(c.id) ?? 0) < (pool ? 2 : 1))
+          .sort((a, b) => Math.abs(natural(a) - i) - Math.abs(natural(b) - i) || base(b) - base(a))[0];
+        if (!pick) break;
+        place(pick, i);
+      }
+    }
   }
+  for (const list of backups) list.sort((a, b) => Number(starters.includes(a)) - Number(starters.includes(b)) || base(b) - base(a));
 
   // Projected minutes.
   const min = new Map<string, number>(active.map((c) => [c.id, base(c)]));
@@ -616,8 +642,8 @@ export async function getDepthChart(teamId: string, gameId?: string): Promise<De
 
   const view = (c: Cand): DepthPlayer => ({ id: c.id, min: Math.round(min.get(c.id) ?? base(c)), starts: c.starts, played: c.played, missed: c.missed });
   return {
-    slots: starters.map((c, i) => ({ position: SLOTS[i], starter: view(c), bench: second[i] ? view(second[i]!) : undefined })),
-    others: bench.filter((c) => !used.has(c.id)).map(view),
+    slots: starters.map((c, i) => ({ position: SLOTS[i], starter: view(c), bench: backups[i].map(view) })),
+    others: bench.filter((c) => !listed.has(c.id)).map(view),
     out: out.sort((a, b) => base(b) - base(a)).map((c) => ({ ...view(c), min: 0 })),
     spread,
     estimated,

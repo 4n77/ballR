@@ -161,7 +161,7 @@ export interface DepthPlayer {
   missed: number;
 }
 export interface DepthChart {
-  slots: { position: DepthPos; starter: DepthPlayer; bench?: DepthPlayer }[];
+  slots: { position: DepthPos; starter: DepthPlayer; bench: DepthPlayer[] }[];
   /** Other rotation players, most minutes first. */
   others: DepthPlayer[];
   /** Missed the last two games or more: left out of the slots. */
