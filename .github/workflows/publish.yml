@@ -42,6 +42,11 @@ jobs:
       - name: Fetch shot locations and play types
         run: node scripts/build-shots.mjs
         timeout-minutes: 12
+      - name: Fetch the injury report
+        run: |
+          git fetch --depth 1 origin gh-pages && git show FETCH_HEAD:data/nba-injuries.json > public/data/nba-injuries.json || rm -f public/data/nba-injuries.json
+          node scripts/build-injuries.mjs
+        timeout-minutes: 5
       - run: npm run build
       - name: Publish to gh-pages
         env:
