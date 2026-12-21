@@ -75,26 +75,48 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
             const p = players[id];
             const me = id === player.id;
             const mate = !me && p?.teamId === player.teamId;
-            const off = view.filter.without.includes(id);
+            const w = view.filter.with.includes(id);
+            const wo = view.filter.without.includes(id);
             const inj = injuries?.players[id];
-            const body = (
-              <>
-                <PlayerFace player={p} team={teams[p?.teamId ?? ""]} size={28} badge={false} />
-                <span className={cn("mt-1 block w-full truncate text-[12px] leading-tight", me || off ? "text-accent" : "text-ink")}>{p ? shortName(p.name) : id}</span>
-                <span className="block text-[10px] leading-tight text-ink-3">
-                  <Num>{`${dp.min} min`}</Num>
-                  {!inj && dp.missed === 1 ? <span className="text-warn"> · missed</span> : null}
-                </span>
+            const href = p ? playerHref(adapter.sport, p, { market: view.market.id }) : null;
+            // Off, then games with him, then games without him, then off again.
+            const cycle = () => {
+              const f = view.filter;
+              const rest = { with: f.with.filter((x) => x !== id), without: f.without.filter((x) => x !== id) };
+              view.patch(w ? { ...rest, without: [...rest.without, id] } : wo ? rest : { ...rest, with: [...rest.with, id] });
+            };
+            const Go = ({ className, children }: { className?: string; children: React.ReactNode }) =>
+              href && !me ? <Link to={href} className={cn(className, "hover:opacity-80")}>{children}</Link> : <span className={className}>{children}</span>;
+            return (
+              <div className="flex min-w-0 flex-col items-start text-left">
+                <div className="flex w-full items-center justify-between gap-1">
+                  <Go className="shrink-0 rounded-full"><PlayerFace player={p} team={teams[p?.teamId ?? ""]} size={28} badge={false} /></Go>
+                  {mate && (
+                    <button
+                      onClick={cycle}
+                      aria-label={w ? `Showing games with ${p?.name}. Switch to without` : wo ? `Showing games without ${p?.name}. Clear` : `Show games with ${p?.name}`}
+                      className={cn(
+                        "h-6 shrink-0 rounded-[5px] border px-1.5 text-[10px] leading-none font-semibold transition-colors",
+                        w ? "border-pos bg-pos-soft text-pos" : wo ? "border-neg bg-neg-soft text-neg" : "border-line-2 text-ink-3 hover:text-ink",
+                      )}
+                    >
+                      {w ? "W" : wo ? "WO" : "W/WO"}
+                    </button>
+                  )}
+                </div>
+                <Go className="mt-1 block w-full min-w-0">
+                  <span className={cn("block w-full truncate text-[12px] leading-tight", me ? "text-accent" : "text-ink")}>{p ? shortName(p.name) : id}</span>
+                  <span className="block text-[10px] leading-tight text-ink-3">
+                    <Num>{`${dp.min} min`}</Num>
+                    {!inj && dp.missed === 1 ? <span className="text-warn"> · missed</span> : null}
+                  </span>
+                </Go>
                 <span className="mt-1 block h-1 w-full overflow-hidden rounded-full bg-card-3" title={`${dp.min} of 48 minutes`}>
                   <span className={cn("block h-full rounded-full", inj?.status === "Out" ? "bg-neg" : "bg-accent")} style={{ width: `${Math.min(100, (dp.min / 48) * 100)}%` }} />
                 </span>
                 {inj && <span className="mt-1 block"><InjuryTag injury={inj} tiny /></span>}
-              </>
+              </div>
             );
-            const cls = "flex min-w-0 flex-col items-start rounded-[6px] text-left";
-            if (me) return <span className={cls}>{body}</span>;
-            if (mate) return <button onClick={() => view.toggleWithout(id)} title={off ? "Remove the without filter" : `Show his games without ${p?.name}`} className={cn(cls, "hover:opacity-80")}>{body}</button>;
-            return p ? <Link to={playerHref(adapter.sport, p)} className={cn(cls, "hover:opacity-80")}>{body}</Link> : <span className={cls}>{body}</span>;
           };
           return (
             <div className="border-t border-line">
@@ -120,7 +142,7 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
                     const inj = injuries?.players[x.id];
                     return (
                       <span key={x.id} className="mr-2 inline-flex items-center gap-1 text-ink-2">
-                        {p ? shortName(p.name) : x.id}
+                        {p ? <Link to={playerHref(adapter.sport, p, { market: view.market.id })} className="hover:text-ink">{shortName(p.name)}</Link> : x.id}
                         {inj ? <InjuryTag injury={inj} /> : <span className="text-ink-3">({x.missed} missed)</span>}
                       </span>
                     );
@@ -128,7 +150,7 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
                 </div>
               )}
               <p className="px-4 py-2.5 text-[11px] text-ink-3">
-                Starters and minutes from the last 10 games{injuries?.teams.includes(side) ? <>, with the official injury report ({injuries.report})</> : null}. Backups can cover more than one position; minutes are his projected total. Players out have their minutes shared out
+                Starters and minutes from the last 10 games{injuries?.teams.includes(side) ? <>, with the official injury report ({injuries.report})</> : null}. Tap a player for his page; W/WO filters the chart to games with or without him. Backups can cover more than one position; minutes are his projected total. Players out have their minutes shared out
                 {d.spread !== null ? <>. Spread <Num>{`${d.spread > 0 ? "+" : ""}${d.spread}`}</Num>{d.estimated ? " (est.)" : ""}{d.blowout ? ": starters trimmed for blowout risk" : ": no blowout adjustment"}</> : null}.
               </p>
             </div>
