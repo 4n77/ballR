@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { GripHorizontal } from "lucide-react";
 import { Num } from "@/components/ui";
 import { TeamLogo } from "@/components/media";
@@ -103,10 +103,47 @@ export function BarChart({
     onClickCapture: (e: React.MouseEvent) => { if (swallowClick.current) { e.stopPropagation(); swallowClick.current = false; } },
   } : {};
 
+  // Touch: once a press goes more up/down than sideways, keep the browser from scrolling the page.
+  // A page scroll would cancel the pointer and drop the drag (worst when dragging down).
+  const root = useRef<HTMLDivElement>(null);
+  const draggable = !!onLine;
+  useEffect(() => {
+    const el = root.current;
+    if (!el || !draggable) return;
+    let start: { x: number; y: number; lock: boolean | null } | null = null;
+    const down = (e: TouchEvent) => {
+      const t = e.touches[0];
+      // A press on the handle is always a drag.
+      const onHandle = (e.target as Element).closest?.('[role="slider"]');
+      start = t ? { x: t.clientX, y: t.clientY, lock: onHandle ? true : null } : null;
+    };
+    const move = (e: TouchEvent) => {
+      const t = e.touches[0];
+      if (!start || !t) return;
+      if (start.lock === null) {
+        const dx = Math.abs(t.clientX - start.x), dy = Math.abs(t.clientY - start.y);
+        if (dx < 4 && dy < 4) return;
+        start.lock = dy > dx;
+      }
+      if (start.lock && e.cancelable) e.preventDefault();
+    };
+    const end = () => { start = null; };
+    el.addEventListener("touchstart", down, { passive: true });
+    el.addEventListener("touchmove", move, { passive: false });
+    el.addEventListener("touchend", end);
+    el.addEventListener("touchcancel", end);
+    return () => {
+      el.removeEventListener("touchstart", down);
+      el.removeEventListener("touchmove", move);
+      el.removeEventListener("touchend", end);
+      el.removeEventListener("touchcancel", end);
+    };
+  }, [draggable]);
+
   const yAxisW = compact ? 0 : 28;
 
   return (
-    <div className="relative select-none">
+    <div ref={root} className="relative select-none">
       <div className="flex">
         {/* Y axis */}
         {!compact && (
@@ -276,12 +313,12 @@ function LineHandle({ line, max, ceiling, onLine, dragging, setDragging, stepFro
         if (e.key === "ArrowUp" || e.key === "PageUp") { e.preventDefault(); onLine(Math.min(ceiling, line + step)); }
         if (e.key === "ArrowDown" || e.key === "PageDown") { e.preventDefault(); onLine(Math.max(0.5, line - step)); }
       }}
-      onPointerDown={(e) => { e.preventDefault(); (e.currentTarget as Element).setPointerCapture(e.pointerId); start.current = { y: e.clientY, line }; setDragging(true); }}
-      onPointerMove={(e) => dragging && start.current && stepFrom(start.current, e.clientY)}
+      onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); (e.currentTarget as Element).setPointerCapture(e.pointerId); start.current = { y: e.clientY, line }; setDragging(true); }}
+      onPointerMove={(e) => { if (start.current) { e.stopPropagation(); stepFrom(start.current, e.clientY); } }}
       onPointerUp={() => { start.current = null; setDragging(false); }}
       onPointerCancel={() => { start.current = null; setDragging(false); }}
       className={cn(
-        "pointer-events-auto absolute right-0 flex -translate-y-1/2 cursor-ns-resize items-center gap-1 rounded-full bg-accent text-accent-ink shadow-[0_2px_10px_rgb(0_0_0/0.35)] outline-none focus-visible:ring-2 focus-visible:ring-ink",
+        "pointer-events-auto absolute right-0 flex -translate-y-1/2 cursor-ns-resize before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] items-center gap-1 rounded-full bg-accent text-accent-ink shadow-[0_2px_10px_rgb(0_0_0/0.35)] outline-none focus-visible:ring-2 focus-visible:ring-ink",
         compact ? "h-5 px-1.5 text-[10px]" : "h-7 px-2 text-xs",
         dragging && "scale-105",
       )}
