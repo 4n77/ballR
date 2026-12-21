@@ -17,6 +17,7 @@ import { fairOdds, lineProbs, modelLine, summarise, yesProbs, type GameRecord } 
 import { NBA_MARKETS, NBA_MARKET_MAP, NBA_STATS, DVP_STATS } from "./markets";
 import { NBA_TEAMS, VENUES, headshotUrl } from "./teams";
 import { hitRates } from "../../derive";
+import { getInjuryReport } from "./injuries";
 
 /* ---------------------------------------------------------------- file format */
 
@@ -522,8 +523,13 @@ export async function getDepthChart(teamId: string, gameId?: string): Promise<De
   }
   const base = (c: Cand) => 0.6 * c.l10 + 0.4 * c.season;
   const rotation = [...cands.values()].filter((c) => c.played >= 2 && base(c) >= 8);
-  const out = rotation.filter((c) => c.missed >= 2);
-  const active = rotation.filter((c) => c.missed < 2);
+  // The official report decides when the team has filed one: OUT is out, anyone else listed or
+  // missing from it plays. Without a report, two straight missed games counts as out.
+  const report = await getInjuryReport();
+  const filed = !!report?.teams.includes(teamId);
+  const isOut = (c: Cand) => (filed ? report!.players[c.id]?.status === "Out" : c.missed >= 2);
+  const out = rotation.filter(isOut);
+  const active = rotation.filter((c) => !isOut(c));
 
   // Starters: start rate when playing, then minutes.
   const startRate = (c: Cand) => c.starts / Math.max(1, c.played);

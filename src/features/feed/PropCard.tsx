@@ -3,13 +3,13 @@ import { useNavigate } from "react-router-dom";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { formatLine, formatOdds, ordinal, signed, tipOff } from "@/lib/format";
-import { GradeBadge, Num, rankText } from "@/components/ui";
+import { GradeBadge, InjuryTag, Num, rankText } from "@/components/ui";
 import { PlayerFace } from "@/components/media";
 import { playerHref } from "@/lib/links";
 import { HitStrip, rateTone } from "./HitStrip";
 import { sideRate, useSide } from "@/store/side";
 import { FavStar, OddsButtons } from "./OddsButtons";
-import { useAdapter, useHeadline } from "@/data/hooks";
+import { useAdapter, useHeadline, useInjuries } from "@/data/hooks";
 import { useSettings, useTimeZone } from "@/store/settings";
 import { useFeed } from "@/store/feed";
 import type { MarketDef, Prop, Slate } from "@/data/types";
@@ -59,6 +59,7 @@ export const PropCard = memo(function PropCard({ prop, slate, market }: { prop: 
   const adapter = useAdapter();
   const headline = useHeadline();
   const tz = useTimeZone();
+  const injuries = useInjuries();
   const fmt = useSettings((s) => s.oddsFormat);
   const price = headline(prop);
   const side = useSide((s) => s.side);
@@ -91,7 +92,10 @@ export const PropCard = memo(function PropCard({ prop, slate, market }: { prop: 
         <div className="flex min-w-0 items-center gap-3">
           <PlayerFace player={player} team={team} size={40} />
           <div className="min-w-0 flex-1">
-            <div className="truncate text-[15px] leading-5 text-ink">{player.name}</div>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span className="truncate text-[15px] leading-5 text-ink">{player.name}</span>
+              <InjuryTag injury={injuries?.players[player.id]} tiny />
+            </div>
             <div className="truncate text-xs text-ink-3">
               {team.abbr} {home ? "v" : "@"} {opp.abbr} · {player.position} · {tipOff(game.startsAt, tz)}
             </div>

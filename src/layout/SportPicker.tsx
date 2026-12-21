@@ -1,6 +1,7 @@
 import { Lock } from "lucide-react";
 import { Sheet } from "@/components/Sheet";
 import { SPORTS } from "@/data/sports";
+import { SportLogo } from "@/components/SportLogo";
 import { useSettings } from "@/store/settings";
 import { useUi } from "@/store/ui";
 import { cn } from "@/lib/cn";
@@ -29,7 +30,7 @@ export function SportPicker() {
                 !live && "border-line bg-card opacity-45",
               )}
             >
-              <span className="text-lg text-ink">{s.short}</span>
+              <span className="flex items-center justify-between gap-2"><span className="text-lg text-ink">{s.short}</span><SportLogo sport={s} size={30} /></span>
               <span className="flex items-center justify-between">
                 <span className="text-xs text-ink-3">{s.name}</span>
                 {live ? (

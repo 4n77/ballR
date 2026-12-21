@@ -3,8 +3,8 @@ import { Link } from "react-router-dom";
 import { PlayerFace } from "@/components/media";
 import { playerHref } from "@/lib/links";
 import { useView } from "../view";
-import { Card, Empty, Num, Segmented, SectionHeader, Skeleton } from "@/components/ui";
-import { useAdapter, useAsync, useSlate } from "@/data/hooks";
+import { Card, Empty, InjuryTag, Num, Segmented, SectionHeader, Skeleton } from "@/components/ui";
+import { useAdapter, useAsync, useInjuries, useSlate } from "@/data/hooks";
 import { useTimeZone } from "@/store/settings";
 import { ordinal, shortDate, shortName } from "@/lib/format";
 import { cn } from "@/lib/cn";
@@ -27,6 +27,7 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
     [side],
   );
 
+  const injuries = useInjuries();
   const teams = slate?.teams ?? {};
   const players = slate?.players ?? {};
 
@@ -78,12 +79,16 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
             const body = (
               <>
                 <PlayerFace player={p} team={teams[p?.teamId ?? ""]} size={28} badge={false} />
-                <span className="min-w-0">
+                <span className="min-w-0 flex-1">
                   <span className={cn("block truncate text-sm leading-tight", me || off ? "text-accent" : "text-ink")}>{p ? shortName(p.name) : id}</span>
                   <span className="block text-[11px] leading-tight text-ink-3">
                     <Num>{`${dp.min} min`}</Num>
-                    {dp.missed === 1 ? <span className="text-warn"> · missed last</span> : null}
+                    {!injuries?.players[id] && dp.missed === 1 ? <span className="text-warn"> · missed last</span> : null}
                   </span>
+                  <span className="mt-1 block h-1 w-full max-w-[96px] overflow-hidden rounded-full bg-card-3" title={`${dp.min} of 48 minutes`}>
+                    <span className={cn("block h-full rounded-full", injuries?.players[id]?.status === "Out" ? "bg-neg" : "bg-accent")} style={{ width: `${Math.min(100, (dp.min / 48) * 100)}%` }} />
+                  </span>
+                  {injuries?.players[id] && <span className="mt-1 block"><InjuryTag injury={injuries.players[id]} /></span>}
                 </span>
               </>
             );
@@ -116,12 +121,23 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
                 </div>
               )}
               {d.out.length > 0 && (
-                <div className="border-b border-line px-4 py-2.5 text-xs">
-                  <span className="text-warn">Out recently (games missed): </span><span className="text-ink-2">{names(d.out, false)}</span>
+                <div className="flex flex-wrap items-center gap-x-1 gap-y-1.5 border-b border-line px-4 py-2.5 text-xs">
+                  <span className="text-warn">Out: </span>
+                  {d.out.map((x, i) => {
+                    const p = players[x.id];
+                    const inj = injuries?.players[x.id];
+                    return (
+                      <span key={x.id} className="inline-flex items-center gap-1 text-ink-2">
+                        {p ? shortName(p.name) : x.id}
+                        {inj ? <InjuryTag injury={inj} /> : <span className="text-ink-3">({x.missed} missed)</span>}
+                        {i < d.out.length - 1 && <span className="mr-1">,</span>}
+                      </span>
+                    );
+                  })}
                 </div>
               )}
               <p className="px-4 py-2.5 text-[11px] text-ink-3">
-                Starters and minutes from the last 10 games. Minutes: projected, with players out shared out
+                Starters and minutes from the last 10 games{injuries?.teams.includes(side) ? <>, with the official injury report ({injuries.report})</> : null}. Minutes: projected, with players out shared out
                 {d.spread !== null ? <>. Spread <Num>{`${d.spread > 0 ? "+" : ""}${d.spread}`}</Num>{d.estimated ? " (est.)" : ""}{d.blowout ? ": starters trimmed for blowout risk" : ": no blowout adjustment"}</> : null}.
               </p>
             </div>

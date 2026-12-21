@@ -8,6 +8,9 @@ export interface SportMeta {
   name: string;
   short: string;
   status: "live" | "soon";
+  /** League logo, if there is one; the emoji stands in otherwise. */
+  logo?: string;
+  emoji: string;
 }
 
 export type BookId = string;
@@ -302,4 +305,20 @@ export interface ShotData {
   players: Record<string, PlayerShots>;
   teams: Record<string, TeamShots>;
   play: { types: string[]; players: Record<string, (PlayRow | null)[]>; teams: Record<string, (PlayRow | null)[]> } | null;
+}
+
+export type InjuryStatus = "Out" | "Doubtful" | "Questionable" | "Probable";
+export interface Injury {
+  status: InjuryStatus;
+  /** As the report gives it, e.g. "Left Ankle; Sprain" or "G League - Two-Way". */
+  reason: string;
+  /** Short form for tags, e.g. "Ankle". */
+  short: string;
+}
+export interface InjuryReport {
+  /** When the league published it, e.g. "2026-12-21 05:30PM ET". */
+  report: string;
+  players: Record<string, Injury>;
+  /** Teams that have submitted their report. */
+  teams: string[];
 }

@@ -66,3 +66,9 @@ export function useHeadline() {
     return pick;
   };
 }
+
+/** The official injury report for the current sport, or null when there is none. */
+export function useInjuries() {
+  const adapter = useAdapter();
+  return useAsync(() => adapter.getInjuryReport?.() ?? Promise.resolve(null), [adapter.sport]).data;
+}

@@ -23,6 +23,8 @@
   --neg-soft: rgb(239 90 76 / 0.14);
   --warn: #d9973a;
   --warn-soft: rgb(217 151 58 / 0.16);
+  --yellow: #f0c94c;
+  --yellow-soft: rgb(240 201 76 / 0.16);
   --scrim: rgb(0 0 0 / 0.64);
   --shadow-sheet: 0 -1px 0 var(--line);
 }
@@ -48,6 +50,8 @@
   --neg-soft: rgb(198 59 50 / 0.1);
   --warn: #b06d10;
   --warn-soft: rgb(176 109 16 / 0.12);
+  --yellow: #9a7400;
+  --yellow-soft: rgb(154 116 0 / 0.13);
   --scrim: rgb(20 20 15 / 0.32);
   --shadow-sheet: 0 -8px 32px rgb(0 0 0 / 0.08);
 }
@@ -73,6 +77,8 @@
   --color-neg-soft: var(--neg-soft);
   --color-warn: var(--warn);
   --color-warn-soft: var(--warn-soft);
+  --color-yellow: var(--yellow);
+  --color-yellow-soft: var(--yellow-soft);
 
   /* Type scale (one family, one weight: hierarchy comes from size, colour, tracking) */
   --text-2xs: 0.6875rem;

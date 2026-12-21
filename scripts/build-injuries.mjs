@@ -116,7 +116,8 @@ async function rows(buf) {
     if (!cols) continue;
     // Leave out the title above the header and the "Page 1 of 11" footer.
     const pageWord = items.find((i, n) => i.s === "Page" && items[n + 2]?.s === "of");
-    const body = items.filter((i) => i.y < headY - 2 && !(pageWord && Math.abs(i.y - pageWord.y) < 2));
+    const title = items.find((i, n) => i.s === "Injury" && items[n + 1]?.s.startsWith("Report"));
+    const body = items.filter((i) => i.y < headY - 2 && !(pageWord && Math.abs(i.y - pageWord.y) < 2) && !(title && Math.abs(i.y - title.y) < 2));
     // Group into lines by y.
     body.sort((a, b) => b.y - a.y || a.x - b.x);
     const lines = [];
@@ -149,7 +150,7 @@ const flip = (s) => {
 };
 
 // "Injury/Illness - Left Ankle; Sprain" -> "Left Ankle; Sprain"
-const cleanReason = (r) => r.replace(/\s+/g, " ").replace(/^Injury\/Illness\s*-\s*/i, "").trim();
+const cleanReason = (r) => r.replace(/\s+/g, " ").replace(/(\w)- (\w)/g, "$1-$2").replace(/^Injury\/Illness\s*-\s*/i, "").trim();
 
 async function main() {
   const snap = JSON.parse(await readFile(SNAP, "utf8"));

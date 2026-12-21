@@ -2,10 +2,10 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Star } from "lucide-react";
 import { ThemeToggle } from "@/layout/AppShell";
-import { Card, Empty, IconButton, Num, PANEL, Skeleton, rankText } from "@/components/ui";
+import { Card, Empty, IconButton, InjuryTag, Num, PANEL, Skeleton, rankText } from "@/components/ui";
 import { PlayerFace, TeamLogo } from "@/components/media";
 import { UnderlineTabs } from "@/components/Tabs";
-import { useAdapter, useAsync, useHeadline, useMarkets, useSlate } from "@/data/hooks";
+import { useAdapter, useAsync, useHeadline, useInjuries, useMarkets, useSlate } from "@/data/hooks";
 import { useFavourites } from "@/store/favourites";
 import { useTimeZone } from "@/store/settings";
 import { useUi } from "@/store/ui";
@@ -110,6 +110,7 @@ export function PlayerPage() {
 
 function Report({ data }: { data: PlayerDetail }) {
   const tz = useTimeZone();
+  const injuries = useInjuries();
   const adapter = useAdapter();
   const { byId, all } = useMarkets();
   const { data: slate } = useSlate();
@@ -216,7 +217,10 @@ function Report({ data }: { data: PlayerDetail }) {
         <header className="flex items-center gap-3 px-4 pt-4 pb-3">
           <PlayerFace player={player} team={team} size={56} />
           <div className="min-w-0">
-            <h1 className="truncate text-2xl leading-tight tracking-[-0.01em] text-ink sm:text-4xl">{player.name}</h1>
+            <div className="flex min-w-0 items-center gap-2">
+              <h1 className="truncate text-2xl leading-tight tracking-[-0.01em] text-ink sm:text-4xl">{player.name}</h1>
+              <InjuryTag injury={injuries?.players[player.id]} />
+            </div>
             <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-sm text-ink-2">
               <span className="text-ink-3">{team.abbr} · {player.position}</span>
               <span className="text-ink-3">·</span>

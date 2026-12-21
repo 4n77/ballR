@@ -7,6 +7,7 @@ import { useSettings } from "@/store/settings";
 import { useSlip } from "@/store/slip";
 import { useUi } from "@/store/ui";
 import { SPORTS } from "@/data/sports";
+import { SportLogo } from "@/components/SportLogo";
 import { IconButton } from "@/components/ui";
 import { cn } from "@/lib/cn";
 
@@ -35,10 +36,10 @@ function SportPill() {
   return (
     <button
       onClick={() => open("sport")}
-      className="inline-flex h-9 items-center gap-2 rounded-md border border-line bg-card pr-2.5 pl-3 text-sm text-ink transition-colors hover:border-line-2"
+      className="inline-flex h-9 items-center gap-2 rounded-md border border-line bg-card pr-2.5 pl-2.5 text-sm text-ink transition-colors hover:border-line-2"
       aria-label={`Sport: ${meta.short}. Change sport`}
     >
-      <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+      <SportLogo sport={meta} size={18} />
       {meta.short}
       <ChevronDown size={14} className="text-ink-3" />
     </button>

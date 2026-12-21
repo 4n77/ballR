@@ -1,5 +1,5 @@
 import type {
-  Absence, Bookmaker, ShotData, Defender, DepthChart, DvpGroupBy, DvpRow, DvpTeamRow, GameOdds, MarketDef, PlayerDetail, RankingRow, SimilarRow, Slate, SportId, TeamContext,
+  Absence, Bookmaker, ShotData, InjuryReport, Defender, DepthChart, DvpGroupBy, DvpRow, DvpTeamRow, GameOdds, MarketDef, PlayerDetail, RankingRow, SimilarRow, Slate, SportId, TeamContext,
 } from "../types";
 
 /**
@@ -42,4 +42,6 @@ export interface SportAdapter {
   getGameOdds(gameId: string): Promise<GameOdds | null>;
   /** Shot locations, shot types and play types for the season. Null when the sport or the build has none. */
   getShotData(): Promise<ShotData | null>;
+  /** The league's official injury report, matched to players. Null when there is none for now. */
+  getInjuryReport?(): Promise<InjuryReport | null>;
 }

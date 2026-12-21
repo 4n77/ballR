@@ -1,7 +1,7 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/cn";
-import type { Grade } from "@/data/types";
+import type { Grade, Injury, InjuryStatus } from "@/data/types";
 
 /* Tabular figures. The font has no tnum feature, so each digit sits in a fixed-width cell. */
 export function Num({ children, className }: { children: ReactNode; className?: string }) {
@@ -323,4 +323,37 @@ export function Empty({ title, body, action }: { title: string; body?: string; a
 
 export function Skeleton({ className }: { className?: string }) {
   return <div className={cn("animate-pulse rounded-md bg-card-2", className)} />;
+}
+
+const INJURY_TAG: Record<InjuryStatus, { full: string; short: string; cls: string; box: string }> = {
+  Out: { full: "OUT", short: "O", cls: "bg-neg-soft text-neg", box: "bg-neg" },
+  Doubtful: { full: "DOUBT", short: "D", cls: "bg-neg-soft text-neg", box: "bg-neg" },
+  Questionable: { full: "QUES", short: "Q", cls: "bg-yellow-soft text-yellow", box: "bg-yellow" },
+  Probable: { full: "PROB", short: "P", cls: "bg-pos-soft text-pos", box: "bg-pos" },
+};
+
+/** Square with a white plus, in the status colour. */
+export function InjuryCross({ status, size = 12 }: { status: InjuryStatus; size?: number }) {
+  return (
+    <span aria-hidden className={cn("relative inline-block shrink-0 rounded-[2px]", INJURY_TAG[status].box)} style={{ width: size, height: size }}>
+      <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white" style={{ width: size * 0.6, height: Math.max(1.5, size * 0.18) }} />
+      <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white" style={{ height: size * 0.6, width: Math.max(1.5, size * 0.18) }} />
+    </span>
+  );
+}
+
+/** Status from the official injury report: OUT and DOUBT red, QUES yellow, PROB green. */
+export function InjuryTag({ injury, reason = true, tiny }: { injury: Injury | undefined | null; reason?: boolean; tiny?: boolean }) {
+  if (!injury) return null;
+  const t = INJURY_TAG[injury.status];
+  return (
+    <span
+      title={`${injury.status}${injury.reason ? `: ${injury.reason}` : ""}`}
+      className={cn("inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[4px] tracking-wider", tiny ? "h-4 px-1 text-[9px]" : "h-5 px-1.5 text-[10px]", t.cls)}
+    >
+      <InjuryCross status={injury.status} size={tiny ? 10 : 12} />
+      {tiny ? t.short : t.full}
+      {reason && injury.short && <span className="tracking-normal opacity-85">· {injury.short}</span>}
+    </span>
+  );
 }

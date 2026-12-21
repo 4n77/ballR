@@ -1,5 +1,5 @@
-import { AbsentTag, Card, Empty, Num, Skeleton } from "@/components/ui";
-import { useAdapter, useAsync, useSlate } from "@/data/hooks";
+import { AbsentTag, Card, Empty, InjuryTag, Num, Skeleton } from "@/components/ui";
+import { useAdapter, useAsync, useInjuries, useSlate } from "@/data/hooks";
 import { useTimeZone } from "@/store/settings";
 import { shortDate, shortName, signed } from "@/lib/format";
 import { cn } from "@/lib/cn";
@@ -16,6 +16,8 @@ export function InjuriesSection({ data }: { data: PlayerDetail }) {
   const { data: slate } = useSlate();
   const tz = useTimeZone();
   const view = useView();
+  const injuries = useInjuries();
+  const order = ["Out", "Doubtful", "Questionable", "Probable"];
   const reports = useAsync(
     () => Promise.all([adapter.getAbsences(data.team.id), adapter.getAbsences(data.opponent.id)]),
     [data.team.id, data.opponent.id],
@@ -23,8 +25,43 @@ export function InjuriesSection({ data }: { data: PlayerDetail }) {
 
   return (
     <>
+      {[data.team, data.opponent].map((team) => {
+        const listed = Object.entries(injuries?.players ?? {})
+          .filter(([id]) => slate?.players[id]?.teamId === team.id)
+          .sort((a, b) => order.indexOf(a[1].status) - order.indexOf(b[1].status));
+        const filed = injuries?.teams.includes(team.id);
+        return (
+          <Card key={`r-${team.id}`}>
+            <div className="flex items-baseline justify-between gap-2 px-4 pt-3.5 pb-2.5">
+              <h3 className="text-base text-ink">{team.abbr} injury report</h3>
+              <span className="text-right text-xs text-ink-3">{injuries ? `NBA official · ${injuries.report}` : "NBA official"}</span>
+            </div>
+            {!injuries || !filed ? (
+              <div className="border-t border-line px-4 py-4 text-sm text-ink-3">{injuries ? "Not submitted yet for this game." : "No current report."}</div>
+            ) : listed.length === 0 ? (
+              <div className="border-t border-line px-4 py-4 text-sm text-ink-3">Nobody listed.</div>
+            ) : (
+              <ul className="border-t border-line">
+                {listed.map(([id, inj]) => {
+                  const p = slate?.players[id];
+                  return (
+                    <li key={id} className="flex items-center gap-3 border-b border-line px-4 py-2.5 last:border-b-0">
+                      <PlayerFace player={p} team={team} size={32} />
+                      <div className="min-w-0 flex-1">
+                        <div className={cn("truncate text-sm", id === data.player.id ? "text-accent" : "text-ink")}>{p?.name ?? id}</div>
+                        <div className="truncate text-xs text-ink-3">{inj.reason || inj.status}</div>
+                      </div>
+                      <InjuryTag injury={inj} reason={false} />
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Card>
+        );
+      })}
       <p className="px-4 pb-2.5 text-xs text-ink-3">
-        Missing from recent box scores. Not an official injury report.
+        Missing from recent box scores, and what it did to teammates' usage.
       </p>
       {[data.team, data.opponent].map((team, idx) => (
         <Card key={team.id}>
@@ -55,7 +92,7 @@ export function InjuriesSection({ data }: { data: PlayerDetail }) {
                           <Num>{a.minutes.toFixed(1)}</Num> min a game{a.lastPlayed ? <> · last played {shortDate(a.lastPlayed, tz)}</> : null}
                         </div>
                       </div>
-                      <AbsentTag missed={a.missed} />
+                      {injuries?.players[a.playerId] ? <InjuryTag injury={injuries.players[a.playerId]} /> : <AbsentTag missed={a.missed} />}
                     </div>
                     {mate && (
                       <button
