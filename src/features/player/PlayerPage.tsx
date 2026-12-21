@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Columns2, GitCompareArrows, HeartPulse, ListOrdered, Percent, Shield, Star, Swords, Target, Trophy, Users } from "lucide-react";
 import { ThemeToggle } from "@/layout/AppShell";
@@ -131,7 +131,16 @@ function Report({ data }: { data: PlayerDetail }) {
     return modelLine(data.games.filter((g) => g.season === "current").map((g) => market.value(g.stats)));
   }, [market, prop, data.games]);
   const urlLine = Number.parseFloat(params.get("line") ?? "");
-  const line = market.kind === "yesno" ? 0.5 : clampLine(Number.isFinite(urlLine) ? urlLine : defaultLine, market.max);
+  // While the line is being dragged it lives in state; the URL catches up once it settles.
+  // Writing the URL on every step trips Safari's limit on history updates and freezes the drag.
+  const [live, setLive] = useState<{ market: string; line: number } | null>(null);
+  const lineTimer = useRef<number | undefined>(undefined);
+  const liveLine = live?.market === marketId ? live.line : null;
+  const line = market.kind === "yesno" ? 0.5 : clampLine(liveLine ?? (Number.isFinite(urlLine) ? urlLine : defaultLine), market.max);
+  useEffect(() => {
+    setLive(null);
+    return () => window.clearTimeout(lineTimer.current);
+  }, [marketId]);
   const side = useSide((s) => s.side);
   const setSide = useSide((s) => s.setSide);
 
@@ -173,7 +182,12 @@ function Report({ data }: { data: PlayerDetail }) {
     const { pool, games } = applyFilter(data.games, filter, ctx);
     return {
       ...ctx, data, market, prop, line, defaultLine, filter, pool, games, teams, players, statLabel,
-      setLine: (n) => { const c = clampLine(n, market.max); update({ line: c === defaultLine ? null : String(c) }); },
+      setLine: (n) => {
+        const c = clampLine(n, market.max);
+        setLive({ market: market.id, line: c });
+        window.clearTimeout(lineTimer.current);
+        lineTimer.current = window.setTimeout(() => update({ line: c === defaultLine ? null : String(c) }), 500);
+      },
       patch: (p) => patchStore(player.id, p),
       reset: () => resetStore(player.id),
       toggleWithout: (pid) => {

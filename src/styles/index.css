@@ -117,6 +117,8 @@ html {
   color: var(--text);
   -webkit-tap-highlight-color: transparent;
 }
+/* Nothing may widen the page: on a phone that lets it slide sideways and crops the right edge. */
+html, body { overflow-x: clip; }
 body {
   min-height: 100dvh;
   background: var(--bg);

@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { BarChart3, Bookmark, BookmarkCheck, Layers, LineChart, Minus, Plus, RotateCcw, SlidersHorizontal, Sigma, X } from "lucide-react";
+import { BarChart3, Bookmark, BookmarkCheck, Layers, LineChart, Minus, Plus, RotateCcw, Shield, SlidersHorizontal, Sigma, X } from "lucide-react";
 import { Num, PANEL, Segmented, StrengthTag, strengthFromRank } from "@/components/ui";
 import { useAdapter, useAsync } from "@/data/hooks";
 import { ordinal } from "@/lib/format";
@@ -77,6 +77,29 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
 
   const overlayOn = prefs.type !== "dist" && prefs.overlays.length > 0;
 
+  // Defence line: what each opponent allows this stat to his position group, scaled to his own
+  // season average so it sits on the bars' scale. Above his average = a softer defence than usual.
+  const adapter = useAdapter();
+  const group = ["G", "F", "C"].includes(v.data.player.position[0]) ? v.data.player.position[0] : "G";
+  const dvp = useAsync(() => (prefs.def && !yes ? adapter.getDvpTable("pos", group, "szn") : Promise.resolve(null)), [prefs.def, yes, group]);
+  const def = useMemo(() => {
+    if (!dvp.data?.length) return null;
+    const rows = dvp.data.map((r) => {
+      const x = market.value(Object.fromEntries(Object.entries(r.stats).map(([k, s]) => [k, s.allowed])));
+      return { id: r.teamId, allowed: Number.isFinite(x) ? x : 0 };
+    });
+    const lg = rows.reduce((a, r) => a + r.allowed, 0) / rows.length;
+    if (!lg) return null;
+    const asc = rows.slice().sort((a, b) => a.allowed - b.allowed).map((r) => r.id);
+    const season = v.data.games.filter((g) => g.season === "current").map((g) => market.value(g.stats));
+    const base = season.length ? season.reduce((a, b) => a + b, 0) / season.length : sum.avg;
+    const byTeam = new Map(rows.map((r) => [r.id, { allowed: r.allowed, rel: r.allowed / lg, rank: asc.indexOf(r.id) + 1 }]));
+    return { base, byTeam };
+  }, [dvp.data, market, v.data.games, sum.avg]);
+  const defOn = prefs.def && !yes && prefs.type !== "dist" && !!def;
+  const groupName = { G: "guards", F: "forwards", C: "centres" }[group];
+  const tonightDef = def?.byTeam.get(v.data.opponent.id);
+
   return (
     <div className="space-y-3">
       {/* Pick: side, line, price */}
@@ -135,8 +158,18 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
           >
             <SlidersHorizontal size={14} /> Filters{chips.length ? <span className="text-accent">{chips.length}</span> : null}
           </button>
-          <span className="text-xs text-ink-3"><Num>{`${games.length}/${pool.length}`}</Num> games</span>
+          <span className="text-xs whitespace-nowrap text-ink-3"><Num>{`${games.length}/${pool.length}`}</Num>{prefs.def ? "" : " games"}</span>
           <div className="ml-auto flex items-center gap-1.5">
+            {!yes && prefs.type !== "dist" && (
+              <button
+                onClick={() => prefs.set({ def: !prefs.def })}
+                aria-pressed={prefs.def}
+                aria-label="Show opponents' defence on the chart"
+                className={cn("inline-flex h-8 items-center gap-1 rounded-[6px] border px-2 text-xs transition-colors", prefs.def ? "border-yellow bg-yellow-soft text-yellow" : "border-line-2 text-ink-2 hover:text-ink")}
+              >
+                <Shield size={13} /> Def
+              </button>
+            )}
             <button
               onClick={() => setOptions(!options)}
               aria-expanded={options}
@@ -251,7 +284,17 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
               avg={yes ? undefined : sum.avg}
               selected={sel}
               onSelect={setSel}
-              layers={overlayOn ? () => prefs.overlays.map((o) => {
+              layers={overlayOn || defOn ? (max: number) => [...(defOn && def ? [
+                <polyline
+                  key="def"
+                  fill="none"
+                  style={{ stroke: "var(--yellow)" }}
+                  strokeWidth="2.5"
+                  strokeLinejoin="round"
+                  vectorEffect="non-scaling-stroke"
+                  points={chronological.map((g, i) => `${i + 0.5},${100 - (((def.byTeam.get(g.opp)?.rel ?? 1) * def.base) / max) * 100}`).join(" ")}
+                />,
+              ] : []), ...(overlayOn ? prefs.overlays.map((o) => {
                 const ov = chronological.map((g) => overlayValue(o, g, v.oppRank));
                 const top = o === "dvp" ? 30 : Math.max(1, ...ov) * 1.1;
                 return (
@@ -266,8 +309,17 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
                     points={ov.map((x, i) => `${i + 0.5},${100 - (x / top) * 100}`).join(" ")}
                   />
                 );
-              }) : undefined}
+              }) : [])] : undefined}
             />
+          )}
+          {defOn && def && games.length > 0 && (
+            <p className="mt-2 flex items-start gap-2 text-[11px] leading-snug text-ink-3">
+              <span aria-hidden className="mt-1.5 h-0.5 w-4 shrink-0 rounded-full bg-yellow" />
+              <span>
+                Def: what each opponent allows {groupName} in {market.short}, set against his <Num>{def.base.toFixed(1)}</Num> average. Higher is softer.
+                {tonightDef ? <> {v.data.opponent.abbr} allows <Num className="text-ink-2">{tonightDef.allowed.toFixed(1)}</Num> a game, <span className="text-ink-2">{rankWords(tonightDef.rank, def.byTeam.size)}</span>.</> : null}
+              </span>
+            </p>
           )}
           {selected && <GameDetail g={selected} tz={tz} onClose={() => setSel(null)} />}
         </div>
@@ -285,6 +337,9 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
     </div>
   );
 }
+
+/** Rank 1 allows the least: "3rd toughest of 30", or from the other end "2nd softest of 30". */
+const rankWords = (rank: number, n: number) => (rank <= n / 2 ? `${ordinal(rank)} toughest of ${n}` : `${ordinal(n + 1 - rank)} softest of ${n}`);
 
 /**
  * How the opponent defends this stat against his position: amount allowed, league rank and
@@ -317,7 +372,7 @@ function MatchupStrip() {
       </div>
       <p className="mt-1.5 text-xs text-ink-2">
         {row ? <>Allows <Num>{row.allowed.toFixed(1)}</Num> {statName} a game{vs !== null && vs !== 0 ? <>, <span className={vs > 0 ? "text-pos" : "text-neg"}><Num>{`${Math.abs(vs)}%`}</Num> {vs > 0 ? "more" : "less"}</span> than average</> : null}. </> : null}
-        <span className="text-ink-3"><Num>{ordinal(rank)}</Num> of 30 (30th softest).</span>{" "}
+        <span className="text-ink-3"><Num>{rankWords(rank, 30)}</Num>.</span>{" "}
         <span className={helps ? "text-pos" : hurts ? "text-neg" : "text-ink-2"}>{verdict}.</span>
       </p>
     </div>

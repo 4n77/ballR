@@ -39,7 +39,9 @@ interface ChartPrefs {
   overlays: Overlay[];
   presets: ChartPreset[];
   teammateMinutes: number;
-  set: (p: Partial<Pick<ChartPrefs, "type" | "overlays" | "teammateMinutes">>) => void;
+  /** Draw the opponents' defence against this stat on the chart. */
+  def: boolean;
+  set: (p: Partial<Pick<ChartPrefs, "type" | "overlays" | "teammateMinutes" | "def">>) => void;
   toggleOverlay: (o: Overlay) => void;
   savePreset: (p: ChartPreset) => void;
   deletePreset: (name: string) => void;
@@ -52,6 +54,7 @@ export const useChartPrefs = create<ChartPrefs>()(
       overlays: [],
       presets: [],
       teammateMinutes: 15,
+      def: false,
       set: (p) => set(p),
       toggleOverlay: (o) => {
         const has = get().overlays.includes(o);
@@ -60,6 +63,6 @@ export const useChartPrefs = create<ChartPrefs>()(
       savePreset: (p) => set({ presets: [...get().presets.filter((x) => x.name !== p.name), p] }),
       deletePreset: (name) => set({ presets: get().presets.filter((x) => x.name !== name) }),
     }),
-    { name: "ballr.chart", version: 1, partialize: ({ type, overlays, presets, teammateMinutes }) => ({ type, overlays, presets, teammateMinutes }) },
+    { name: "ballr.chart", version: 1, partialize: ({ type, overlays, presets, teammateMinutes, def }) => ({ type, overlays, presets, teammateMinutes, def }) },
   ),
 );
