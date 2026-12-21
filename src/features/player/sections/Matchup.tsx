@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { Minus, Plus } from "lucide-react";
 import { PlayerFace } from "@/components/media";
 import { playerHref } from "@/lib/links";
 import { useView } from "../view";
@@ -79,11 +80,12 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
             const wo = view.filter.without.includes(id);
             const inj = injuries?.players[id];
             const href = p ? playerHref(adapter.sport, p, { market: view.market.id }) : null;
-            // Off, then games with him, then games without him, then off again.
-            const cycle = () => {
+            // + shows only games with him, - only games without him; tapping the lit one clears it.
+            const set = (mode: "with" | "without") => {
               const f = view.filter;
               const rest = { with: f.with.filter((x) => x !== id), without: f.without.filter((x) => x !== id) };
-              view.patch(w ? { ...rest, without: [...rest.without, id] } : wo ? rest : { ...rest, with: [...rest.with, id] });
+              const on = mode === "with" ? w : wo;
+              view.patch(on ? rest : { ...rest, [mode]: [...rest[mode], id] });
             };
             const Go = ({ className, children }: { className?: string; children: React.ReactNode }) =>
               href && !me ? <Link to={href} className={cn(className, "hover:opacity-80")}>{children}</Link> : <span className={className}>{children}</span>;
@@ -92,16 +94,25 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
                 <div className="flex w-full items-center justify-between gap-1">
                   <Go className="shrink-0 rounded-full"><PlayerFace player={p} team={teams[p?.teamId ?? ""]} size={28} badge={false} /></Go>
                   {mate && (
-                    <button
-                      onClick={cycle}
-                      aria-label={w ? `Showing games with ${p?.name}. Switch to without` : wo ? `Showing games without ${p?.name}. Clear` : `Show games with ${p?.name}`}
-                      className={cn(
-                        "h-6 shrink-0 rounded-[5px] border px-1.5 text-[10px] leading-none font-semibold transition-colors",
-                        w ? "border-pos bg-pos-soft text-pos" : wo ? "border-neg bg-neg-soft text-neg" : "border-line-2 text-ink-3 hover:text-ink",
-                      )}
-                    >
-                      {w ? "W" : wo ? "WO" : "W/WO"}
-                    </button>
+                    <span className="flex shrink-0 gap-1">
+                      {(["with", "without"] as const).map((m) => {
+                        const on = m === "with" ? w : wo;
+                        return (
+                          <button
+                            key={m}
+                            onClick={() => set(m)}
+                            aria-pressed={on}
+                            aria-label={on ? `Clear games ${m} ${p?.name}` : `Show games ${m} ${p?.name}`}
+                            className={cn(
+                              "flex h-6 w-6 items-center justify-center rounded-[5px] border transition-colors",
+                              on ? (m === "with" ? "border-pos bg-pos-soft text-pos" : "border-neg bg-neg-soft text-neg") : "border-line-2 text-ink-3 hover:text-ink",
+                            )}
+                          >
+                            {m === "with" ? <Plus size={13} strokeWidth={2.5} /> : <Minus size={13} strokeWidth={2.5} />}
+                          </button>
+                        );
+                      })}
+                    </span>
                   )}
                 </div>
                 <Go className="mt-1 block w-full min-w-0">
@@ -150,7 +161,7 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
                 </div>
               )}
               <p className="px-4 py-2.5 text-[11px] text-ink-3">
-                Starters and minutes from the last 10 games{injuries?.teams.includes(side) ? <>, with the official injury report ({injuries.report})</> : null}. Tap a player for his page; W/WO filters the chart to games with or without him. Backups can cover more than one position; minutes are his projected total. Players out have their minutes shared out
+                Starters and minutes from the last 10 games{injuries?.teams.includes(side) ? <>, with the official injury report ({injuries.report})</> : null}. Tap a player for his page; + and − filter the chart to games with or without him. Backups can cover more than one position; minutes are his projected total. Players out have their minutes shared out
                 {d.spread !== null ? <>. Spread <Num>{`${d.spread > 0 ? "+" : ""}${d.spread}`}</Num>{d.estimated ? " (est.)" : ""}{d.blowout ? ": starters trimmed for blowout risk" : ": no blowout adjustment"}</> : null}.
               </p>
             </div>
