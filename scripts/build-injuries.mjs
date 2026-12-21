@@ -98,17 +98,25 @@ async function rows(buf) {
       .map((it) => ({ s: it.str.trim(), x: it.transform[4], y: it.transform[5] }));
     // Header row positions (each page repeats it).
     if (pn === 1 && process.env.INJ_DUMP !== "0") dump.push(...items.slice(0, 80));
-    const head = {};
-    for (const h of HEADERS) {
-      const it = items.find((i) => i.s === h) ?? items.find((i) => i.s.startsWith(h));
-      if (it) head[h] = it;
-    }
-    if (head["Player Name"] && head["Current Status"] && head["Reason"]) {
-      cols = HEADERS.filter((h) => head[h]).map((h) => ({ h, x: head[h].x })).sort((a, b) => a.x - b.x);
+    // The header line holds "Matchup" and "Reason"; words come one item each, so match the
+    // first word of every header on that line, left to right ("Game" twice).
+    const anchor = items.find((i) => i.s === "Matchup" || i.s.startsWith("Matchup"));
+    let headY = Infinity;
+    if (anchor) {
+      const line = items.filter((i) => Math.abs(i.y - anchor.y) < 2).sort((a, b) => a.x - b.x);
+      const found = [];
+      let k = 0;
+      for (const h of HEADERS) {
+        const first = h.split(" ")[0];
+        while (k < line.length && !line[k].s.startsWith(first)) k++;
+        if (k < line.length) found.push({ h, x: line[k++].x });
+      }
+      if (found.some((f) => f.h === "Player Name") && found.some((f) => f.h === "Reason")) { cols = found; headY = anchor.y; }
     }
     if (!cols) continue;
-    const headY = head["Player Name"]?.y ?? Infinity;
-    const body = items.filter((i) => i.y < headY - 2 && !/^Page \d+ of \d+$/.test(i.s) && !HEADERS.includes(i.s));
+    // Leave out the title above the header and the "Page 1 of 11" footer.
+    const pageWord = items.find((i, n) => i.s === "Page" && items[n + 2]?.s === "of");
+    const body = items.filter((i) => i.y < headY - 2 && !(pageWord && Math.abs(i.y - pageWord.y) < 2));
     // Group into lines by y.
     body.sort((a, b) => b.y - a.y || a.x - b.x);
     const lines = [];
