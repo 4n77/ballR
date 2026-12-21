@@ -104,7 +104,31 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
 
       {/* Chart */}
       <section className={PANEL}>
-        <div className="flex items-center gap-1.5 px-3.5 pt-3">
+        {/* Hit rate by range, at this line and side. Tap a range to chart it. */}
+        <div className="no-scrollbar flex gap-1.5 overflow-x-auto px-3.5 pt-3" role="tablist" aria-label="Range">
+          {tiles.map((t) => {
+            const on = filter.range === t.value;
+            return (
+              <button
+                key={t.value}
+                role="tab"
+                aria-selected={on}
+                onClick={() => v.patch({ range: t.value, from: undefined, to: undefined })}
+                className={cn(
+                  "flex min-w-[54px] shrink-0 flex-col items-start rounded-[6px] border px-2 py-1 text-left transition-colors",
+                  on ? "border-accent bg-accent-soft" : "border-line-2 hover:border-ink-3",
+                )}
+              >
+                <span className={cn("text-[10px]", on ? "text-accent" : "text-ink-3")}>{t.label}</span>
+                <span className={cn("text-sm", !t.n ? "text-ink-3" : t.rate >= 0.6 ? "text-pos" : t.rate <= 0.4 ? "text-neg" : "text-ink")}>
+                  <Num>{t.n ? `${Math.round(t.rate * 100)}%` : "-"}</Num>
+                </span>
+                <span className="text-[9px] text-ink-3"><Num>{`${t.h}/${t.n}`}</Num></span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex items-center gap-1.5 px-3.5 pt-2.5">
           <button
             onClick={onOpenFilters}
             className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-line-2 px-2.5 text-xs text-ink hover:border-accent"
@@ -247,41 +271,17 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
           )}
           {selected && <GameDetail g={selected} tz={tz} onClose={() => setSel(null)} />}
         </div>
-        <PresetSheet open={savingPreset} onClose={() => setSavingPreset(false)} />
-      </section>
-
-      {/* Hit rate by range, at this line and side. Tap a range to chart it. */}
-      <section className={PANEL + " p-3.5"}>
-        <div className="no-scrollbar -mx-3.5 flex gap-1.5 overflow-x-auto px-3.5" role="tablist" aria-label="Range">
-          {tiles.map((t) => {
-            const on = filter.range === t.value;
-            return (
-              <button
-                key={t.value}
-                role="tab"
-                aria-selected={on}
-                onClick={() => v.patch({ range: t.value, from: undefined, to: undefined })}
-                className={cn(
-                  "flex min-w-[56px] shrink-0 flex-col items-start rounded-[6px] border px-2 py-1.5 text-left transition-colors",
-                  on ? "border-accent bg-accent-soft" : "border-line-2 hover:border-ink-3",
-                )}
-              >
-                <span className={cn("text-[10px]", on ? "text-accent" : "text-ink-3")}>{t.label}</span>
-                <span className={cn("text-sm", !t.n ? "text-ink-3" : t.rate >= 0.6 ? "text-pos" : t.rate <= 0.4 ? "text-neg" : "text-ink")}>
-                  <Num>{t.n ? `${Math.round(t.rate * 100)}%` : "-"}</Num>
-                </span>
-                <span className="text-[9px] text-ink-3"><Num>{`${t.h}/${t.n}`}</Num></span>
-              </button>
-            );
-          })}
-        </div>
-        <dl className="mt-3 grid grid-cols-4 gap-px overflow-hidden rounded-md border border-line bg-line text-center">
+        <div className="px-3.5 pb-3.5">
+  <dl className="mt-2 grid grid-cols-4 gap-px overflow-hidden rounded-md border border-line bg-line text-center">
           <Stat k="Average" v={sum.n ? sum.avg.toFixed(1) : "-"} />
           <Stat k="Median" v={sum.n ? formatLine(sum.median) : "-"} />
           <Stat k="Avg v line" v={sum.n && !yes ? signed(sum.diff) : "-"} tone={!sum.n || yes || !sum.diff ? "" : good(sum.diff) ? "text-pos" : "text-neg"} />
           <Stat k="Streak" v={streak} tone={sum.streak?.side === "push" || !sum.streak ? "" : sum.streak.side === side ? "text-pos" : "text-neg"} />
         </dl>
+        </div>
+        <PresetSheet open={savingPreset} onClose={() => setSavingPreset(false)} />
       </section>
+
     </div>
   );
 }

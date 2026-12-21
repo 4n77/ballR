@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Columns2, GitCompareArrows, HeartPulse, ListOrdered, Percent, Shield, Star, Swords, Target, Trophy, Users } from "lucide-react";
 import { ThemeToggle } from "@/layout/AppShell";
-import { Card, Empty, IconButton, InjuryTag, Num, PANEL, Skeleton, rankText } from "@/components/ui";
+import { Card, Empty, IconButton, InjuryTag, Num, PANEL, Skeleton } from "@/components/ui";
 import { PlayerFace, TeamLogo } from "@/components/media";
 import { IconTabs } from "@/components/Tabs";
 import { useAdapter, useAsync, useHeadline, useInjuries, useMarkets, useSlate } from "@/data/hooks";
@@ -10,14 +10,13 @@ import { useFavourites } from "@/store/favourites";
 import { useTimeZone } from "@/store/settings";
 import { useUi } from "@/store/ui";
 import { useGameFilter } from "@/store/player";
-import { formatLine, ordinal, signed, tipOff } from "@/lib/format";
+import { formatLine, signed, tipOff } from "@/lib/format";
 import { playerHref } from "@/lib/links";
 import { cn } from "@/lib/cn";
 import { EMPTY_FILTER, applyFilter, modelLine, type GameFilter, clampLine } from "@/stats/engine";
 import { priceAt } from "@/data/pricing";
 import { useSide } from "@/store/side";
 import { OddsButtons } from "../feed/OddsButtons";
-import { rateTone } from "../feed/HitStrip";
 import { HeroChart } from "./HeroChart";
 import { FilterSheet } from "./FilterSheet";
 import { ViewContext, useView, type PlayerView } from "./view";
@@ -250,7 +249,7 @@ function Report({ data }: { data: PlayerDetail }) {
 
         <div className="grid grid-cols-1 items-start gap-3 px-3 pt-2 pb-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
           <div ref={chartRef} className="min-w-0 scroll-mt-16"><HeroChart onOpenFilters={() => setFiltersOpen(true)} /></div>
-          {prop ? <Summary prop={prop} market={market} position={player.position} oppAbbr={opponent.abbr} /> : <NoProp market={market} />}
+          {prop ? <Summary prop={prop} market={market} /> : <NoProp market={market} />}
         </div>
         <FilterSheet open={filtersOpen} onClose={() => setFiltersOpen(false)} />
 
@@ -290,7 +289,7 @@ function NoProp({ market }: { market: MarketDef }) {
 }
 
 /** Fair prices and the model's numbers, at the line and side on screen. */
-function Summary({ prop, market, position, oppAbbr }: { prop: Prop; market: MarketDef; position: string; oppAbbr: string }) {
+function Summary({ prop, market }: { prop: Prop; market: MarketDef }) {
   const v = useView();
   const headline = useHeadline();
   const yes = market.kind === "yesno";
@@ -298,34 +297,30 @@ function Summary({ prop, market, position, oppAbbr }: { prop: Prop; market: Mark
   // Prices at the current line, so the slip gets exactly what is shown.
   const price = { ...headline(prop), line, over: v.price.over, under: v.price.under };
   const diff = prop.projection - line;
-  const h2hGames = v.data.games.filter((g) => g.opp === v.tonightOpp).map((g) => market.value(g.stats));
-  const h2hHit = h2hGames.filter((x) => (side === "over" ? x > line : x < line)).length;
-  const h2hRate = h2hGames.length ? h2hHit / h2hGames.length : 0;
+  // The opponent's rank and the head-to-head record are already on the chart and the Match tab.
   const cells: { k: string; v: string; tone?: string }[] = [
     { k: "Projection", v: yes ? `${Math.round(prop.projection * 100)}%` : prop.projection.toFixed(1) },
-    yes ? { k: "Market", v: "Yes / no" } : { k: "Proj v line", v: signed(diff), tone: diff === 0 ? "" : (diff > 0) === (side === "over") ? "text-pos" : "text-neg" },
-    { k: "Model chance", v: `${Math.round(v.probs[side] * 100)}%`, tone: v.probs[side] >= 0.55 ? "text-pos" : v.probs[side] <= 0.45 ? "text-neg" : "text-ink" },
-    { k: `${oppAbbr} v ${position}`, v: ordinal(prop.oppRank), tone: rankText(prop.oppRank) },
-    { k: `v ${oppAbbr}`, v: h2hGames.length ? `${h2hHit}/${h2hGames.length}` : "-", tone: h2hGames.length ? rateTone(h2hRate) : "text-ink-3" },
+    yes ? { k: "Market", v: "Yes/no" } : { k: "Proj v line", v: signed(diff), tone: diff === 0 ? "" : (diff > 0) === (side === "over") ? "text-pos" : "text-neg" },
+    { k: "Chance", v: `${Math.round(v.probs[side] * 100)}%`, tone: v.probs[side] >= 0.55 ? "text-pos" : v.probs[side] <= 0.45 ? "text-neg" : "text-ink" },
     { k: "Lean", v: prop.lean === "none" ? "None" : prop.lean === "over" ? "Over" : "Under", tone: prop.lean === "over" ? "text-pos" : prop.lean === "under" ? "text-neg" : "text-ink-3" },
   ];
   return (
-    <aside className={cn(PANEL, "min-w-0")}>
-      <div className="flex items-baseline justify-between gap-3 px-3.5 pt-3">
+    <aside className={cn(PANEL, "min-w-0 p-3")}>
+      <div className="flex items-baseline justify-between gap-3">
         <h3 className="text-sm text-ink-2">Model</h3>
-        <span className="text-xs text-ink-3">
-          {line === prop.line ? "Model line" : <>Model line <Num>{formatLine(prop.line)}</Num></>} · fair odds{v.probs.push > 0.005 ? <Num>{` · push ${Math.round(v.probs.push * 100)}%`}</Num> : null}
+        <span className="text-[11px] text-ink-3">
+          {line === prop.line ? "Fair odds" : <>Model line <Num>{formatLine(prop.line)}</Num> · fair odds</>}{v.probs.push > 0.005 ? <Num>{` · push ${Math.round(v.probs.push * 100)}%`}</Num> : null}
         </span>
       </div>
-      <div className="px-3.5 pt-2.5"><OddsButtons prop={prop} price={price} market={market} side={side} onSide={v.setSide} /></div>
-      <dl className="m-3.5 grid grid-cols-3 gap-px overflow-hidden rounded-md border border-line bg-line">
+      <dl className="mt-2 grid grid-cols-4 gap-px overflow-hidden rounded-md border border-line bg-line text-center">
         {cells.map((c) => (
-          <div key={c.k} className="bg-card px-2.5 py-2">
+          <div key={c.k} className="bg-card px-1 py-1.5">
             <dt className="truncate text-[10px] text-ink-3">{c.k}</dt>
-            <dd className={cn("mt-0.5 text-base", c.tone ?? "text-ink")}><Num>{c.v}</Num></dd>
+            <dd className={cn("text-sm", c.tone ?? "text-ink")}><Num>{c.v}</Num></dd>
           </div>
         ))}
       </dl>
+      <div className="mt-2"><OddsButtons prop={prop} price={price} market={market} side={side} onSide={v.setSide} /></div>
     </aside>
   );
 }
