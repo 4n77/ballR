@@ -21,7 +21,7 @@ import { HeroChart } from "./HeroChart";
 import { FilterSheet } from "./FilterSheet";
 import { ViewContext, useView, type PlayerView } from "./view";
 import { MatchupSection } from "./sections/Matchup";
-import { VsOpponentSection } from "./sections/VsOpponent";
+import { LikelyDefendersSection, VsOpponentSection } from "./sections/VsOpponent";
 import { OddsSection } from "./sections/Odds";
 import { DefenseSection } from "./sections/Defense";
 import { ShootingSection } from "./sections/Shooting";
@@ -36,12 +36,12 @@ import type { MarketDef, PlayerDetail, Prop } from "@/data/types";
 
 const ICON = 18;
 const TABS = [
-  { value: "matchup", label: "Matchup", short: "Match", icon: <Swords size={ICON} /> },
+  { value: "matchup", label: "Matchup", icon: <Swords size={ICON} /> },
   { value: "splits", label: "Splits", icon: <Columns2 size={ICON} /> },
   { value: "log", label: "Game log", short: "Log", icon: <ListOrdered size={ICON} /> },
   { value: "teammates", label: "With/without", short: "With", icon: <Users size={ICON} /> },
   { value: "shooting", label: "Shooting", short: "Shots", icon: <Target size={ICON} /> },
-  { value: "defense", label: "Defence", short: "Def", icon: <Shield size={ICON} /> },
+  { value: "defense", label: "Defence", icon: <Shield size={ICON} /> },
   { value: "similar", label: "Similar", icon: <GitCompareArrows size={ICON} /> },
   { value: "injuries", label: "Injuries", short: "Injury", icon: <HeartPulse size={ICON} /> },
   { value: "odds", label: "Odds", icon: <Percent size={ICON} /> },
@@ -211,6 +211,8 @@ function Report({ data }: { data: PlayerDetail }) {
     [adapter.markets, propsByMarket, order],
   );
 
+  const summary = prop ? <Summary prop={prop} market={market} /> : <NoProp market={market} />;
+
   return (
     <ViewContext.Provider value={view}>
       <div className="mx-auto max-w-6xl">
@@ -249,23 +251,24 @@ function Report({ data }: { data: PlayerDetail }) {
 
         <div className="grid grid-cols-1 items-start gap-3 px-3 pt-2 pb-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
           <div ref={chartRef} className="min-w-0 scroll-mt-16"><HeroChart onOpenFilters={() => setFiltersOpen(true)} /></div>
-          {prop ? <Summary prop={prop} market={market} /> : <NoProp market={market} />}
+          {/* Wide screens keep the model beside the chart; phones get it under the tabs, on Match. */}
+          <div className="hidden min-w-0 lg:block">{summary}</div>
         </div>
         <FilterSheet open={filtersOpen} onClose={() => setFiltersOpen(false)} />
 
-        <div ref={tabsRef} className="sticky top-14 z-20 bg-bg/95 backdrop-blur-md">
-          <IconTabs value={tab} onChange={selectTab} items={TABS} className="border-t" />
+        <div ref={tabsRef}>
+          <IconTabs value={tab} onChange={selectTab} items={TABS} />
         </div>
 
         <div className="min-h-[70vh] pt-3 pb-1">
           {TABS.filter((t) => visited.includes(t.value) || t.value === tab).map((t) => (
             <div key={t.value} hidden={t.value !== tab} role="tabpanel">
-              {t.value === "matchup" && <><VsOpponentSection /><MatchupSection data={data} /><AveragesCarousel data={data} market={market} /></>}
+              {t.value === "matchup" && <><div className="mx-3 mb-3 lg:hidden">{summary}</div><VsOpponentSection /><MatchupSection data={data} /><AveragesCarousel data={data} market={market} /></>}
               {t.value === "splits" && <Card><SplitsSection /></Card>}
               {t.value === "log" && <Card><GameLogSection /></Card>}
               {t.value === "teammates" && <Card><TeammatesSection /></Card>}
               {t.value === "shooting" && <ShootingSection data={data} />}
-              {t.value === "defense" && <DefenseSection data={data} market={market} />}
+              {t.value === "defense" && <><LikelyDefendersSection /><DefenseSection data={data} market={market} /></>}
               {t.value === "similar" && <SimilarSection data={data} market={market} />}
               {t.value === "injuries" && <InjuriesSection data={data} />}
               {t.value === "odds" && <OddsSection data={data} prop={prop} market={market} />}

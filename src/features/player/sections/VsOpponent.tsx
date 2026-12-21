@@ -9,20 +9,15 @@ import { useView } from "../view";
 
 const inches = (cm: number) => `${Math.floor(Math.round(cm / 2.54) / 12)}'${Math.round(cm / 2.54) % 12}"`;
 
-/** Every game against tonight's opponent, both seasons, and the likely primary defenders. */
+/** Every game against tonight's opponent, both seasons. */
 export function VsOpponentSection() {
   const v = useView();
   const tz = useTimeZone();
-  const adapter = useAdapter();
   const { data, market, line } = v;
   const opp = data.opponent;
   const h2h = data.games.filter((g) => g.opp === opp.id);
   const vals = h2h.map((g) => market.value(g.stats));
   const sum = summarise(vals, line);
-  const defenders = useAsync(async () => {
-    const list = await adapter.getDefenders(data.player.id, opp.id);
-    return Promise.all(list.map(async (d) => ({ ...d, played: await adapter.getPlayedGameIds(d.playerId) })));
-  }, [data.player.id, opp.id]);
 
   return (
     <>
@@ -61,48 +56,64 @@ export function VsOpponentSection() {
         )}
       </Card>
 
-      <Card>
-        <SectionHeader title="Likely defenders" />
-        <p className="px-4 pb-2.5 text-xs text-ink-3">His games v {opp.abbr} with and without each.</p>
-        {defenders.loading ? <Skeleton className="mx-4 mb-4 h-24" /> : !defenders.data?.length ? (
-          <p className="px-4 pb-4 text-sm text-ink-3">No regular {data.player.position} on {opp.abbr}.</p>
-        ) : (
-          <ul className="border-t border-line">
-            {defenders.data.map((d) => {
-              const p = v.players[d.playerId];
-              const w = h2h.filter((g) => d.played.has(g.id));
-              const wo = h2h.filter((g) => !d.played.has(g.id));
-              const sw = summarise(w.map((g) => market.value(g.stats)), line);
-              const swo = summarise(wo.map((g) => market.value(g.stats)), line);
-              const me = data.player.heightCm, them = p?.heightCm;
-              return (
-                <li key={d.playerId} className="border-b border-line px-4 py-3 last:border-b-0">
-                  <div className="flex items-center gap-3">
-                    <PlayerFace player={p} team={opp} size={40} />
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm text-ink">{p?.name}</div>
-                      <div className="text-xs text-ink-3">{d.reason} · <Num>{d.minutes.toFixed(1)}</Num> min</div>
-                    </div>
-                    {me && them ? (
-                      <div className="text-right text-xs">
-                        <div className="text-ink"><Num>{inches(them)}</Num> <span className="text-ink-3">v</span> <Num>{inches(me)}</Num></div>
-                        <div className={cn(them > me ? "text-neg" : them < me ? "text-pos" : "text-ink-3")}>
-                          <Num>{them === me ? "Same height" : `Defender ${Math.abs(Math.round((them - me) / 2.54))} in ${them > me ? "taller" : "shorter"}`}</Num>
-                        </div>
-                      </div>
-                    ) : null}
-                  </div>
-                  <div className="mt-2.5 grid grid-cols-2 gap-2 text-xs">
-                    <Split label={`With ${p?.name.split(" ").slice(-1)[0] ?? ""} playing`} s={sw} line={line} />
-                    <Split label="Without" s={swo} line={line} />
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </Card>
     </>
+  );
+}
+
+/** The opponents most likely to guard him, and his games against this team with and without each. */
+export function LikelyDefendersSection() {
+  const v = useView();
+  const adapter = useAdapter();
+  const { data, market, line } = v;
+  const opp = data.opponent;
+  const h2h = data.games.filter((g) => g.opp === opp.id);
+  const defenders = useAsync(async () => {
+    const list = await adapter.getDefenders(data.player.id, opp.id);
+    return Promise.all(list.map(async (d) => ({ ...d, played: await adapter.getPlayedGameIds(d.playerId) })));
+  }, [data.player.id, opp.id]);
+
+  return (
+    <Card>
+      <SectionHeader title="Likely defenders" />
+      <p className="px-4 pb-2.5 text-xs text-ink-3">His games v {opp.abbr} with and without each.</p>
+      {defenders.loading ? <Skeleton className="mx-4 mb-4 h-24" /> : !defenders.data?.length ? (
+        <p className="px-4 pb-4 text-sm text-ink-3">No regular {data.player.position} on {opp.abbr}.</p>
+      ) : (
+        <ul className="border-t border-line">
+          {defenders.data.map((d) => {
+            const p = v.players[d.playerId];
+            const w = h2h.filter((g) => d.played.has(g.id));
+            const wo = h2h.filter((g) => !d.played.has(g.id));
+            const sw = summarise(w.map((g) => market.value(g.stats)), line);
+            const swo = summarise(wo.map((g) => market.value(g.stats)), line);
+            const me = data.player.heightCm, them = p?.heightCm;
+            return (
+              <li key={d.playerId} className="border-b border-line px-4 py-3 last:border-b-0">
+                <div className="flex items-center gap-3">
+                  <PlayerFace player={p} team={opp} size={40} />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm text-ink">{p?.name}</div>
+                    <div className="text-xs text-ink-3">{d.reason} · <Num>{d.minutes.toFixed(1)}</Num> min</div>
+                  </div>
+                  {me && them ? (
+                    <div className="text-right text-xs">
+                      <div className="text-ink"><Num>{inches(them)}</Num> <span className="text-ink-3">v</span> <Num>{inches(me)}</Num></div>
+                      <div className={cn(them > me ? "text-neg" : them < me ? "text-pos" : "text-ink-3")}>
+                        <Num>{them === me ? "Same height" : `Defender ${Math.abs(Math.round((them - me) / 2.54))} in ${them > me ? "taller" : "shorter"}`}</Num>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+                <div className="mt-2.5 grid grid-cols-2 gap-2 text-xs">
+                  <Split label={`With ${p?.name.split(" ").slice(-1)[0] ?? ""} playing`} s={sw} line={line} />
+                  <Split label="Without" s={swo} line={line} />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Card>
   );
 }
 

@@ -69,8 +69,6 @@ export function BarChart({
   const pct = (v: number) => Math.min(100, Math.max(0, (v / max) * 100));
   const scroll = useRef<HTMLDivElement>(null);
   const plot = useRef<HTMLDivElement>(null);
-  const press = useRef<{ y: number; line: number; on: boolean } | null>(null);
-  const swallowClick = useRef(false);
   const hits = bars.filter((b) => b.value > line).length;
 
   // Every game fits the width, however many there are. Column width decides how much text each bar
@@ -95,25 +93,9 @@ export function BarChart({
     const steps = Math.round((start.y - clientY) / STEP_PX);
     onLine?.(Math.min(maxLine, Math.max(0.5, start.line + steps * 0.5)));
   };
-  const plotHandlers = onLine ? {
-    onPointerDown: (e: React.PointerEvent) => { press.current = { y: e.clientY, line, on: false }; },
-    onPointerMove: (e: React.PointerEvent) => {
-      const p = press.current;
-      if (!p) return;
-      if (!p.on && Math.abs(e.clientY - p.y) > 6) {
-        p.on = true;
-        setDragging(true);
-        (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
-      }
-      if (p.on) stepFrom(p, e.clientY);
-    },
-    onPointerUp: () => { swallowClick.current = !!press.current?.on; press.current = null; setDragging(false); },
-    onPointerCancel: () => { press.current = null; setDragging(false); },
-    onClickCapture: (e: React.MouseEvent) => { if (swallowClick.current) { e.stopPropagation(); swallowClick.current = false; } },
-  } : {};
 
-  // Touch: once a press goes more up/down than sideways, keep the browser from scrolling the page.
-  // A page scroll would cancel the pointer and drop the drag (worst when dragging down).
+  // The line moves only from its handle, so a stray touch on the chart can't shift it.
+  // While the handle is held, keep the browser from scrolling the page, which would drop the drag.
   const root = useRef<HTMLDivElement>(null);
   const draggable = !!onLine;
   useEffect(() => {
@@ -122,9 +104,8 @@ export function BarChart({
     let start: { x: number; y: number; lock: boolean | null } | null = null;
     const down = (e: TouchEvent) => {
       const t = e.touches[0];
-      // A press on the handle is always a drag.
       const onHandle = (e.target as Element).closest?.('[role="slider"]');
-      start = t ? { x: t.clientX, y: t.clientY, lock: onHandle ? true : null } : null;
+      start = t && onHandle ? { x: t.clientX, y: t.clientY, lock: true } : null;
     };
     const move = (e: TouchEvent) => {
       const t = e.touches[0];
@@ -169,9 +150,8 @@ export function BarChart({
           <div>
             <div
               ref={plot}
-              {...plotHandlers}
-              className={cn("relative rounded-[4px]", onLine && "cursor-ns-resize")}
-              style={{ height, touchAction: onLine ? "pan-x" : undefined }}
+              className="relative rounded-[4px]"
+              style={{ height }}
             >
               {/* Over and under zones */}
               <div className="absolute inset-x-0 top-0 bg-pos/[0.06]" style={{ bottom: `${pct(line)}%` }} />

@@ -92,15 +92,18 @@ export function TileTabs({
 
 /** Every tab at once, an icon over a short label, sharing the full width so nothing scrolls. */
 export function IconTabs({
-  value, onChange, items, className,
+  value, onChange, items, className, rows = 2,
 }: {
   value: string;
   onChange: (v: string) => void;
   items: { value: string; label: string; short?: string; icon: ReactNode }[];
   className?: string;
+  /** Tabs wrap onto this many rows, each tab a square tile. */
+  rows?: number;
 }) {
+  const cols = Math.ceil(items.length / rows);
   return (
-    <div role="tablist" className={cn("grid border-b border-line px-0.5", className)} style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
+    <div role="tablist" className={cn("grid gap-1.5 px-3 py-2", className)} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
       {items.map((it) => {
         const on = value === it.value;
         return (
@@ -112,13 +115,12 @@ export function IconTabs({
             title={it.label}
             onClick={() => onChange(it.value)}
             className={cn(
-              "relative flex min-w-0 flex-col items-center gap-1 pt-2.5 pb-2 transition-colors duration-150",
-              on ? "text-accent" : "text-ink-3 hover:text-ink-2",
+              "flex h-[54px] min-w-0 flex-col items-center justify-center gap-1 rounded-lg border transition-colors duration-150",
+              on ? "border-accent bg-accent-soft text-accent" : "border-line-2 bg-card text-ink-3 hover:border-ink-3 hover:text-ink-2",
             )}
           >
-            <span className={cn("flex h-8 w-8 items-center justify-center rounded-lg transition-colors", on ? "bg-accent-soft" : "")}>{it.icon}</span>
-            <span className={cn("w-full truncate text-center text-[9.5px] leading-none", on ? "text-ink" : "")}>{it.short ?? it.label}</span>
-            {on && <span aria-hidden className="absolute inset-x-1.5 bottom-0 h-0.5 rounded-full bg-accent" />}
+            {it.icon}
+            <span className={cn("text-[11px] leading-none whitespace-nowrap", on ? "text-ink" : "")}>{it.short ?? it.label}</span>
           </button>
         );
       })}
