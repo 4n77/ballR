@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpDown, ChevronDown, ChevronRight, LayoutList, SlidersHorizontal, Table2, X, Zap } from "lucide-react";
 import { Button, Empty, IconButton, Num, PANEL, Pill, Skeleton } from "@/components/ui";
-import { useSlate } from "@/data/hooks";
+import { useMarkets, useSlate } from "@/data/hooks";
 import { EMPTY_FEED_FILTERS, filterCount, useFeed } from "@/store/feed";
 import { PropTable } from "./PropTable";
 import { useSide } from "@/store/side";
 import { cn } from "@/lib/cn";
 import { SORTS } from "./useFeedProps";
 import { useUi } from "@/store/ui";
-import { PropGrid } from "./PropGrid";
+import { PropCard } from "./PropCard";
 import { useFeedProps } from "./useFeedProps";
 import { CheatSheet, FilterSheet, GamesSheet, SortSheet } from "./FeedSheets";
 import { MarketsSheet } from "./MarketsSheet";
@@ -53,6 +53,8 @@ function FeedSkeleton() {
 
 export function PropsFeed() {
   const { data: slate, loading, error } = useSlate();
+  const { byId } = useMarkets();
+  const side = useSide((s) => s.side);
   const feed = useFeed();
   const { market, games, sort, view, setView } = feed;
   const open = useUi((s) => s.open);
@@ -81,6 +83,9 @@ export function PropsFeed() {
 
 
   if (error) return <Empty title="Couldn't load the slate" body={error.message} />;
+  const statName = market === "multi" ? "" : `${byId[market]?.label.toLowerCase() ?? ""} `;
+  const sideWord = byId[market]?.kind === "yesno" ? (side === "over" ? "yes" : "no") : side === "over" ? "overs" : "unders";
+  const title = sort === "edge" ? `Best ${statName}${sideWord}` : `${statName ? statName.charAt(0).toUpperCase() + statName.slice(1) : ""}${sideWord} by ${SORTS.find((x) => x.value === sort)?.short ?? ""}`;
 
   return (
     <div>
@@ -96,10 +101,6 @@ export function PropsFeed() {
             <SlidersHorizontal size={14} /> <span className="hidden sm:inline">Filter</span>{filters ? <Num>{String(filters)}</Num> : null}
           </Pill>
         </div>
-          <Pill onClick={() => open("sort")} active={sort !== "edge"} aria-label="Sort">
-            <ArrowUpDown size={14} /> {SORTS.find((s) => s.value === sort)?.short ?? "Sort"}
-          </Pill>
-          <SideToggle compact />
           <span className="hidden shrink-0 sm:block">
             <IconButton label={view === "cards" ? "Table view" : "Card view"} onClick={() => setView(view === "cards" ? "table" : "cards")} className="border border-line-2">
               {view === "cards" ? <Table2 size={16} /> : <LayoutList size={16} />}
@@ -112,19 +113,29 @@ export function PropsFeed() {
         <FeedSkeleton />
       ) : (
         <>
-          <div className="pb-2"><CheatSheetBanner slate={slate} /></div>
           {slate && <FilterChips slate={slate} />}
-          {props.length === 0 ? (
-            <Empty
-              title="No props match"
-              body="Try clearing filters or picking more games."
-              action={<Button onClick={() => { useFeed.getState().resetFilters(); useFeed.getState().setGames([]); }}>Reset filters</Button>}
-            />
-          ) : (
-            view === "table" && wide ? (
-              <div className={cn(PANEL, "mx-3")}><PropTable props={props.slice(0, limit)} slate={slate} /></div>
-            ) : <div className={"mx-3 mb-4 rounded-xl border border-line bg-card"}><PropGrid props={props.slice(0, limit)} slate={slate} /></div>
-          )}
+          <section className={cn(PANEL, "mx-3 mb-4")}>
+            <div className="px-3.5 pt-3">
+              <h1 className="text-lg text-ink">{title}</h1>
+            </div>
+            <div className="flex items-center gap-2 pt-2.5 pr-3.5 pb-3">
+              <SortChips />
+              <SideToggle compact />
+            </div>
+            {props.length === 0 ? (
+              <Empty
+                title="No props match"
+                body="Try clearing filters or picking more games."
+                action={<Button onClick={() => { useFeed.getState().resetFilters(); useFeed.getState().setGames([]); }}>Reset filters</Button>}
+              />
+            ) : view === "table" && wide ? (
+              <div className="border-t border-line"><PropTable props={props.slice(0, limit)} slate={slate} /></div>
+            ) : (
+              <div className="border-t border-line [&>*:last-child]:border-b-0 lg:grid lg:grid-cols-2 lg:[&>*:nth-child(odd)]:border-r lg:[&>*:nth-last-child(2):nth-child(odd)]:border-b-0">
+                {props.slice(0, limit).map((p) => <PropCard key={p.id} prop={p} slate={slate} market={byId[p.marketId]} />)}
+              </div>
+            )}
+          </section>
           {limit < props.length && <div ref={sentinel} className="h-10" />}
           <MarketsSheet />
           <FilterSheet count={props.length} slate={slate} />
@@ -133,6 +144,31 @@ export function PropsFeed() {
           <CheatSheet slate={slate} />
         </>
       )}
+    </div>
+  );
+}
+
+/** Sort as a row of chips: lean, hit rates, matchup and the rest. */
+export function SortChips() {
+  const sort = useFeed((s) => s.sort);
+  const setSort = useFeed((s) => s.setSort);
+  return (
+    <div className="no-scrollbar flex min-w-0 flex-1 gap-1.5 overflow-x-auto pl-3.5" role="radiogroup" aria-label="Sort">
+      {SORTS.filter((s) => s.value !== "name").map((s) => (
+        <button
+          key={s.value}
+          role="radio"
+          aria-checked={sort === s.value}
+          onClick={() => setSort(s.value)}
+          title={s.hint}
+          className={cn(
+            "h-8 shrink-0 rounded-[6px] border px-2.5 text-xs transition-colors",
+            sort === s.value ? "border-accent bg-accent-soft text-accent" : "border-line-2 text-ink-2 hover:text-ink",
+          )}
+        >
+          {s.short}
+        </button>
+      ))}
     </div>
   );
 }

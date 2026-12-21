@@ -49,7 +49,12 @@ export function getInjuryReport(): Promise<InjuryReport | null> {
         players[id] = { status: status as InjuryStatus, reason, short: shortReason(reason) };
       }
       const tid = await teamIdMap();
-      return { report: raw.report, players, teams: (raw.teams ?? []).map((t) => tid.get(Number(t)) ?? t) };
+      // "2026-12-20 21:00" -> "20 Dec, 9:00pm ET"
+      const [d, hm] = raw.key.split(" ");
+      const [h, mi] = hm.split(":").map(Number);
+      const mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(d.slice(5, 7)) - 1];
+      const label = `${Number(d.slice(8, 10))} ${mon}, ${h % 12 || 12}:${String(mi).padStart(2, "0")}${h < 12 ? "am" : "pm"} ET`;
+      return { report: label, players, teams: (raw.teams ?? []).map((t) => tid.get(Number(t)) ?? t) };
     })
     .catch(() => null);
   return p;

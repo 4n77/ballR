@@ -1,193 +1,262 @@
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, ChevronDown, Shield, Zap } from "lucide-react";
-import { Empty, Num, PANEL, Skeleton } from "@/components/ui";
-import { useMarkets, useSlate } from "@/data/hooks";
+import { ArrowRight, ChevronDown, Flame, Shield, Zap } from "lucide-react";
+import { Empty, InjuryTag, Num, PANEL, Skeleton } from "@/components/ui";
+import { PlayerFace, TeamLogo } from "@/components/media";
+import { SportLogo } from "@/components/SportLogo";
+import { useAdapter, useAsync, useInjuries, useMarkets, useSlate } from "@/data/hooks";
 import { useFeed } from "@/store/feed";
 import { useTimeZone } from "@/store/settings";
 import { useUi } from "@/store/ui";
-import { useSide } from "@/store/side";
 import { SPORTS } from "@/data/sports";
-import { relTime, tipOff } from "@/lib/format";
+import { formatLine, relTime, shortName, tipOff } from "@/lib/format";
+import { playerHref } from "@/lib/links";
 import { cn } from "@/lib/cn";
-import { TeamLogo } from "@/components/media";
 import { CheatSheet, GamesSheet } from "../feed/FeedSheets";
-import { MarketsSheet } from "../feed/MarketsSheet";
-import { MarketTabs } from "../feed/MarketTabs";
-import { PropCard } from "../feed/PropCard";
-import { SideToggle } from "../feed/PropsFeed";
-import { SORTS, sortProps } from "../feed/useFeedProps";
 import { useSchedule } from "../feed/useSchedule";
+import type { DvpTeamRow, InjuryStatus, Slate } from "@/data/types";
 
-const TOP = 6;
+const POS: Record<string, string> = { G: "guards", F: "forwards", C: "centres" };
+const STATS: { key: string; label: string }[] = [
+  { key: "pts", label: "Points" }, { key: "reb", label: "Rebounds" }, { key: "ast", label: "Assists" }, { key: "fg3m", label: "Threes" },
+];
+const STATUS_ORDER: InjuryStatus[] = ["Out", "Doubtful", "Questionable", "Probable"];
 
-/** A small square-ish link tile: icon, title, one short line. */
-function Tile({ icon, title, sub, onClick, to, accent }: { icon: ReactNode; title: string; sub: string; onClick?: () => void; to?: string; accent?: boolean }) {
+function Panel({ title, icon, action, children }: { title: string; icon?: ReactNode; action?: ReactNode; children: ReactNode }) {
+  return (
+    <section className={PANEL}>
+      <div className="flex items-center justify-between gap-3 px-3.5 pt-3 pb-2.5">
+        <h2 className="flex items-center gap-2 text-base text-ink">{icon}{title}</h2>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** Tonight at a glance: games, who is out, hot runs and soft matchups. The props themselves live on Props. */
+export function Home() {
+  const { data: slate, loading, error } = useSlate();
+  const open = useUi((s) => s.open);
+  const sched = useSchedule(slate);
+  const teamIds = useMemo(() => new Set(sched.games.flatMap((g) => [g.homeId, g.awayId])), [sched.games]);
+
+  if (error) return <Empty title="Couldn't load the slate" body={error.message} />;
+  if (loading || !slate) {
+    return (
+      <div className="space-y-3 p-3">
+        <Skeleton className="h-28" />
+        <Skeleton className="h-56" />
+        <Skeleton className="h-56" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3 px-3 pt-3 pb-6">
+      <div className="flex items-center justify-between gap-3 px-1">
+        <button onClick={() => open("games")} className="inline-flex items-center gap-1.5 text-xl text-ink" aria-label="Pick day and games">
+          {sched.label} <ChevronDown size={16} className="text-ink-3" />
+        </button>
+        <span className="text-xs text-ink-3">updated {relTime(slate.generatedAt)}</span>
+      </div>
+
+      <Games slate={slate} games={sched.games} />
+
+      <div className="grid grid-cols-2 gap-3">
+        <Tile icon={<Zap size={16} />} title="Cheat sheet" accent onClick={() => open("cheatsheet")} />
+        <Tile icon={<Shield size={16} />} title="DvP" to={`/${slate.sport}/dvp`} />
+      </div>
+
+      <InjuryNews slate={slate} teamIds={teamIds} />
+      <HotStreaks slate={slate} gameIds={sched.gameIds} />
+      <SoftSpots slate={slate} games={sched.games} />
+
+      <section className={cn(PANEL, "flex items-center gap-3 px-3.5 py-3")}>
+        <span className="shrink-0 text-xs text-ink-3">Soon</span>
+        <div className="no-scrollbar flex gap-2 overflow-x-auto">
+          {SPORTS.filter((s) => s.status === "soon").map((s) => (
+            <span key={s.id} aria-disabled className="flex shrink-0 items-center gap-1.5 rounded-full border border-line py-1 pr-2.5 pl-1.5 text-xs text-ink-3">
+              <SportLogo sport={s} size={16} /> {s.short}
+            </span>
+          ))}
+        </div>
+      </section>
+
+      <CheatSheet slate={slate} />
+      <GamesSheet slate={slate} />
+    </div>
+  );
+}
+
+function Tile({ icon, title, onClick, to, accent }: { icon: ReactNode; title: string; onClick?: () => void; to?: string; accent?: boolean }) {
   const body = (
     <>
       <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg", accent ? "bg-accent-soft text-accent" : "bg-card-3 text-ink-2")}>{icon}</span>
-      <span className="min-w-0">
-        <span className="block truncate text-sm text-ink">{title}</span>
-        <span className="block truncate text-[11px] text-ink-3">{sub}</span>
-      </span>
+      <span className="min-w-0 flex-1 truncate text-sm text-ink">{title}</span>
+      <ArrowRight size={14} className="text-ink-3" />
     </>
   );
   const cls = cn(PANEL, "flex items-center gap-2.5 px-3 py-3 text-left transition-colors hover:border-accent");
   return to ? <Link to={to} className={cls}>{body}</Link> : <button onClick={onClick} className={cls}>{body}</button>;
 }
 
-export function Home() {
-  const { data: slate, loading, error } = useSlate();
-  const { visible, byId } = useMarkets();
+/** Big game tiles: both logos and tip-off. Tap for that game's props. */
+function Games({ slate, games }: { slate: Slate; games: Slate["games"] }) {
   const tz = useTimeZone();
   const nav = useNavigate();
-  const open = useUi((s) => s.open);
-  const market = useFeed((s) => s.market);
   const setGames = useFeed((s) => s.setGames);
-  const sort = useFeed((s) => s.sort);
-  const setSort = useFeed((s) => s.setSort);
-  const side = useSide((s) => s.side);
-  const sched = useSchedule(slate);
-
-  // Best props for the day in view, one per player, in the stat picked on the bar and the sort picked below.
-  const top = useMemo(() => {
-    if (!slate) return [];
-    const allowed = new Set(market === "multi" ? visible.filter((m) => m.kind === "ou").map((m) => m.id) : [market]);
-    const seen = new Set<string>();
-    const pool = slate.props.filter((p) =>
-      sched.gameIds.has(p.gameId) && allowed.has(p.marketId) && (sort !== "edge" || byId[p.marketId].kind !== "ou" || p.lean === side));
-    return sortProps(pool, sort, slate, side)
-      .filter((p) => (seen.has(p.playerId) ? false : (seen.add(p.playerId), true)))
-      .slice(0, TOP);
-  }, [slate, visible, byId, market, sched.gameIds, sort, side]);
-
-  const propCount = useMemo(() => {
-    const m = new Map<string, number>();
-    slate?.props.forEach((p) => m.set(p.gameId, (m.get(p.gameId) ?? 0) + 1));
-    return m;
-  }, [slate]);
-
-  if (error) return <Empty title="Couldn't load the slate" body={error.message} />;
-  if (loading || !slate) {
-    return (
-      <div className="space-y-4 p-4">
-        <Skeleton className="h-10" />
-        <Skeleton className="h-14" />
-        <Skeleton className="h-72" />
-      </div>
-    );
-  }
-
-  const viewing = sched.label;
-  const statName = market === "multi" ? "props" : byId[market]?.label.toLowerCase() ?? "props";
-  const sideWord = byId[market]?.kind === "yesno" ? (side === "over" ? "yes" : "no") : side === "over" ? "overs" : "unders";
-
+  if (!games.length) return <div className={cn(PANEL, "px-4 py-6 text-center text-sm text-ink-3")}>No games on this day.</div>;
+  const Side = ({ id }: { id: string }) => (
+    <span className="flex min-w-0 flex-col items-center gap-1">
+      <TeamLogo team={slate.teams[id]} size={34} />
+      <span className="text-sm text-ink">{slate.teams[id].abbr}</span>
+    </span>
+  );
   return (
-    <div>
-      <div className="sticky top-14 z-20 bg-bg">
-        <MarketTabs />
-      </div>
+    <ul className="no-scrollbar -mx-3 flex snap-x gap-2 overflow-x-auto px-3">
+      {games.map((g) => (
+        <li key={g.id} className="shrink-0 snap-start">
+          <button
+            onClick={() => { setGames([g.id]); nav("/props"); }}
+            className={cn(PANEL, "flex w-[150px] flex-col gap-2 px-3 pt-3 pb-2.5 transition-colors hover:border-accent")}
+          >
+            <span className="grid grid-cols-[1fr_auto_1fr] items-center gap-1">
+              <Side id={g.awayId} />
+              <span className="text-xs text-ink-3">@</span>
+              <Side id={g.homeId} />
+            </span>
+            <span className="border-t border-line pt-2 text-center text-xs text-ink-2">{tipOff(g.startsAt, tz)}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
-      <div className="flex items-center justify-between gap-3 px-4 pt-3 pb-3 text-xs text-ink-3">
-        <button
-          onClick={() => open("games")}
-          className="inline-flex h-9 items-center gap-1.5 rounded-[6px] border border-line-2 px-3 text-sm text-ink-2 hover:text-ink"
-          aria-label="Pick games"
-        >
-          <span><Num>{String(sched.games.length)}</Num> games</span> <ChevronDown size={14} className="opacity-60" />
+/** Official injury report for the teams in view: starters first, then by status. G League assignments left out. */
+function InjuryNews({ slate, teamIds }: { slate: Slate; teamIds: Set<string> }) {
+  const injuries = useInjuries();
+  const adapter = useAdapter();
+  const [all, setAll] = useState(false);
+  const rows = useMemo(() => Object.entries(injuries?.players ?? {})
+    .map(([id, inj]) => ({ id, inj, p: slate.players[id] }))
+    .filter((r) => r.p && teamIds.has(r.p.teamId) && !/^G League/i.test(r.inj.reason))
+    .sort((a, b) => Number(b.p.role === "starter") - Number(a.p.role === "starter") || STATUS_ORDER.indexOf(a.inj.status) - STATUS_ORDER.indexOf(b.inj.status)),
+  [injuries, slate, teamIds]);
+  if (!injuries) return null;
+  const shown = all ? rows : rows.slice(0, 6);
+  return (
+    <Panel title="Injury report" action={<span className="text-[11px] text-ink-3">{injuries.report}</span>}>
+      {rows.length === 0 ? (
+        <div className="border-t border-line px-4 py-4 text-sm text-ink-3">Nobody listed yet.</div>
+      ) : (
+        <ul className="border-t border-line">
+          {shown.map(({ id, inj, p }) => (
+            <li key={id} className="border-b border-line last:border-b-0">
+              <Link to={playerHref(adapter.sport, p)} className="flex items-center gap-3 px-3.5 py-2.5 hover:bg-card-2">
+                <PlayerFace player={p} team={slate.teams[p.teamId]} size={32} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm text-ink">{p.name}</span>
+                  <span className="block truncate text-xs text-ink-3">{slate.teams[p.teamId]?.abbr} · {inj.reason || inj.status}</span>
+                </span>
+                <InjuryTag injury={inj} reason={false} />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {rows.length > 6 && (
+        <button onClick={() => setAll(!all)} className="w-full border-t border-line py-2.5 text-xs text-ink-3 hover:text-ink">
+          {all ? "Show fewer" : "Show all"}
         </button>
-        <span className="text-right">
-          {viewing}
-          <span className="block">updated {relTime(slate.generatedAt)}</span>
-        </span>
-      </div>
+      )}
+    </Panel>
+  );
+}
 
-      <div className="space-y-3 px-3 pb-6">
-        {/* Top props */}
-        <section className={PANEL}>
-          <div className="flex items-center justify-between gap-3 px-3.5 pt-3">
-            <h1 className="text-lg text-ink">
-              Top {market === "multi" ? "" : `${statName} `}{sideWord}
-            </h1>
-            <Link to="/props" className="inline-flex items-center gap-1 text-sm text-ink-3 hover:text-accent">
-              All <ArrowRight size={14} />
-            </Link>
-          </div>
-          <div className="flex items-center gap-2 pt-2.5 pr-3.5 pb-3">
-            <div className="no-scrollbar flex min-w-0 flex-1 gap-1.5 overflow-x-auto pl-3.5" role="radiogroup" aria-label="Sort">
-              {SORTS.filter((s) => s.value !== "name" && s.value !== "time").map((s) => (
-                <button
-                  key={s.value}
-                  role="radio"
-                  aria-checked={sort === s.value}
-                  onClick={() => setSort(s.value)}
-                  title={s.hint}
-                  className={cn(
-                    "h-8 shrink-0 rounded-[6px] border px-2.5 text-xs transition-colors",
-                    sort === s.value ? "border-accent bg-accent-soft text-accent" : "border-line-2 text-ink-2 hover:text-ink",
-                  )}
-                >
-                  {s.short}
-                </button>
-              ))}
-            </div>
-            <SideToggle compact />
-          </div>
-          {top.length === 0 ? (
-            <Empty title="Nothing here yet" body="No prop matches this stat. Try another stat, sort or game." />
-          ) : (
-            <div className="border-t border-line [&>*:last-child]:border-b-0 lg:grid lg:grid-cols-2 lg:[&>*:nth-child(odd)]:border-r lg:[&>*:nth-last-child(2):nth-child(odd)]:border-b-0">
-              {top.map((p) => <PropCard key={p.id} prop={p} slate={slate} market={byId[p.marketId]} />)}
-            </div>
-          )}
-        </section>
+/** Longest current runs over the line, one per player. */
+function HotStreaks({ slate, gameIds }: { slate: Slate; gameIds: Set<string> }) {
+  const { byId } = useMarkets();
+  const adapter = useAdapter();
+  const rows = useMemo(() => {
+    const seen = new Set<string>();
+    return slate.props
+      .filter((p) => gameIds.has(p.gameId) && byId[p.marketId]?.kind === "ou" && p.streak >= 4)
+      .sort((a, b) => b.streak - a.streak || b.rates.l10 - a.rates.l10)
+      .filter((p) => (seen.has(p.playerId) ? false : (seen.add(p.playerId), true)))
+      .slice(0, 5);
+  }, [slate, gameIds, byId]);
+  if (!rows.length) return null;
+  return (
+    <Panel title="On a run" icon={<Flame size={16} className="text-warn" />}>
+      <ul className="border-t border-line">
+        {rows.map((p) => {
+          const pl = slate.players[p.playerId];
+          return (
+            <li key={p.id} className="border-b border-line last:border-b-0">
+              <Link
+                to={playerHref(adapter.sport, pl, { market: p.marketId, line: p.line, game: p.gameId })}
+                className="flex items-center gap-3 px-3.5 py-2.5 hover:bg-card-2"
+              >
+                <PlayerFace player={pl} team={slate.teams[pl.teamId]} size={32} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm text-ink">{shortName(pl.name)}</span>
+                  <span className="block text-xs text-ink-3">O <Num>{formatLine(p.line)}</Num> {byId[p.marketId]?.short}</span>
+                </span>
+                <span className="flex items-end gap-[3px]" aria-hidden>
+                  {p.recent.slice(-8).map((r, i) => (
+                    <span key={i} className={cn("w-1.5 rounded-full", r.value > p.line ? "h-5 bg-pos" : "h-3 bg-neg/60")} />
+                  ))}
+                </span>
+                <span className="w-7 text-right text-lg text-pos"><Num>{String(p.streak)}</Num></span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </Panel>
+  );
+}
 
-        {/* Tools */}
-        <div className="grid grid-cols-2 gap-3">
-          <Tile icon={<Zap size={16} />} title="Cheat sheet" sub="Best picks" accent onClick={() => open("cheatsheet")} />
-          <Tile icon={<Shield size={16} />} title="Defence v pos" sub="All 30 teams" to={`/${slate.sport}/dvp`} />
-        </div>
-
-        {/* Games: a sideways strip of small tiles */}
-        <section className={PANEL}>
-          <div className="flex items-baseline justify-between gap-3 px-3.5 pt-3">
-            <h2 className="text-sm text-ink-2">Games</h2>
-            <span className="text-xs text-ink-3">{viewing}</span>
-          </div>
-          <ul className="no-scrollbar flex snap-x gap-2 overflow-x-auto p-3.5">
-            {sched.games.map((g) => (
-              <li key={g.id} className="shrink-0 snap-start">
-                <button
-                  onClick={() => { setGames([g.id]); nav("/props"); }}
-                  className="flex w-[124px] flex-col gap-1.5 rounded-lg border border-line bg-card-2 px-2.5 py-2 text-left transition-colors hover:border-accent"
-                >
-                  <span className="flex items-center gap-1.5 text-sm text-ink">
-                    <TeamLogo team={slate.teams[g.awayId]} size={18} /> {slate.teams[g.awayId].abbr}
-                  </span>
-                  <span className="flex items-center gap-1.5 text-sm text-ink">
-                    <TeamLogo team={slate.teams[g.homeId]} size={18} /> {slate.teams[g.homeId].abbr}
-                  </span>
-                  <span className="truncate text-[11px] text-ink-3">{tipOff(g.startsAt, tz)} · <Num>{String(propCount.get(g.id) ?? 0)}</Num></span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        {/* More sports */}
-        <section className={cn(PANEL, "flex items-center gap-3 px-3.5 py-3")}>
-          <span className="shrink-0 text-xs text-ink-3">Coming soon</span>
-          <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
-            {SPORTS.filter((s) => s.status === "soon").map((s) => (
-              <span key={s.id} aria-disabled className="shrink-0 rounded-full border border-line px-2.5 py-1 text-xs text-ink-3">{s.short}</span>
-            ))}
-          </div>
-        </section>
-      </div>
-
-      <CheatSheet slate={slate} />
-      <GamesSheet slate={slate} />
-      <MarketsSheet />
-    </div>
+/** Tonight's defences that give up the most to a position, by stat. */
+function SoftSpots({ slate, games }: { slate: Slate; games: Slate["games"] }) {
+  const adapter = useAdapter();
+  const tables = useAsync(() => Promise.all(["G", "F", "C"].map((g) => adapter.getDvpTable("pos", g, "szn"))), [adapter.sport]);
+  const rows = useMemo(() => {
+    if (!tables.data) return [];
+    const out: { def: string; att: string; pos: string; stat: string; rank: number; vs: number }[] = [];
+    for (const g of games) {
+      for (const [def, att] of [[g.homeId, g.awayId], [g.awayId, g.homeId]]) {
+        ["G", "F", "C"].forEach((pos, i) => {
+          const row: DvpTeamRow | undefined = tables.data![i].find((r) => r.teamId === def);
+          for (const s of STATS) {
+            const v = row?.stats[s.key];
+            if (v && v.rank >= 25) out.push({ def, att, pos, stat: s.label, rank: v.rank, vs: v.vsLeague });
+          }
+        });
+      }
+    }
+    return out.sort((a, b) => b.rank - a.rank || b.vs - a.vs).slice(0, 5);
+  }, [tables.data, games]);
+  if (!rows.length) return null;
+  return (
+    <Panel title="Soft spots" action={<Link to={`/${slate.sport}/dvp`} className="inline-flex items-center gap-1 text-xs text-ink-3 hover:text-accent">DvP <ArrowRight size={12} /></Link>}>
+      <ul className="border-t border-line">
+        {rows.map((r) => (
+          <li key={`${r.def}-${r.pos}-${r.stat}`} className="flex items-center gap-3 border-b border-line px-3.5 py-2.5 last:border-b-0">
+            <TeamLogo team={slate.teams[r.def]} size={28} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm text-ink">{slate.teams[r.def].abbr} v {POS[r.pos]}</span>
+              <span className="block truncate text-xs text-ink-3">{r.stat} · {slate.teams[r.att].abbr} {POS[r.pos]} up</span>
+            </span>
+            <span className="text-right">
+              <span className="block text-sm text-pos"><Num>{`+${Math.round(r.vs * 100)}%`}</Num></span>
+              <span className="block text-[10px] text-ink-3">{r.rank === 30 ? "softest" : `${31 - r.rank}${["", "st", "nd", "rd"][31 - r.rank] ?? "th"} softest`}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Panel>
   );
 }
