@@ -46,7 +46,7 @@ function axis(top: number) {
  * so the line sits exactly at its value. Green cleared the line, red fell short, grey landed on it.
  */
 export function BarChart({
-  bars, line, onLine, maxLine = Infinity, type = "bar", height = 200, avg, selected, onSelect, layers, compact, minColumn = 32,
+  bars, line, onLine, maxLine = Infinity, type = "bar", height = 200, avg, selected, onSelect, layers, compact,
 }: {
   bars: ChartBar[]; // oldest first
   line: number;
@@ -61,7 +61,6 @@ export function BarChart({
   /** Extra SVG layers drawn over the plot, in a 0..n by 0..100 viewBox. */
   layers?: (max: number) => ReactNode;
   compact?: boolean;
-  minColumn?: number;
 }) {
   const tz = useTimeZone();
   const n = bars.length;
@@ -74,11 +73,21 @@ export function BarChart({
   const swallowClick = useRef(false);
   const hits = bars.filter((b) => b.value > line).length;
 
-  // Newest game on the right: start scrolled to the end.
+  // Every game fits the width, however many there are. Column width decides how much text each bar
+  // can carry: value labels shrink then go, and the opponent and date thin to every k-th game.
+  const [width, setWidth] = useState(0);
   useLayoutEffect(() => {
     const el = scroll.current;
-    if (el) el.scrollLeft = el.scrollWidth;
-  }, [n, bars[n - 1]?.key]);
+    if (!el) return;
+    setWidth(el.clientWidth);
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const col = width && n ? width / n : 40;
+  const valueSize = compact ? (col >= 14 ? 9 : 0) : col >= 24 ? 13 : col >= 15 ? 10 : 0;
+  const every = Math.max(1, Math.ceil((compact ? 22 : 40) / col));
+  const labelled = (i: number) => (n - 1 - i) % every === 0;
 
   // Dragging moves the line by steps from where the press started, half a point per STEP_PX,
   // so it never jumps to the finger or races off the chart. The ceiling and floor still apply.
@@ -156,8 +165,8 @@ export function BarChart({
           </div>
         )}
 
-        <div ref={scroll} className="no-scrollbar min-w-0 flex-1 overflow-x-auto">
-          <div style={{ minWidth: compact ? undefined : n * minColumn }}>
+        <div ref={scroll} className="min-w-0 flex-1">
+          <div>
             <div
               ref={plot}
               {...plotHandlers}
@@ -188,7 +197,7 @@ export function BarChart({
                   {bars.map((b, i) => {
                     const s = side(b.value, line);
                     const h = pct(b.value);
-                    const inside = (h / 100) * height > 24 && !compact;
+                    const inside = (h / 100) * height > 24 && !compact && valueSize >= 13;
                     return (
                       <button
                         key={b.key}
@@ -209,16 +218,14 @@ export function BarChart({
                           )}
                           style={{ height: `${Math.max(h, 0.8)}%`, background: FILL[s] }}
                         />
-                        <span
-                          className={cn(
-                            "absolute inset-x-0 text-center leading-none",
-                            compact ? "text-[9px]" : "text-[13px]",
-                            inside ? "text-bg" : TEXT[s],
-                          )}
-                          style={inside ? { bottom: `calc(${h}% - 18px)` } : { bottom: `calc(${h}% + 4px)` }}
-                        >
-                          <Num>{formatLine(b.value)}</Num>
-                        </span>
+                        {valueSize > 0 && (
+                          <span
+                            className={cn("absolute inset-x-0 text-center leading-none", inside ? "text-bg" : TEXT[s])}
+                            style={{ fontSize: valueSize, ...(inside ? { bottom: `calc(${h}% - 18px)` } : { bottom: `calc(${h}% + 3px)` }) }}
+                          >
+                            <Num>{formatLine(b.value)}</Num>
+                          </span>
+                        )}
                       </button>
                     );
                   })}
@@ -250,7 +257,7 @@ export function BarChart({
                         className="absolute z-10 flex -translate-x-1/2 translate-y-1/2 flex-col items-center"
                         style={{ left: `${((i + 0.5) / n) * 100}%`, bottom: `${pct(b.value)}%` }}
                       >
-                        <span className={cn("absolute bottom-3 text-[11px] leading-none", TEXT[s])}><Num>{formatLine(b.value)}</Num></span>
+                        {valueSize > 0 && <span className={cn("absolute bottom-3 leading-none", TEXT[s])} style={{ fontSize: Math.min(11, valueSize) }}><Num>{formatLine(b.value)}</Num></span>}
                         <span className={cn("block h-3 w-3 rounded-full border-2 border-bg", DOT[s], selected === i && "ring-2 ring-accent", b.outline && "outline-2 outline-offset-2 outline-accent outline-dashed")} />
                       </button>
                     );
@@ -267,13 +274,15 @@ export function BarChart({
 
             {/* X axis: opponent and date under every game */}
             <div className="mt-1.5 flex">
-              {bars.map((b) => (
-                <div key={b.key} className="flex min-w-0 flex-1 flex-col items-center gap-0.5 overflow-hidden text-center leading-none">
+              {bars.map((b, i) => (
+                <div key={b.key} className="flex min-w-0 flex-1 flex-col items-center gap-0.5 overflow-visible text-center leading-none">
+                  {labelled(i) && <>
                   {b.opp && <TeamLogo team={b.opp} size={compact ? 12 : 16} />}
                   <span className={cn("whitespace-nowrap text-ink-2", compact ? "text-[8px]" : "text-[9px]")}>
                     {b.home === false ? "@" : ""}{b.opp?.abbr ?? ""}
                   </span>
                   <span className={cn("whitespace-nowrap text-ink-3", compact ? "text-[8px]" : "text-[9px]")}><Num>{dayMonth(b.date, tz)}</Num></span>
+                  </>}
                 </div>
               ))}
             </div>

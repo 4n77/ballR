@@ -256,7 +256,7 @@ function Report({ data }: { data: PlayerDetail }) {
         <div className="min-h-[70vh] pt-3 pb-1">
           {TABS.filter((t) => visited.includes(t.value) || t.value === tab).map((t) => (
             <div key={t.value} hidden={t.value !== tab} role="tabpanel">
-              {t.value === "matchup" && <><VsOpponentSection /><MatchupSection data={data} /></>}
+              {t.value === "matchup" && <><VsOpponentSection /><MatchupSection data={data} /><AveragesCarousel data={data} market={market} /></>}
               {t.value === "splits" && <Card><SplitsSection /></Card>}
               {t.value === "log" && <Card><GameLogSection /></Card>}
               {t.value === "teammates" && <Card><TeammatesSection /></Card>}
@@ -270,7 +270,6 @@ function Report({ data }: { data: PlayerDetail }) {
           ))}
         </div>
 
-        <AveragesCarousel data={data} market={market} />
       </div>
     </ViewContext.Provider>
   );
