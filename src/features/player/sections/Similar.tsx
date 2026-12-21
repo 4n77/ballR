@@ -48,9 +48,9 @@ export function SimilarSection({ data, market }: { data: PlayerDetail; market: M
         <Empty title={`No similar ${adapter.positionNames[pos] ?? pos} against ${opp} lately`} body="Try another position." />
       ) : (
         <div className="mt-3 border-t border-line">
-          <div className="grid grid-cols-[1fr_64px_96px] px-4 py-2.5 text-[11px] text-ink-3">
+          <div className="grid grid-cols-[1fr_44px_104px] px-4 py-2.5 text-[11px] text-ink-3">
             <span>Player</span>
-            <span className="text-right">Minutes</span>
+            <span className="text-right">Min</span>
             <span className="text-right">Result</span>
           </div>
           {rows.data.map((r, i) => {
@@ -60,25 +60,16 @@ export function SimilarSection({ data, market }: { data: PlayerDetail; market: M
             const b = r.book && r.book !== "model" ? bookMeta(adapter.books, r.book) : null;
             const pctBar = r.line ? Math.min(100, (r.value / (r.line * 1.6)) * 100) : 0;
             return (
-              <div key={i} className="grid grid-cols-[1fr_64px_96px] items-center border-t border-line px-4 py-3">
+              <div key={i} className="grid grid-cols-[1fr_44px_104px] items-center border-t border-line px-4 py-3">
                 <div className="flex min-w-0 items-center gap-3">
-                  <span className="relative">
-                    <PlayerFace player={p} team={team} size={36} badge={false} />
-                    <span
-                      className={cn(
-                        "absolute -right-1 -bottom-1 flex h-4 w-4 items-center justify-center rounded-full border-2 border-card text-[8px]",
-                        r.result === "W" ? "bg-pos text-bg" : "bg-neg text-bg",
-                      )}
-                    >
-                      {r.result}
-                    </span>
-                  </span>
+                  <PlayerFace player={p} team={team} size={36} />
                   <div className="min-w-0">
                     <div className="truncate text-sm text-ink">
                       {p ? shortName(p.name) : r.playerId} <span className="text-xs text-ink-3">{team?.abbr}</span>
                     </div>
                     <div className="text-xs text-ink-3">
                       {r.daysAgo === 1 ? "a day" : `${r.daysAgo} days`} ago {r.home ? "vs" : "@"} {opp}
+                      {r.result && <span className={r.result === "W" ? "text-pos" : "text-neg"}> · {r.result}</span>}
                     </div>
                   </div>
                 </div>
@@ -95,8 +86,8 @@ export function SimilarSection({ data, market }: { data: PlayerDetail; market: M
                       </>
                     )}
                   </div>
-                  <span className="mt-1 flex items-center gap-1 text-[11px] text-ink-3">
-                    {r.line === null ? "Avg: N/A" : <>Avg before: <Num>{formatLine(r.line)}</Num></>}
+                  <span className="mt-1 flex items-center gap-1 whitespace-nowrap text-[11px] text-ink-3">
+                    {r.line === null ? "No avg" : <>Avg <Num>{formatLine(r.line)}</Num></>}
                     {b && <BookBadge code={b.code} name={b.name} size={14} />}
                   </span>
                 </div>

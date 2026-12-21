@@ -533,11 +533,11 @@ export async function getDepthChart(teamId: string, gameId?: string): Promise<De
   }
   const base = (c: Cand) => 0.6 * c.l10 + 0.4 * c.season;
   const rotation = [...cands.values()].filter((c) => c.played >= 2 && base(c) >= 8);
-  // The official report decides when the team has filed one: OUT is out, anyone else listed or
-  // missing from it plays. Without a report, two straight missed games counts as out.
+  // OUT on the official report is out. Once the team has filed for this game, anyone not ruled out
+  // plays; before that, two straight missed games also counts as out.
   const report = await getInjuryReport();
   const filed = !!report?.teams.includes(teamId);
-  const isOut = (c: Cand) => (filed ? report!.players[c.id]?.status === "Out" : c.missed >= 2);
+  const isOut = (c: Cand) => report?.players[c.id]?.status === "Out" || (!filed && c.missed >= 2);
   const out = rotation.filter(isOut);
   const active = rotation.filter((c) => !isOut(c));
 

@@ -123,14 +123,13 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
               {d.out.length > 0 && (
                 <div className="flex flex-wrap items-center gap-x-1 gap-y-1.5 border-b border-line px-4 py-2.5 text-xs">
                   <span className="text-warn">Out: </span>
-                  {d.out.map((x, i) => {
+                  {d.out.map((x) => {
                     const p = players[x.id];
                     const inj = injuries?.players[x.id];
                     return (
-                      <span key={x.id} className="inline-flex items-center gap-1 text-ink-2">
+                      <span key={x.id} className="mr-2 inline-flex items-center gap-1 text-ink-2">
                         {p ? shortName(p.name) : x.id}
                         {inj ? <InjuryTag injury={inj} /> : <span className="text-ink-3">({x.missed} missed)</span>}
-                        {i < d.out.length - 1 && <span className="mr-1">,</span>}
                       </span>
                     );
                   })}

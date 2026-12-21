@@ -17,7 +17,10 @@ const STATUSES: InjuryStatus[] = ["Out", "Doubtful", "Questionable", "Probable"]
 const SIDES = /^(left|right|bilateral|mid|lower|upper)$/i;
 const PARTS = new Set(("ankle knee foot feet hip hamstring calf groin back hand wrist finger thumb shoulder elbow achilles toe quad quadriceps " +
   "thigh adductor abdominal oblique rib ribs concussion illness acl mcl meniscus neck head eye nose face shin heel plantar pelvis " +
-  "lumbar spine core forearm chest tendon fibula tibia patella pubalgia").split(" "));
+  "lumbar spine core forearm chest tendon fibula tibia patella pubalgia metatarsal").split(" "));
+
+/** Medical terms shown as the body part. */
+const ALIAS: Record<string, string> = { metatarsal: "Foot", plantar: "Foot", pubalgia: "Groin", adductor: "Groin", patella: "Knee", meniscus: "Knee", achilles: "Achilles", lumbar: "Back", spine: "Back", fibula: "Leg", tibia: "Leg" };
 
 /** "Left Ankle; Sprain" -> "Ankle", "G League - Two-Way" -> "G League", "Personal Reasons" -> "Personal". */
 export function shortReason(reason: string): string {
@@ -29,7 +32,8 @@ export function shortReason(reason: string): string {
   if (/recondition/i.test(r)) return "Recondition";
   if (/^rest$|injury management/i.test(r)) return "Rest";
   const words = (r.split(";")[0] ?? r).split(/[\s/]+/).filter(Boolean);
-  const part = words.find((w) => PARTS.has(w.toLowerCase())) ?? words.find((w) => !SIDES.test(w)) ?? words[0];
+  const part = words.find((w) => PARTS.has(w.toLowerCase())) ?? words.find((w) => !SIDES.test(w) && !/^\d/.test(w)) ?? words[0];
+  if (ALIAS[part.toLowerCase()]) return ALIAS[part.toLowerCase()];
   return part === part.toUpperCase() ? part : part.charAt(0).toUpperCase() + part.slice(1).toLowerCase();
 }
 
