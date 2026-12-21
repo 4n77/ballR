@@ -86,6 +86,7 @@ async function fromProbe() {
 
 /* ---------------------------------------------------------------- read the PDF */
 
+const dump = [];
 async function rows(buf) {
   const doc = await getDocument({ data: new Uint8Array(buf), useSystemFonts: true, isEvalSupported: false }).promise;
   const out = [];
@@ -96,6 +97,7 @@ async function rows(buf) {
       .filter((it) => it.str && it.str.trim())
       .map((it) => ({ s: it.str.trim(), x: it.transform[4], y: it.transform[5] }));
     // Header row positions (each page repeats it).
+    if (pn === 1 && process.env.INJ_DUMP !== "0") dump.push(...items.slice(0, 80));
     const head = {};
     for (const h of HEADERS) {
       const it = items.find((i) => i.s === h) ?? items.find((i) => i.s.startsWith(h));
@@ -186,6 +188,10 @@ async function main() {
     const k = norm(name);
     if (!byName.has(k)) byName.set(k, []);
     byName.get(k).push({ id, tid, name });
+  }
+  if (!entries.length) {
+    for (const d of dump) console.log(`  [${d.x.toFixed(1)}, ${d.y.toFixed(1)}] ${JSON.stringify(d.s)}`);
+    throw new Error("no players read from the report");
   }
   const players = {};
   const missing = [];
