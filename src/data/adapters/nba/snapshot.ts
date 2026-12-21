@@ -10,14 +10,14 @@
  * - Positions come as G, F or C only.
  */
 import type {
-  Absence, Defender, DepthChart, DepthPlayer, DepthPos, DvpGroupBy, DvpRow, DvpTeamRow, Game, GameLogEntry, GameOdds, Grade, Movement, Player,
+  Absence, Defender, InjuryHistory, InjuryStint, DepthChart, DepthPlayer, DepthPos, DvpGroupBy, DvpRow, DvpTeamRow, Game, GameLogEntry, GameOdds, Grade, Movement, Player,
   PlayerDetail, Prop, RankingRow, SimilarRow, Slate, StatLine, Team, TeamContext,
 } from "../../types";
 import { fairOdds, lineProbs, modelLine, summarise, yesProbs, type GameRecord } from "@/stats/engine";
 import { NBA_MARKETS, NBA_MARKET_MAP, NBA_STATS, DVP_STATS } from "./markets";
 import { NBA_TEAMS, TEAM_TZ, VENUES, headshotUrl } from "./teams";
 import { hitRates } from "../../derive";
-import { getInjuryReport } from "./injuries";
+import { NOT_INJURY, getInjuryReport, getReportHistory, shortReason } from "./injuries";
 
 /* ---------------------------------------------------------------- file format */
 
@@ -681,6 +681,88 @@ export async function getAbsences(teamId: string): Promise<Absence[]> {
       if (delta >= 1) impact.push({ playerId: mate.id, delta: round1(delta), games: b.length });
     }
     out.push({ playerId: p.id, missed, lastPlayed: log[0]?.date ?? null, minutes: round1(mpg), usageImpact: impact.sort((x, y) => y.delta - x.delta).slice(0, 4) });
+  }
+  return out.sort((a, b) => b.minutes - a.minutes);
+}
+
+const etFmt = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
+/** A game's date in Eastern time, which is how the league dates its injury reports. */
+const etDate = (ts: number) => etFmt.format(new Date(ts * 1000));
+const isGLeague = (reason: string) => shortReason(reason) === "G League";
+
+/**
+ * Every run of games each current player missed for this team this season, the reason the official
+ * report gave on those days, and whether his minutes dipped once he was back.
+ */
+export async function getInjuryHistory(teamId: string): Promise<InjuryHistory[]> {
+  const [w, hist] = await Promise.all([world(), getReportHistory()]);
+  const tg = [...(w.teamGamesNow[teamId] ?? [])].reverse(); // oldest first
+  if (!tg.length) return [];
+  const out: InjuryHistory[] = [];
+  for (const p of Object.values(w.players)) {
+    if (p.teamId !== teamId) continue;
+    const all = (w.records[p.id] ?? []).filter((g) => g.season === "current");
+    const recs = all.filter((g) => g.teamId === teamId);
+    const byGame = new Map(recs.map((g) => [g.id, g]));
+    const entry = (g: TeamGame) => hist?.days.get(etDate(g.ts))?.get(p.id);
+    // From his first game for this team, or from the first report that listed him if he has
+    // been out since before that (not for a player who arrived in a trade).
+    let start = tg.findIndex((g) => byGame.has(g.id));
+    const listed = tg.findIndex((g) => !!entry(g) && !isGLeague(entry(g)![1]));
+    if (listed >= 0 && (start < 0 || (listed < start && all.length === recs.length))) start = listed;
+    if (start < 0) continue;
+    const mpg = recs.length ? avg(recs.map((g) => g.minutes)) : 0;
+    const stints: InjuryStint[] = [];
+    for (let i = start; i < tg.length; i++) {
+      if (byGame.has(tg[i].id)) continue;
+      let j = i;
+      while (j + 1 < tg.length && !byGame.has(tg[j + 1].id)) j++;
+      const run = tg.slice(i, j + 1);
+      const count = new Map<string, number>();
+      let gLeague = 0;
+      for (const g of run) {
+        const e = entry(g);
+        if (!e) continue;
+        if (isGLeague(e[1])) { gLeague++; continue; }
+        count.set(e[1], (count.get(e[1]) ?? 0) + 1);
+      }
+      const reason = [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+      const short = reason ? shortReason(reason) : null;
+      const keep = reason ? true : !gLeague && mpg >= 15;
+      if (keep) {
+        const ongoing = j === tg.length - 1;
+        let back: InjuryStint["back"] = null;
+        // Minutes once back only mean something after an injury, not a rest day or a personal absence.
+        if (!ongoing && short && !NOT_INJURY.has(short)) {
+          const after: GameRecord[] = [];
+          for (let k = j + 1; k < tg.length && byGame.has(tg[k].id); k++) after.push(byGame.get(tg[k].id)!);
+          let base = tg.slice(0, i).map((g) => byGame.get(g.id)).filter((g): g is GameRecord => !!g).slice(-10);
+          // Not enough games before (hurt early in the season): his usual minutes from the rest of the season.
+          if (base.length < 3) base = recs.filter((g) => !after.slice(0, 5).includes(g));
+          const before = avg(base.map((g) => g.minutes));
+          if (base.length >= 3 && before >= 12) {
+            let limited = 0;
+            let cleared = false;
+            for (const g of after) {
+              if (g.minutes >= before * 0.85) { cleared = true; break; }
+              if (Math.abs(g.margin) >= 20) continue; // a blowout says nothing about a limit
+              limited++;
+            }
+            // One short night after a return is noise; a limit is a run of games, or the only game so far.
+            if (limited === 1 && cleared) limited = 0;
+            const first = after.slice(0, 5);
+            back = {
+              date: after[0].date, before: round1(before), after: round1(avg(first.map((g) => g.minutes))),
+              played: first.length, limited, cleared,
+            };
+          }
+        }
+        stints.push({ from: run[0].date, to: run[run.length - 1].date, games: run.length, reason, short, ongoing, back });
+      }
+      i = j;
+    }
+    if (!stints.length) continue;
+    out.push({ playerId: p.id, minutes: round1(mpg), missed: stints.reduce((n, s) => n + s.games, 0), stints: stints.reverse() });
   }
   return out.sort((a, b) => b.minutes - a.minutes);
 }

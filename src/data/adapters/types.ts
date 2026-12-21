@@ -1,5 +1,5 @@
 import type {
-  Absence, Bookmaker, ShotData, InjuryReport, Defender, DepthChart, DvpGroupBy, DvpRow, DvpTeamRow, GameOdds, MarketDef, PlayerDetail, RankingRow, SimilarRow, Slate, SportId, TeamContext,
+  Absence, Bookmaker, ShotData, InjuryReport, InjuryHistory, Defender, DepthChart, DvpGroupBy, DvpRow, DvpTeamRow, GameOdds, MarketDef, PlayerDetail, RankingRow, SimilarRow, Slate, SportId, TeamContext,
 } from "../types";
 
 /**
@@ -30,6 +30,8 @@ export interface SportAdapter {
   /** Likely starters by slot, bench and projected minutes; gameId adds the game script (spread). */
   getDepthChart(teamId: string, gameId?: string): Promise<DepthChart>;
   getAbsences(teamId: string): Promise<Absence[]>;
+  /** Games each current player missed this season, why, and his minutes once back. */
+  getInjuryHistory?(teamId: string): Promise<InjuryHistory[]>;
   getTeamContext(teamId: string, startsAt: string): Promise<TeamContext>;
   getDefenseVsPosition(teamId: string, position: string): Promise<DvpRow[]>;
   getDefenseWindow(teamId: string, group: string, window: "szn" | "l10" | "l5", by?: DvpGroupBy): Promise<Record<string, number>>;

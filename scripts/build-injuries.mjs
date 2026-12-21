@@ -150,7 +150,9 @@ const flip = (s) => {
 };
 
 // "Injury/Illness - Left Ankle; Sprain" -> "Left Ankle; Sprain"
-const cleanReason = (r) => r.replace(/\s+/g, " ").replace(/(\w)- (\w)/g, "$1-$2").replace(/^Injury\/Illness\s*-\s*/i, "").trim();
+// A word from a neighbouring row's reason can land in front: keep what follows the category prefix.
+const cleanReason = (r) => tidy(r.replace(/\s+/g, " ").replace(/(\w)- (\w)/g, "$1-$2"));
+const tidy = (r) => (/G League|Not With Team/i.test(r) ? r.slice(r.search(/G League|Not With Team/i)) : r.replace(/^.*Injury\/Illness\s*-\s*/i, "")).trim();
 
 /** Read one report and match its players to site ids. */
 async function parse(url, snap) {

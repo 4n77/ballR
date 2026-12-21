@@ -14,25 +14,41 @@ interface Raw {
 }
 
 const STATUSES: InjuryStatus[] = ["Out", "Doubtful", "Questionable", "Probable"];
-const SIDES = /^(left|right|bilateral|mid|lower|upper)$/i;
 const PARTS = new Set(("ankle knee foot feet hip hamstring calf groin back hand wrist finger thumb shoulder elbow achilles toe quad quadriceps " +
-  "thigh adductor abdominal oblique rib ribs concussion illness acl mcl meniscus neck head eye nose face shin heel plantar pelvis " +
-  "lumbar spine core forearm chest tendon fibula tibia patella pubalgia metatarsal").split(" "));
+  "thigh adductor abdominal oblique rib ribs concussion concussion-like illness flu-like acl mcl meniscus neck head eye nose face shin heel " +
+  "plantar pelvis pelvic lumbar spine core forearm chest tendon fibula tibia tibialis patella patellar patellofemoral pubalgia metatarsal " +
+  "metacarpal rotator lisfranc orbital cervical soleus disc mouth jaw nasal sternum pectoral ac labrum leg").split(" "));
 
 /** Medical terms shown as the body part. */
-const ALIAS: Record<string, string> = { metatarsal: "Foot", plantar: "Foot", pubalgia: "Groin", adductor: "Groin", patella: "Knee", meniscus: "Knee", achilles: "Achilles", lumbar: "Back", spine: "Back", fibula: "Leg", tibia: "Leg" };
+const ALIAS: Record<string, string> = {
+  metatarsal: "Foot", plantar: "Foot", lisfranc: "Foot", pubalgia: "Groin", adductor: "Groin", patella: "Knee", patellar: "Knee",
+  patellofemoral: "Knee", meniscus: "Knee", achilles: "Achilles", lumbar: "Back", spine: "Back", disc: "Back", fibula: "Leg", tibia: "Leg",
+  tibialis: "Leg", rotator: "Shoulder", labrum: "Shoulder", ac: "Shoulder", orbital: "Eye", pelvic: "Hip", pelvis: "Hip", metacarpal: "Hand",
+  cervical: "Neck", soleus: "Calf", nasal: "Face", jaw: "Face", sternum: "Chest", pectoral: "Chest", quadriceps: "Quad",
+  "concussion-like": "Concussion", "flu-like": "Illness",
+};
+
+/** Absences that are not an injury. */
+export const NOT_INJURY = new Set(["G League", "Personal", "Suspended", "Rest", "Coach", "Trade"]);
+
+/** A stray word from the row above can lead a reason: keep what follows the category prefix. */
+export const tidyReason = (r: string) => (/G League|Not With Team/i.test(r) ? r.slice(r.search(/G League|Not With Team/i)) : r.replace(/^.*Injury\/Illness\s*-\s*/i, "")).trim();
 
 /** "Left Ankle; Sprain" -> "Ankle", "G League - Two-Way" -> "G League", "Personal Reasons" -> "Personal". */
 export function shortReason(reason: string): string {
   const r = reason.trim();
   if (!r) return "";
-  if (/^G League/i.test(r)) return "G League";
+  if (/G League/i.test(r)) return "G League";
+  if (/coach/i.test(r)) return "Coach";
+  if (/trade/i.test(r)) return "Trade";
   if (/personal|not with team/i.test(r)) return "Personal";
   if (/suspension/i.test(r)) return "Suspended";
-  if (/recondition/i.test(r)) return "Recondition";
-  if (/^rest$|injury management/i.test(r)) return "Rest";
+  if (/recondition|return to competition/i.test(r)) return "Recondition";
+  if (/^rest$|management/i.test(r)) return "Rest";
   const words = (r.split(";")[0] ?? r).split(/[\s/]+/).filter(Boolean);
-  const part = words.find((w) => PARTS.has(w.toLowerCase())) ?? words.find((w) => !SIDES.test(w) && !/^\d/.test(w)) ?? words[0];
+  const part = words.find((w) => PARTS.has(w.toLowerCase().replace(/,$/, "")))?.replace(/,$/, "");
+  // Only the condition survived (a word lost to the next row): no body part to show.
+  if (!part) return "Injury";
   if (ALIAS[part.toLowerCase()]) return ALIAS[part.toLowerCase()];
   return part === part.toUpperCase() ? part : part.charAt(0).toUpperCase() + part.slice(1).toLowerCase();
 }
@@ -50,7 +66,7 @@ export function getInjuryReport(): Promise<InjuryReport | null> {
       const players: Record<string, Injury> = {};
       for (const [id, [status, reason]] of Object.entries(raw.players)) {
         if (!STATUSES.includes(status as InjuryStatus)) continue;
-        players[id] = { status: status as InjuryStatus, reason, short: shortReason(reason) };
+        players[id] = { status: status as InjuryStatus, reason: tidyReason(reason), short: shortReason(tidyReason(reason)) };
       }
       const tid = await teamIdMap();
       // "2026-12-20 21:00" -> "20 Dec, 9:00pm ET"
@@ -62,4 +78,28 @@ export function getInjuryReport(): Promise<InjuryReport | null> {
     })
     .catch(() => null);
   return p;
+}
+
+/** Every day's final report this season (scripts/build-injuries.mjs), by ET date. */
+export interface ReportHistory {
+  /** ET date -> player id -> [status, reason]; dates whose report could not be read are left out. */
+  days: Map<string, Map<string, [InjuryStatus, string]>>;
+}
+
+let h: Promise<ReportHistory | null> | null = null;
+
+export function getReportHistory(): Promise<ReportHistory | null> {
+  h ??= fetch(`${import.meta.env.BASE_URL}data/nba-injury-history.json`, { cache: "no-cache" })
+    .then((r) => (r.ok ? (r.json() as Promise<{ v: number; reasons: string[]; days: Record<string, [number, number, number][] | null> }>) : null))
+    .then((raw) => {
+      if (!raw?.days) return null;
+      const days: ReportHistory["days"] = new Map();
+      for (const [date, list] of Object.entries(raw.days)) {
+        if (!list) continue;
+        days.set(date, new Map(list.map(([pid, code, ri]) => [String(pid), [STATUSES[code] ?? "Out", tidyReason(raw.reasons[ri] ?? "")]])));
+      }
+      return { days };
+    })
+    .catch(() => null);
+  return h;
 }

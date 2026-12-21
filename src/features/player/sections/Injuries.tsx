@@ -6,10 +6,11 @@ import { cn } from "@/lib/cn";
 import type { PlayerDetail } from "@/data/types";
 import { PlayerFace } from "@/components/media";
 import { useView } from "../view";
+import { PlayerInjuryHistory, TeamInjuryHistory } from "./InjuryHistory";
 
 /**
- * The data source has no injury report. This shows regular rotation players who are missing
- * from the team's latest box scores, and what happened to teammates' usage when they sat this season.
+ * Tonight's official report for both teams, each player's absences this season (from the daily
+ * reports) and minutes once back, then regulars missing from recent box scores and what it did to usage.
  */
 export function InjuriesSection({ data }: { data: PlayerDetail }) {
   const adapter = useAdapter();
@@ -22,6 +23,10 @@ export function InjuriesSection({ data }: { data: PlayerDetail }) {
     () => Promise.all([adapter.getAbsences(data.team.id), adapter.getAbsences(data.opponent.id)]),
     [data.team.id, data.opponent.id],
   );
+  const history = useAsync(
+    () => Promise.all([data.team.id, data.opponent.id].map((t) => adapter.getInjuryHistory?.(t) ?? Promise.resolve([]))),
+    [data.team.id, data.opponent.id],
+  ).data;
 
   return (
     <>
@@ -60,6 +65,10 @@ export function InjuriesSection({ data }: { data: PlayerDetail }) {
           </Card>
         );
       })}
+      <PlayerInjuryHistory player={data.player} history={history?.[0] ?? null} />
+      {[data.team, data.opponent].map((team, idx) => (
+        <TeamInjuryHistory key={`h-${team.id}`} team={team} history={history?.[idx] ?? null} players={slate?.players} current={data.player.id} />
+      ))}
       <p className="px-4 pb-2.5 text-xs text-ink-3">
         Missing from recent box scores, and what it did to teammates' usage.
       </p>

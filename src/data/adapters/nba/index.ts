@@ -22,6 +22,7 @@ export const nbaAdapter: SportAdapter = {
   getOppRanks: data.getOppRanks,
   getDepthChart: data.getDepthChart,
   getAbsences: data.getAbsences,
+  getInjuryHistory: data.getInjuryHistory,
   getTeamContext: data.getTeamContext,
   getDefenseVsPosition: data.getDvp,
   getDefenseWindow: data.getDvpWindow,

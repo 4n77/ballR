@@ -322,3 +322,38 @@ export interface InjuryReport {
   /** Teams that have submitted their report. */
   teams: string[];
 }
+
+/** One run of consecutive team games a player missed this season. */
+export interface InjuryStint {
+  /** First and last missed game (ISO). */
+  from: string;
+  to: string;
+  games: number;
+  /** Most common reason on the official report on those game days, or null when he was never listed. */
+  reason: string | null;
+  short: string | null;
+  /** Still out: no game played since. */
+  ongoing: boolean;
+  /** How his minutes looked once back; null while out or when there is no baseline. */
+  back: {
+    date: string;
+    /** Minutes a game in up to 10 games before the stretch. */
+    before: number;
+    /** Minutes a game in up to the first 5 games back. */
+    after: number;
+    /** Games back so far, up to 5. */
+    played: number;
+    /** Games from his return under 85% of his usual minutes before one at his usual level (blowouts skipped); a lone dip counts as none. */
+    limited: number;
+    /** He has had a game back at his usual minutes. */
+    cleared: boolean;
+  } | null;
+}
+
+export interface InjuryHistory {
+  playerId: string;
+  /** Minutes a game this season when playing. */
+  minutes: number;
+  missed: number;
+  stints: InjuryStint[]; // newest first
+}
