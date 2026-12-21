@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from "react";
 import { BarChart3, Bookmark, BookmarkCheck, Layers, LineChart, Minus, Plus, RotateCcw, SlidersHorizontal, Sigma, X } from "lucide-react";
-import { Num, PANEL, Segmented } from "@/components/ui";
+import { Num, PANEL, Segmented, StrengthTag, strengthFromRank } from "@/components/ui";
+import { useAdapter, useAsync } from "@/data/hooks";
+import { ordinal } from "@/lib/format";
 import { TeamLogo } from "@/components/media";
 import { Sheet } from "@/components/Sheet";
 import { cn } from "@/lib/cn";
@@ -82,6 +84,7 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
           </div>
           {!yes && <LineStepper />}
         </div>
+        <MatchupStrip />
       </section>
 
       {/* Chart */}
@@ -247,6 +250,44 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
           <Stat k="Streak" v={streak} tone={sum.streak?.side === "push" || !sum.streak ? "" : sum.streak.side === side ? "text-pos" : "text-neg"} />
         </dl>
       </section>
+    </div>
+  );
+}
+
+/**
+ * How the opponent defends this stat against his position: amount allowed, league rank and
+ * whether that helps the side on screen. Rank 1 allows the least (toughest), 30 the most (softest).
+ */
+function MatchupStrip() {
+  const v = useView();
+  const adapter = useAdapter();
+  const opp = v.data.opponent;
+  const pos = v.data.player.position;
+  const stat = v.market.primaryStat;
+  const rows = useAsync(() => adapter.getDefenseVsPosition(opp.id, pos), [opp.id, pos]);
+  const row = rows.data?.find((r) => r.stat === stat);
+  const rank = row?.rank.szn ?? v.prop?.oppRank ?? v.oppRank(opp.id);
+  const strength = strengthFromRank(rank);
+  const posName = adapter.positionNames[pos] ?? `${pos}s`;
+  const statName = adapter.stats.find((s) => s.key === stat)?.label ?? v.market.short;
+  // Soft helps overs, tough helps unders.
+  const soft = rank >= 21, tough = rank <= 10;
+  const helps = v.side === "over" ? soft : tough;
+  const hurts = v.side === "over" ? tough : soft;
+  const verdict = helps ? `Good spot for the ${v.side}` : hurts ? `Works against the ${v.side}` : "Neutral matchup";
+  const vs = row ? Math.round(row.vsLeague * 100) : null;
+  return (
+    <div className="mt-3 rounded-lg bg-card-2 px-3 py-2.5">
+      <div className="flex items-center gap-2">
+        <TeamLogo team={opp} size={18} />
+        <span className="min-w-0 flex-1 truncate text-sm text-ink">{opp.abbr} v {posName}</span>
+        <StrengthTag value={strength} />
+      </div>
+      <p className="mt-1.5 text-xs text-ink-2">
+        {row ? <>Allows <Num>{row.allowed.toFixed(1)}</Num> {statName} a game{vs !== null && vs !== 0 ? <>, <span className={vs > 0 ? "text-pos" : "text-neg"}><Num>{`${Math.abs(vs)}%`}</Num> {vs > 0 ? "more" : "less"}</span> than average</> : null}. </> : null}
+        <span className="text-ink-3"><Num>{ordinal(rank)}</Num> of 30 (30th softest).</span>{" "}
+        <span className={helps ? "text-pos" : hurts ? "text-neg" : "text-ink-2"}>{verdict}.</span>
+      </p>
     </div>
   );
 }
