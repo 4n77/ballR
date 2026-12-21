@@ -1,12 +1,5 @@
-import { useId } from "react";
-import { BAND_LABELS, bandColour, rankBand } from "@/components/ui";
+import { rankBand } from "@/components/ui";
 import type { PlayerShots, ShotCell, ShotData } from "@/data/types";
-
-/** Court zones, in the order the data uses. Left and right are as drawn: hoop at the top. */
-export const ZONE_LABELS: Record<string, string> = {
-  ra: "At the rim", paint: "Paint", midL: "Mid left", midC: "Mid centre", midR: "Mid right",
-  c3L: "Left corner 3", c3R: "Right corner 3", ab3L: "Left wing 3", ab3C: "Top of the key 3", ab3R: "Right wing 3",
-};
 
 export const pct = (c: ShotCell | undefined) => (c && c[1] ? c[0] / c[1] : null);
 export const fmtPct = (p: number | null) => (p === null ? "-" : `${Math.round(p * 100)}%`);
@@ -59,103 +52,71 @@ export function diffBand(mine: number, league: number) {
   return d <= -8 ? 0 : d <= -3 ? 1 : d < 3 ? 2 : d < 8 ? 3 : 4;
 }
 
-export interface ZoneCellView { band: number | null; main: string; sub?: string }
+/** Zones as the chart groups them: six areas a bettor reads at a glance. */
+export const GROUPS = [
+  { id: "ab3", label: "Above break 3", zones: ["ab3L", "ab3C", "ab3R"] },
+  { id: "mid", label: "Mid-range", zones: ["midL", "midC", "midR"] },
+  { id: "paint", label: "Paint", zones: ["paint"] },
+  { id: "rim", label: "At the rim", zones: ["ra"] },
+  { id: "c3L", label: "Left corner 3", zones: ["c3L"] },
+  { id: "c3R", label: "Right corner 3", zones: ["c3R"] },
+] as const;
+export type GroupId = (typeof GROUPS)[number]["id"];
 
-const HOOP = { x: 25, y: 5.25 };
-const W = 50, H = 36.5;
-const deg = Math.PI / 180;
-const dir = (a: number, r = 100) => [HOOP.x + Math.sin(a * deg) * r, HOOP.y + Math.cos(a * deg) * r];
-const poly = (pts: number[][]) => pts.map((p) => p.join(",")).join(" ");
-const WEDGE = {
-  L: poly([[HOOP.x, HOOP.y], dir(-36), [-100, dir(-36)[1]], [-100, -10], [HOOP.x, -10]]),
-  C: poly([[HOOP.x, HOOP.y], dir(-36), dir(36)]),
-  R: poly([[HOOP.x, HOOP.y], dir(36), [150, dir(36)[1]], [150, -10], [HOOP.x, -10]]),
-};
-const C3Y = HOOP.y + Math.sqrt(23.75 ** 2 - 22 ** 2); // where the corner three meets the arc
-const ARC = `M3,0 L3,${C3Y} A23.75,23.75 0 0 0 47,${C3Y} L47,0 Z`;
-const LABEL: Record<string, [number, number]> = {
-  ra: [0, 2.1], paint: [0, 9.6], midL: [-14.5, 6.5], midC: [0, 17.2], midR: [14.5, 6.5],
-  c3L: [-23.5, 1.85], c3R: [23.5, 1.85], ab3L: [-18.5, 21.5], ab3C: [0, 27.5], ab3R: [18.5, 21.5],
-};
+/** Sum per-zone cells into the six chart groups. */
+export function groupCells(zones: string[], cells: ShotCell[] | undefined): ShotCell[] {
+  return GROUPS.map((g) => g.zones.reduce<ShotCell>((a, z) => {
+    const c = cells?.[zones.indexOf(z)];
+    return c ? [a[0] + c[0], a[1] + c[1]] : a;
+  }, [0, 0]));
+}
 
-/**
- * Half court, hoop at the top. Zones are filled by band (5-step scale, tough red to soft green),
- * or the court shows every shot as a dot.
- */
-export function Court({ zones, cells, dots }: { zones: string[]; cells?: ZoneCellView[]; dots?: Dot[] }) {
-  const clip = useId().replace(/:/g, "");
-  const fill = (id: string) => {
-    const c = cells?.[zones.indexOf(id)];
-    return c && c.band !== null ? `color-mix(in srgb, ${bandColour(c.band)} 90%, var(--card-2))` : "var(--card-2)";
-  };
-  const zone = (id: string, el: React.ReactElement<React.SVGProps<SVGElement>>) => (
-    <g key={id} style={{ fill: fill(id), stroke: "var(--bg)" }} strokeWidth={0.55} strokeLinejoin="round">{el}</g>
-  );
+/** Tough (or cold) to soft (or hot). Solid colours that read in both themes. */
+export const ZONE_COLOURS = ["#e5534b", "#ef8a48", "#f0c04c", "#b5e05a", "#48c477"];
+
+export interface ZoneView { band: number | null; main: string; pill: string }
+
+/* Schematic half court for zones, hoop at the bottom. Not to scale, so every label fits its zone. */
+const ZW = 100, ZH = 80;
+const ZONE_SHAPES: Record<GroupId, string> = {
+  ab3: `M0,0 H${ZW} V${ZH} H0 Z`,
+  c3L: `M0,52 H17 V${ZH} H0 Z`,
+  c3R: `M83,52 H${ZW} V${ZH} H83 Z`,
+  mid: `M17,${ZH} V50 A33,33 0 0 1 83,50 V${ZH} Z`,
+  paint: `M34,38 H66 V${ZH} H34 Z`,
+  rim: `M41,${ZH} V68 A9,9 0 0 1 59,68 V${ZH} Z`,
+};
+const CHIP_AT: Record<GroupId, [number, number]> = {
+  ab3: [50, 9], mid: [50, 27.5], paint: [50, 48], rim: [50, 70.5], c3L: [8.5, 66.5], c3R: [91.5, 66.5],
+};
+const PAINT_ORDER: GroupId[] = ["ab3", "c3L", "c3R", "mid", "paint", "rim"];
+
+export function ZoneCourt({ values }: { values: Partial<Record<GroupId, ZoneView>> }) {
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="block w-full select-none" role="img" aria-label="Shot chart">
-      <defs>
-        <clipPath id={`in3-${clip}`}><path d={ARC} /></clipPath>
-        <clipPath id={`court-${clip}`}><rect width={W} height={H} /></clipPath>
-      </defs>
-      <rect width={W} height={H} style={{ fill: "var(--card-2)" }} />
-      {cells && (
-        <g clipPath={`url(#court-${clip})`}>
-          {zone("ab3L", <polygon points={WEDGE.L} />)}
-          {zone("ab3C", <polygon points={WEDGE.C} />)}
-          {zone("ab3R", <polygon points={WEDGE.R} />)}
-          {zone("c3L", <rect x={0} y={0} width={3} height={C3Y} />)}
-          {zone("c3R", <rect x={47} y={0} width={3} height={C3Y} />)}
-          <g clipPath={`url(#in3-${clip})`}>
-            {zone("midL", <polygon points={WEDGE.L} />)}
-            {zone("midC", <polygon points={WEDGE.C} />)}
-            {zone("midR", <polygon points={WEDGE.R} />)}
-          </g>
-          {zone("paint", <rect x={17} y={0} width={16} height={19} />)}
-          {zone("ra", <circle cx={HOOP.x} cy={HOOP.y} r={4} />)}
-        </g>
-      )}
-
-      {/* Court lines */}
-      <g fill="none" style={{ stroke: cells ? "var(--bg)" : "var(--text-3)" }} strokeWidth={cells ? 0.35 : 0.22} strokeOpacity={cells ? 0.85 : 0.7}>
-        <rect x={0.11} y={0.11} width={W - 0.22} height={H} />
-        <rect x={17} y={0} width={16} height={19} />
-        <path d={`M19,19 A6,6 0 0 0 31,19`} />
-        <path d={`M21,${HOOP.y} A4,4 0 0 0 29,${HOOP.y}`} />
-        <path d={`M3,0 L3,${C3Y} A23.75,23.75 0 0 0 47,${C3Y} L47,0`} />
-        <line x1={22} y1={4} x2={28} y2={4} />
-        <circle cx={HOOP.x} cy={HOOP.y} r={0.75} />
-      </g>
-
-      {dots?.map((d, i) => {
-        const cx = HOOP.x + d.x, cy = HOOP.y + d.y;
-        if (cy > H) return null;
-        return d.made
-          ? <circle key={i} cx={cx} cy={cy} r={0.48} style={{ fill: "var(--pos)" }} fillOpacity={0.85} />
-          : <g key={i} style={{ stroke: "var(--neg)" }} strokeWidth={0.22} strokeOpacity={0.75}>
-              <line x1={cx - 0.38} y1={cy - 0.38} x2={cx + 0.38} y2={cy + 0.38} />
-              <line x1={cx - 0.38} y1={cy + 0.38} x2={cx + 0.38} y2={cy - 0.38} />
-            </g>;
-      })}
-
-      {cells && zones.map((id, i) => {
-        const at = LABEL[id];
-        const c = cells[i];
-        if (!at || !c) return null;
-        const x = HOOP.x + at[0], y = HOOP.y + at[1];
-        // Bold white figures with a dark outline, readable on every zone colour in both themes.
-        const ink = { fill: "#fff", stroke: "rgba(0,0,0,0.55)", paintOrder: "stroke" as const, fontWeight: 800 };
-        if (id.startsWith("c3")) {
-          // Corners are a 3 ft strip: one line, turned to run along it.
-          return (
-            <text key={id} x={x} y={y} transform={`rotate(-90 ${x} ${y})`} textAnchor="middle" dominantBaseline="central" fontSize={1.55} strokeWidth={0.35} strokeLinejoin="round" style={ink}>
-              {c.sub ? `${c.main} · ${c.sub}` : c.main}
-            </text>
-          );
-        }
+    <svg viewBox={`0 0 ${ZW} ${ZH}`} className="block w-full select-none" role="img" aria-label="Shot zones">
+      {PAINT_ORDER.map((id) => {
+        const v = values[id];
         return (
-          <g key={id} textAnchor="middle" strokeLinejoin="round" style={ink}>
-            <text x={x} y={y} fontSize={id === "ra" ? 2 : 2.4} strokeWidth={0.45}>{c.main}</text>
-            {c.sub && <text x={x} y={y + (id === "ra" ? 1.6 : 2)} fontSize={id === "ra" ? 1.25 : 1.5} strokeWidth={0.35} fillOpacity={0.9}>{c.sub}</text>}
+          <path key={id} d={ZONE_SHAPES[id]} strokeWidth={1.1} strokeLinejoin="round"
+            style={{ fill: v && v.band !== null ? ZONE_COLOURS[v.band] : "var(--card-3)", stroke: "var(--bg)" }} />
+        );
+      })}
+      {PAINT_ORDER.map((id) => {
+        const v = values[id];
+        if (!v) return null;
+        const [cx, cy] = CHIP_AT[id];
+        const narrow = id === "rim" || id === "c3L" || id === "c3R";
+        const fs = v.pill.length > 5 ? 2.9 : 3.4; // long pills such as 78/116 use smaller type
+        const pillW = Math.max(11.5, v.pill.length * fs * 0.66 + 3);
+        const w = Math.min(narrow ? 17 : 30, Math.max(15, v.main.length * 3.5 + 3.5, pillW + 3));
+        return (
+          <g key={id}>
+            <rect x={cx - w / 2} y={cy - 7.25} width={w} height={14.5} rx={3.2} fill="rgba(0,0,0,0.4)" />
+            <text x={cx} y={cy - 0.6} textAnchor="middle" fontSize={5.4} fontWeight={800} fill="#fff">{v.main}</text>
+            <rect x={cx - pillW / 2} y={cy + 0.9} width={pillW} height={5.2} rx={2.6}
+              style={{ fill: v.band !== null ? ZONE_COLOURS[v.band] : "var(--card-2)" }} />
+            <text x={cx} y={cy + 3.55} textAnchor="middle" dominantBaseline="central" fontSize={fs} fontWeight={800}
+              style={{ fill: v.band !== null ? "#111" : "var(--text)" }}>{v.pill}</text>
           </g>
         );
       })}
@@ -163,18 +124,57 @@ export function Court({ zones, cells, dots }: { zones: string[]; cells?: ZoneCel
   );
 }
 
-/** Five-step legend under a court. */
-export function BandLegend({ labels }: { labels?: string[] }) {
-  const l = labels ?? BAND_LABELS;
+/** Key under a zone court: what the big number and the pill mean, and the colour scale. */
+export function ZoneLegend({ main, pill, ends }: { main: string; pill: string; ends: [string, string] }) {
   return (
-    <div className="flex items-center gap-1 text-[10px] text-ink-3">
-      {l.map((t, i) => (
-        <span key={t} className="flex min-w-0 flex-1 flex-col items-center gap-0.5">
-          <span className="h-1.5 w-full rounded-full" style={{ background: bandColour(i), opacity: 0.8 }} />
-          <span className="truncate">{t}</span>
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-ink-2">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-flex h-5 min-w-6 items-center justify-center rounded-[5px] bg-card-3 px-1 text-[11px] text-ink">%</span>{main}
         </span>
-      ))}
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-flex h-5 min-w-6 items-center justify-center rounded-full px-1.5 text-[11px] text-[#111]" style={{ background: ZONE_COLOURS[3] }}>#</span>{pill}
+        </span>
+      </div>
+      <div className="flex items-center gap-2 text-[10px] text-ink-3">
+        <span>{ends[0]}</span>
+        <span className="flex h-1.5 flex-1 overflow-hidden rounded-full">
+          {ZONE_COLOURS.map((c) => <span key={c} className="flex-1" style={{ background: c }} />)}
+        </span>
+        <span>{ends[1]}</span>
+      </div>
     </div>
+  );
+}
+
+/* Accurate half court for the shot dots, hoop at the bottom. X sideways, Y towards half court, in feet. */
+const W = 50, H = 36.5;
+const HOOP = { x: 25, y: H - 5.25 };
+const C3 = 5.25 + Math.sqrt(23.75 ** 2 - 22 ** 2); // corner three meets the arc, feet from the baseline
+
+export function Court({ dots }: { dots: Dot[] }) {
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="block w-full select-none" role="img" aria-label="Shot chart">
+      <rect width={W} height={H} style={{ fill: "var(--card-2)" }} />
+      <g fill="none" style={{ stroke: "var(--text-3)" }} strokeWidth={0.22} strokeOpacity={0.7}>
+        <rect x={17} y={H - 19} width={16} height={19} />
+        <path d={`M19,${H - 19} A6,6 0 0 1 31,${H - 19}`} />
+        <path d={`M21,${HOOP.y} A4,4 0 0 1 29,${HOOP.y}`} />
+        <path d={`M3,${H} V${H - C3} A23.75,23.75 0 0 1 47,${H - C3} V${H}`} />
+        <line x1={22} y1={H - 4} x2={28} y2={H - 4} />
+        <circle cx={HOOP.x} cy={HOOP.y} r={0.75} />
+      </g>
+      {dots.map((d, i) => {
+        const cx = HOOP.x + d.x, cy = HOOP.y - d.y;
+        if (cy < 0) return null;
+        return d.made
+          ? <circle key={i} cx={cx} cy={cy} r={0.48} style={{ fill: "var(--pos)" }} fillOpacity={0.85} />
+          : <g key={i} style={{ stroke: "var(--neg)" }} strokeWidth={0.22} strokeOpacity={0.75}>
+              <line x1={cx - 0.38} y1={cy - 0.38} x2={cx + 0.38} y2={cy + 0.38} />
+              <line x1={cx - 0.38} y1={cy + 0.38} x2={cx + 0.38} y2={cy - 0.38} />
+            </g>;
+      })}
+    </svg>
   );
 }
 
