@@ -146,6 +146,31 @@ export interface DepthSlot {
   second?: string;
 }
 
+export type DepthPos = "PG" | "SG" | "SF" | "PF" | "C";
+export interface DepthPlayer {
+  id: string;
+  /** Projected minutes for the next game. */
+  min: number;
+  /** Starts and games played in the team's last 10. */
+  starts: number;
+  played: number;
+  /** Consecutive team games missed, most recent first. 0 = played the last game. */
+  missed: number;
+}
+export interface DepthChart {
+  slots: { position: DepthPos; starter: DepthPlayer; bench?: DepthPlayer }[];
+  /** Other rotation players, most minutes first. */
+  others: DepthPlayer[];
+  /** Missed the last two games or more: left out of the slots. */
+  out: DepthPlayer[];
+  /** Point spread for this team in the game, when known (negative = favoured). */
+  spread: number | null;
+  /** True when the spread is the site's estimate, not a bookmaker line. */
+  estimated: boolean;
+  /** Starters' minutes were trimmed for blowout risk. */
+  blowout: boolean;
+}
+
 export interface Slate {
   sport: SportId;
   games: Game[];

@@ -1,5 +1,5 @@
 import type {
-  Absence, Bookmaker, ShotData, Defender, DepthSlot, DvpGroupBy, DvpRow, DvpTeamRow, GameOdds, MarketDef, PlayerDetail, RankingRow, SimilarRow, Slate, SportId, TeamContext,
+  Absence, Bookmaker, ShotData, Defender, DepthChart, DvpGroupBy, DvpRow, DvpTeamRow, GameOdds, MarketDef, PlayerDetail, RankingRow, SimilarRow, Slate, SportId, TeamContext,
 } from "../types";
 
 /**
@@ -27,7 +27,8 @@ export interface SportAdapter {
   getPlayerDetail(playerId: string, gameId?: string): Promise<PlayerDetail | null>;
   /** Defence rank of every team against a position and stat. 1 = toughest. */
   getOppRanks(position: string, stat: string): Promise<Record<string, number>>;
-  getDepthChart(teamId: string): Promise<DepthSlot[]>;
+  /** Likely starters by slot, bench and projected minutes; gameId adds the game script (spread). */
+  getDepthChart(teamId: string, gameId?: string): Promise<DepthChart>;
   getAbsences(teamId: string): Promise<Absence[]>;
   getTeamContext(teamId: string, startsAt: string): Promise<TeamContext>;
   getDefenseVsPosition(teamId: string, position: string): Promise<DvpRow[]>;

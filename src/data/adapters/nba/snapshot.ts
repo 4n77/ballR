@@ -10,7 +10,7 @@
  * - Positions come as G, F or C only.
  */
 import type {
-  Absence, Defender, DepthSlot, DvpGroupBy, DvpRow, DvpTeamRow, Game, GameLogEntry, GameOdds, Grade, Movement, Player,
+  Absence, Defender, DepthChart, DepthPlayer, DepthPos, DvpGroupBy, DvpRow, DvpTeamRow, Game, GameLogEntry, GameOdds, Grade, Movement, Player,
   PlayerDetail, Prop, RankingRow, SimilarRow, Slate, StatLine, Team, TeamContext,
 } from "../../types";
 import { fairOdds, lineProbs, modelLine, summarise, yesProbs, type GameRecord } from "@/stats/engine";
@@ -482,24 +482,131 @@ export async function getOppRanks(position: string, stat: string): Promise<Recor
   return Object.fromEntries(Object.keys(w.allowed.pos).map((t) => [t, dvpRank(w, t, position, stat)]));
 }
 
-export async function getDepthChart(teamId: string): Promise<DepthSlot[]> {
+const SLOTS: DepthPos[] = ["PG", "SG", "SF", "PF", "C"];
+
+/**
+ * Depth chart from the team's last 10 games. Likely starters are the five available players who start
+ * most often when they play; slots go guard to centre by position, height and assists. Bench players go
+ * to the slot nearest their own build. Projected minutes blend last-10 and season averages, add the
+ * minutes of players who are out, and trim starters when a big spread points to a blowout.
+ */
+export async function getDepthChart(teamId: string, gameId?: string): Promise<DepthChart> {
   const w = await world();
-  const recent = (w.teamGamesNow[teamId] ?? []).slice(0, 5);
-  const rows = recent.flatMap((g) => (w.rowsByGame.get(g.gi) ?? []).filter((r) => r.team === teamId));
-  const latest = recent[0] ? (w.rowsByGame.get(recent[0].gi) ?? []).filter((r) => r.team === teamId && r.starter) : [];
-  const minutes = new Map<string, number>();
-  for (const r of rows) minutes.set(r.pid, (minutes.get(r.pid) ?? 0) + r.stats.min);
-  const order: Record<string, number> = { G: 0, F: 1, C: 2 };
-  const starters = latest.map((r) => r.pid).sort((a, b) => order[w.players[a]?.position ?? "F"] - order[w.players[b]?.position ?? "F"]);
-  const used = new Set(starters);
-  return starters.map((id) => {
-    const pos = w.players[id]?.position ?? "F";
-    const second = [...minutes.entries()]
-      .filter(([pid]) => !used.has(pid) && w.players[pid]?.position === pos && w.players[pid]?.teamId === teamId)
-      .sort((a, b) => b[1] - a[1])[0]?.[0];
-    if (second) used.add(second);
-    return { position: pos, starter: id, second };
-  });
+  const tg = w.teamGamesNow[teamId] ?? [];
+  const last10 = tg.slice(0, 10);
+  const teamRows = (g: TeamGame) => (w.rowsByGame.get(g.gi) ?? []).filter((r) => r.team === teamId);
+
+  interface Cand { id: string; starts: number; played: number; missed: number; l10: number; season: number; ast: number; reb: number; heightCm: number | null; pos: string }
+  const cands = new Map<string, Cand>();
+  for (const g of last10) {
+    for (const r of teamRows(g)) {
+      const p = w.players[r.pid];
+      if (!p || p.teamId !== teamId) continue; // traded away since
+      const c = cands.get(r.pid) ?? { id: r.pid, starts: 0, played: 0, missed: 0, l10: 0, season: 0, ast: 0, reb: 0, heightCm: p.heightCm, pos: p.position };
+      if (r.stats.min > 0) { c.played++; c.l10 += r.stats.min; c.ast += r.stats.ast ?? 0; c.reb += r.stats.reb ?? 0; }
+      if (r.starter) c.starts++;
+      cands.set(r.pid, c);
+    }
+  }
+  for (const c of cands.values()) {
+    const n = Math.max(1, c.played);
+    c.l10 /= n; c.ast /= n; c.reb /= n;
+    const log = (w.logs[c.id] ?? []).filter((g) => g.minutes > 0);
+    c.season = log.length ? avg(log.map((g) => g.minutes)) : c.l10;
+    // Season assists and rebounds describe a player's role better than a short run.
+    if (log.length >= 5) { c.ast = avg(log.map((g) => g.stats.ast ?? 0)); c.reb = avg(log.map((g) => g.stats.reb ?? 0)); }
+    for (const g of tg) {
+      if (w.playedIn.get(g.gi)?.has(c.id)) break;
+      c.missed++;
+    }
+  }
+  const base = (c: Cand) => 0.6 * c.l10 + 0.4 * c.season;
+  const rotation = [...cands.values()].filter((c) => c.played >= 2 && base(c) >= 8);
+  const out = rotation.filter((c) => c.missed >= 2);
+  const active = rotation.filter((c) => c.missed < 2);
+
+  // Starters: start rate when playing, then minutes.
+  const startRate = (c: Cand) => c.starts / Math.max(1, c.played);
+  const starters = active.slice().sort((a, b) => startRate(b) - startRate(a) || base(b) - base(a)).slice(0, 5);
+  const posIdx = (c: Cand) => ({ G: 0, F: 1, C: 2 })[c.pos as "G" | "F" | "C"] ?? 1;
+  const size = (c: Cand) => (c.heightCm ?? 200) + c.reb * 2 - c.ast * 2;
+  starters.sort((a, b) => posIdx(a) - posIdx(b) || (posIdx(a) === 0 ? b.ast - a.ast : size(a) - size(b)));
+
+  // Natural slot for a bench player.
+  const natural = (c: Cand) => {
+    if (c.pos === "C") return 4;
+    if (c.pos === "G") return c.ast >= 4 || (c.heightCm ?? 200) <= 188 ? 0 : 1;
+    const h = c.heightCm ?? 203;
+    return h >= 206 || (h > 201 && c.reb >= 5) ? 3 : 2;
+  };
+  const bench = active.filter((c) => !starters.includes(c)).sort((a, b) => base(b) - base(a));
+  const second: (Cand | undefined)[] = [undefined, undefined, undefined, undefined, undefined];
+  const used = new Set<string>();
+  // First the exact fits, most minutes first; then the nearest free slot.
+  for (const c of bench) {
+    const s = natural(c);
+    if (!second[s]) { second[s] = c; used.add(c.id); }
+  }
+  // Empty slots: nearest build first, then a player of the slot's own type (guard, forward, centre), then minutes.
+  const slotType = ["G", "G", "F", "F", "C"];
+  for (let i = 0; i < 5; i++) {
+    if (second[i]) continue;
+    const pick = bench
+      .filter((c) => !used.has(c.id) && Math.abs(natural(c) - i) <= 1)
+      .sort((a, b) => Math.abs(natural(a) - i) - Math.abs(natural(b) - i) || Number(b.pos === slotType[i]) - Number(a.pos === slotType[i]) || base(b) - base(a))[0];
+    if (pick) { second[i] = pick; used.add(pick.id); }
+  }
+
+  // Projected minutes.
+  const min = new Map<string, number>(active.map((c) => [c.id, base(c)]));
+  // Minutes of players out are already absent from recent games for most; only share out a recent absence's minutes
+  // that the last-10 average still carries, half to the slot's backup and half across the rotation.
+  for (const o of out) {
+    const extra = base(o) * Math.min(1, o.played / Math.max(1, last10.length));
+    if (extra < 1) continue;
+    const same = active.filter((c) => natural(c) === natural(o) || (o.pos === c.pos));
+    const sameTotal = same.reduce((a, c) => a + (min.get(c.id) ?? 0), 0);
+    const allTotal = active.reduce((a, c) => a + (min.get(c.id) ?? 0), 0);
+    for (const c of active) {
+      const m = min.get(c.id) ?? 0;
+      const share = (same.includes(c) && sameTotal ? 0.5 * (m / sameTotal) : 0) + (allTotal ? (same.length ? 0.5 : 1) * (m / allTotal) : 0);
+      min.set(c.id, m + extra * share);
+    }
+  }
+  // Game script: a big spread means starters may sit in the fourth quarter.
+  const odds = gameId ? w.odds[gameId] : undefined;
+  const homeLine = odds?.odds?.spread?.line ?? null;
+  const isHome = gameId ? w.games.find((g) => g.id === gameId)?.homeId === teamId : false;
+  let spread = homeLine === null ? null : isHome ? homeLine : -homeLine;
+  // No market spread yet: estimate from each team's points margin per game, plus 2.5 for home court.
+  let estimated = false;
+  const game = gameId ? w.games.find((g) => g.id === gameId) : undefined;
+  if (spread === null && game) {
+    const net = (t: string) => { const st = w.standings[t]; return st && st[0] + st[1] ? (st[2] - st[3]) / (st[0] + st[1]) : 0; };
+    const homeMargin = net(game.homeId) - net(game.awayId) + 2.5;
+    spread = Math.round((isHome ? -homeMargin : homeMargin) * 2) / 2;
+    estimated = true;
+  }
+  const abs = spread === null ? 0 : Math.abs(spread);
+  const blowout = abs >= 9;
+  if (blowout) {
+    const cut = Math.min(0.1, (abs - 8) * 0.012);
+    let freed = 0;
+    for (const c of starters) { const m = min.get(c.id) ?? 0; freed += m * cut; min.set(c.id, m * (1 - cut)); }
+    const benchTotal = bench.reduce((a, c) => a + (min.get(c.id) ?? 0), 0);
+    for (const c of bench) { const m = min.get(c.id) ?? 0; if (benchTotal) min.set(c.id, m + freed * (m / benchTotal)); }
+  }
+  for (const [id, m] of min) min.set(id, Math.min(40, m));
+
+  const view = (c: Cand): DepthPlayer => ({ id: c.id, min: Math.round(min.get(c.id) ?? base(c)), starts: c.starts, played: c.played, missed: c.missed });
+  return {
+    slots: starters.map((c, i) => ({ position: SLOTS[i], starter: view(c), bench: second[i] ? view(second[i]!) : undefined })),
+    others: bench.filter((c) => !used.has(c.id)).map(view),
+    out: out.sort((a, b) => base(b) - base(a)).map((c) => ({ ...view(c), min: 0 })),
+    spread,
+    estimated,
+    blowout,
+  };
 }
 
 export async function getAbsences(teamId: string): Promise<Absence[]> {

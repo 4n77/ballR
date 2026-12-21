@@ -3,12 +3,12 @@ import { Link } from "react-router-dom";
 import { PlayerFace } from "@/components/media";
 import { playerHref } from "@/lib/links";
 import { useView } from "../view";
-import { AbsentTag, Card, Empty, Num, Segmented, SectionHeader, Skeleton } from "@/components/ui";
+import { Card, Empty, Num, Segmented, SectionHeader, Skeleton } from "@/components/ui";
 import { useAdapter, useAsync, useSlate } from "@/data/hooks";
 import { useTimeZone } from "@/store/settings";
 import { ordinal, shortDate, shortName } from "@/lib/format";
 import { cn } from "@/lib/cn";
-import type { PlayerDetail, TeamContext } from "@/data/types";
+import type { DepthPlayer, PlayerDetail, TeamContext } from "@/data/types";
 
 export function MatchupSection({ data }: { data: PlayerDetail }) {
   const adapter = useAdapter();
@@ -23,7 +23,7 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
     [team.id, opponent.id],
   );
   const depth = useAsync(
-    () => Promise.all([adapter.getDepthChart(side), adapter.getAbsences(side)]),
+    () => adapter.getDepthChart(side, game.id),
     [side],
   );
 
@@ -56,7 +56,7 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
 
       <Card>
         <SectionHeader
-          title="Recent rotation"
+          title="Depth chart"
           right={
             <Segmented
               size="sm"
@@ -66,43 +66,67 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
             />
           }
         />
-        {depth.data ? (
-          <div className="border-t border-line">
-            <div className="grid grid-cols-[44px_1fr_1fr] border-b border-line px-4 py-2 text-[11px] text-ink-3">
-              <span />
-              <span>Starter</span>
-              <span>Next in</span>
-            </div>
-            {depth.data[0].length === 0 ? <div className="px-4 py-5 text-sm text-ink-3">No box scores for this team yet.</div> : depth.data[0].map((slot, si) => {
-              const inj = Object.fromEntries(depth.data![1].map((a) => [a.playerId, a.missed]));
-              const Cell = ({ id }: { id?: string }) => {
-                if (!id) return <span className="text-sm text-ink-3">-</span>;
-                const p = players[id];
-                const me = id === player.id;
-                const mate = !me && p?.teamId === player.teamId;
-                const off = view.filter.without.includes(id);
-                const body = (
-                  <>
-                    <PlayerFace player={p} team={teams[p?.teamId ?? ""]} size={28} badge={false} />
-                    <span className={cn("truncate text-sm", me || off ? "text-accent" : "text-ink")}>{p ? shortName(p.name) : id}</span>
-                    {inj[id] ? <AbsentTag missed={inj[id]} /> : null}
-                  </>
-                );
-                const cls = "flex min-w-0 items-center gap-2 rounded-[6px] text-left";
-                if (me) return <span className={cls}>{body}</span>;
-                if (mate) return <button onClick={() => view.toggleWithout(id)} title={off ? "Remove the without filter" : `Show his games without ${p?.name}`} className={cn(cls, "hover:opacity-80")}>{body}</button>;
-                return p ? <Link to={playerHref(adapter.sport, p)} className={cn(cls, "hover:opacity-80")}>{body}</Link> : <span className={cls}>{body}</span>;
-              };
-              return (
-                <div key={`${slot.position}-${si}`} className="grid grid-cols-[44px_1fr_1fr] items-center gap-2 border-b border-line px-4 py-3 last:border-b-0">
-                  <span className="text-xs text-ink-3">{slot.position}</span>
-                  <Cell id={slot.starter} />
-                  <Cell id={slot.second} />
+        {depth.data ? (() => {
+          const d = depth.data;
+          const Cell = ({ dp }: { dp?: DepthPlayer }) => {
+            if (!dp) return <span className="text-sm text-ink-3">-</span>;
+            const id = dp.id;
+            const p = players[id];
+            const me = id === player.id;
+            const mate = !me && p?.teamId === player.teamId;
+            const off = view.filter.without.includes(id);
+            const body = (
+              <>
+                <PlayerFace player={p} team={teams[p?.teamId ?? ""]} size={28} badge={false} />
+                <span className="min-w-0">
+                  <span className={cn("block truncate text-sm leading-tight", me || off ? "text-accent" : "text-ink")}>{p ? shortName(p.name) : id}</span>
+                  <span className="block text-[11px] leading-tight text-ink-3">
+                    <Num>{`${dp.min} min`}</Num>
+                    {dp.missed === 1 ? <span className="text-warn"> · missed last</span> : null}
+                  </span>
+                </span>
+              </>
+            );
+            const cls = "flex min-w-0 items-center gap-2 rounded-[6px] text-left";
+            if (me) return <span className={cls}>{body}</span>;
+            if (mate) return <button onClick={() => view.toggleWithout(id)} title={off ? "Remove the without filter" : `Show his games without ${p?.name}`} className={cn(cls, "hover:opacity-80")}>{body}</button>;
+            return p ? <Link to={playerHref(adapter.sport, p)} className={cn(cls, "hover:opacity-80")}>{body}</Link> : <span className={cls}>{body}</span>;
+          };
+          const names = (list: DepthPlayer[], withMin: boolean) => list.map((x) => {
+            const p = players[x.id];
+            return `${p ? shortName(p.name) : x.id}${withMin ? ` ${x.min}` : ` (${x.missed})`}`;
+          }).join(", ");
+          return (
+            <div className="border-t border-line">
+              <div className="grid grid-cols-[36px_1fr_1fr] gap-2 border-b border-line px-4 py-2 text-[11px] text-ink-3">
+                <span />
+                <span>Starter</span>
+                <span>Bench</span>
+              </div>
+              {d.slots.length === 0 ? <div className="px-4 py-5 text-sm text-ink-3">No box scores for this team yet.</div> : d.slots.map((slot) => (
+                <div key={slot.position} className="grid grid-cols-[36px_1fr_1fr] items-center gap-2 border-b border-line px-4 py-2.5">
+                  <span className="text-xs text-ink-2">{slot.position}</span>
+                  <Cell dp={slot.starter} />
+                  <Cell dp={slot.bench} />
                 </div>
-              );
-            })}
-          </div>
-        ) : (
+              ))}
+              {d.others.length > 0 && (
+                <div className="border-b border-line px-4 py-2.5 text-xs">
+                  <span className="text-ink-3">Also in rotation: </span><span className="text-ink-2">{names(d.others, true)}</span>
+                </div>
+              )}
+              {d.out.length > 0 && (
+                <div className="border-b border-line px-4 py-2.5 text-xs">
+                  <span className="text-warn">Out recently (games missed): </span><span className="text-ink-2">{names(d.out, false)}</span>
+                </div>
+              )}
+              <p className="px-4 py-2.5 text-[11px] text-ink-3">
+                Starters and minutes from the last 10 games. Minutes: projected, with players out shared out
+                {d.spread !== null ? <>. Spread <Num>{`${d.spread > 0 ? "+" : ""}${d.spread}`}</Num>{d.estimated ? " (est.)" : ""}{d.blowout ? ": starters trimmed for blowout risk" : ": no blowout adjustment"}</> : null}.
+              </p>
+            </div>
+          );
+        })() : (
           <Skeleton className="mx-4 mb-4 h-48" />
         )}
       </Card>
