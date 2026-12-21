@@ -68,6 +68,8 @@ interface TeamGame {
 }
 interface World {
   now: number;
+  /** Data team id -> site team id. */
+  tid: Map<number, string>;
   generatedAt: string;
   season: string;
   source: string;
@@ -269,7 +271,7 @@ function build(snap: Snapshot): World {
   }));
 
   const w: World = {
-    now, generatedAt: snap.generatedAt, season: snap.season.name, source: snap.source,
+    now, tid, generatedAt: snap.generatedAt, season: snap.season.name, source: snap.source,
     teams, players, bySlug, records, logs, teamGamesNow, playedIn, rowsByGame, games, allowed, pace,
     standings: Object.fromEntries(Object.entries(snap.standings).map(([id, s]) => [T(Number(id)), s])),
     odds: Object.fromEntries(snap.upcoming.map((u) => [String(u.id), u])),
@@ -434,6 +436,11 @@ function world(): Promise<World> {
 }
 
 /* ---------------------------------------------------------------- public API */
+
+/** Site team ids keyed by the data source's numeric team ids. */
+export async function teamIdMap(): Promise<Map<number, string>> {
+  return (await world()).tid;
+}
 
 export async function getSlate(): Promise<Slate> {
   const w = await world();

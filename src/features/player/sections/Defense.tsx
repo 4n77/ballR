@@ -5,6 +5,7 @@ import { useAdapter, useAsync, useSlate } from "@/data/hooks";
 import { ordinal } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import type { MarketDef, PlayerDetail } from "@/data/types";
+import { ShotsAllowedPanel } from "./Shooting";
 
 export function DefenseSection({ data, market }: { data: PlayerDetail; market: MarketDef }) {
   const adapter = useAdapter();
@@ -23,6 +24,7 @@ export function DefenseSection({ data, market }: { data: PlayerDetail; market: M
   const sorted = rows.data?.slice().sort((a, b) => (a.stat === market.primaryStat ? -1 : b.stat === market.primaryStat ? 1 : 0));
 
   return (
+    <>
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4">
         <h3 className="text-base text-ink">Defence vs position</h3>
@@ -85,6 +87,8 @@ export function DefenseSection({ data, market }: { data: PlayerDetail; market: M
         {radar.data ? <Radar values={radar.data} stats={adapter.radarStats} labels={Object.fromEntries(adapter.dvpStats.map((s) => [s.key, s.label]))} /> : <Skeleton className="mt-4 h-64" />}
       </div>
     </Card>
+    <ShotsAllowedPanel teamId={team} teamAbbr={teamAbbr} pos={pos} />
+    </>
   );
 }
 

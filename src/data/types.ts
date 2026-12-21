@@ -239,3 +239,42 @@ export interface Defender {
   minutes: number; // per game this season
   reason: string;
 }
+
+/* Shots: locations and types of field goals, from NBA play-by-play. */
+
+/** [made, attempted] */
+export type ShotCell = [number, number];
+export interface PlayerShots {
+  /** Games with at least one shot. */
+  g: number;
+  /** Per zone, season. */
+  z: ShotCell[];
+  /** Per shot type, season. */
+  t: ShotCell[];
+  /** [assisted makes, makes] */
+  ast: [number, number];
+  /** Flat list: x and y in half feet from the hoop, flags (1 = made, 2 = three), the player's game number (0 = first). */
+  s: number[];
+}
+export interface TeamShots {
+  /** Games counted. */
+  n: number;
+  /** Shots allowed per zone, all opponents. */
+  z: ShotCell[];
+  /** Shots allowed per zone, by the shooter's position. */
+  zp: Record<string, ShotCell[]>;
+  /** Shots allowed per shot type. */
+  t: ShotCell[];
+}
+/** [share of possessions, points per possession, FG%, possessions, percentile] (team rows have no percentile). */
+export type PlayRow = [number, number, number, number, number?];
+export interface ShotData {
+  season: string;
+  games: number;
+  zones: string[];
+  types: string[];
+  league: { z: ShotCell[]; t: ShotCell[] };
+  players: Record<string, PlayerShots>;
+  teams: Record<string, TeamShots>;
+  play: { types: string[]; players: Record<string, (PlayRow | null)[]>; teams: Record<string, (PlayRow | null)[]> } | null;
+}

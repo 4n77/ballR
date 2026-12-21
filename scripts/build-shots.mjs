@@ -1,0 +1,243 @@
+// Builds public/data/nba-shots.json: shot locations, shot types and play types for the current season.
+//
+// Runs after build-data.mjs and reads its public/data/nba.json to match NBA ids to the site's players and teams.
+// Sources, both public NBA feeds (Bzzoiro has no shot locations or play types):
+//   - cdn.nba.com play-by-play: every field goal with its court location, shot type and assist.
+//   - stats.nba.com Synergy play types (spot up, pick and roll...). That site often refuses cloud servers,
+//     so this part is optional: if it fails the file says so and the site hides play types.
+// Nothing here ever stops the main build: on any failure the script writes what it has and exits 0.
+//
+//   node scripts/build-shots.mjs
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+
+const SNAP = "public/data/nba.json";
+const OUT = "public/data/nba-shots.json";
+const CACHE = ".cache/nba";
+const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
+const HEADERS = { "User-Agent": UA, Referer: "https://www.nba.com/", Origin: "https://www.nba.com", Accept: "application/json, text/plain, */*", "Accept-Language": "en-US,en;q=0.9" };
+
+/** Court zones. X is sideways from the hoop, Y is towards half court, both in feet. */
+export const ZONES = ["ra", "paint", "midL", "midC", "midR", "c3L", "c3R", "ab3L", "ab3C", "ab3R"];
+/** Shot types from the play-by-play wording. A shot can be in several. */
+export const TYPES = [
+  ["jump", "Jump shots"], ["layup", "Layups"], ["dunk", "Dunks"], ["hook", "Hooks"],
+  ["pullup", "Pull-ups"], ["stepback", "Step-backs"], ["driving", "Drives"], ["cutting", "Cuts"],
+  ["floating", "Floaters"], ["fade", "Fadeaways"], ["putback", "Putbacks"], ["alleyoop", "Alley-oops"],
+  ["fastbreak", "Fast break"], ["second", "Second chance"],
+];
+const PLAY_TYPES = [
+  ["Spotup", "Spot up"], ["PRBallHandler", "P&R ball handler"], ["PRRollman", "P&R roll man"], ["Isolation", "Isolation"],
+  ["Transition", "Transition"], ["Postup", "Post up"], ["Handoff", "Handoff"], ["Cut", "Cut"], ["OffScreen", "Off screen"],
+  ["OffRebound", "Putbacks"],
+];
+
+export function zoneOf(X, Y, three) {
+  const a = (Math.atan2(X, Y) * 180) / Math.PI; // 0 = straight out from the hoop
+  const side = a < -36 ? "L" : a > 36 ? "R" : "C";
+  if (three) {
+    if (Y <= 9 && Math.abs(X) >= 21) return X < 0 ? "c3L" : "c3R";
+    return `ab3${side}`;
+  }
+  if (Math.hypot(X, Y) <= 4) return "ra";
+  if (Math.abs(X) <= 8 && Y <= 13.75) return "paint";
+  return `mid${side}`;
+}
+
+export function typesOf(act) {
+  const sub = String(act.subType ?? "").toLowerCase();
+  const d = String(act.descriptor ?? "").toLowerCase();
+  const q = (act.qualifiers ?? []).map((x) => String(x).toLowerCase());
+  const t = [];
+  if (sub.includes("jump")) t.push("jump");
+  if (sub.includes("layup")) t.push("layup");
+  if (sub.includes("dunk")) t.push("dunk");
+  if (sub.includes("hook")) t.push("hook");
+  if (d.includes("pullup") || d.includes("pull-up")) t.push("pullup");
+  if (d.includes("step back") || d.includes("stepback")) t.push("stepback");
+  if (d.includes("driving")) t.push("driving");
+  if (d.includes("cutting")) t.push("cutting");
+  if (d.includes("float")) t.push("floating");
+  if (d.includes("fadeaway") || d.includes("turnaround")) t.push("fade");
+  if (d.includes("putback") || d.includes("tip") || sub.includes("tip")) t.push("putback");
+  if (d.includes("alley")) t.push("alleyoop");
+  if (q.includes("fastbreak")) t.push("fastbreak");
+  if (q.includes("2ndchance")) t.push("second");
+  return t;
+}
+
+/** One field goal from a play-by-play action, or null. Coordinates in feet from the hoop. */
+export function shotOf(act) {
+  if (!act || !act.isFieldGoal || !act.personId) return null;
+  let X, Y;
+  if (Number.isFinite(act.xLegacy) && Number.isFinite(act.yLegacy)) {
+    X = act.xLegacy / 10; Y = act.yLegacy / 10;
+  } else if (Number.isFinite(act.x) && Number.isFinite(act.y)) {
+    // x and y are percentages of the full court (94 by 50 ft); the hoop is 5.25 ft in from the baseline.
+    const along = act.side === "right" ? 94 - (act.x / 100) * 94 - 5.25 : (act.x / 100) * 94 - 5.25;
+    X = (act.y / 100) * 50 - 25; Y = along;
+  } else return null;
+  const three = act.actionType === "3pt";
+  return {
+    person: act.personId, team: act.teamId, X, Y, three,
+    made: act.shotResult === "Made" ? 1 : 0,
+    assisted: act.shotResult === "Made" && !!act.assistPersonId ? 1 : 0,
+    zone: zoneOf(X, Y, three),
+    types: typesOf(act),
+  };
+}
+
+async function getJson(url, ms = 20000) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  try {
+    const res = await fetch(url, { headers: HEADERS, signal: ctl.signal });
+    if (!res.ok) throw new Error(`${res.status}`);
+    return await res.json();
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+async function pool(items, limit, fn) {
+  const out = new Array(items.length);
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (i < items.length) { const idx = i++; out[idx] = await fn(items[idx], idx); }
+  }));
+  return out;
+}
+
+const key = (s) => String(s).toLowerCase().replace(/[^a-z]/g, "");
+const zeros = (n) => Array.from({ length: n }, () => [0, 0]);
+const add = (cell, made) => { cell[1]++; if (made) cell[0]++; };
+
+export async function main() {
+  const status = { pbp: "not run", playTypes: "not run" };
+  const snap = JSON.parse(await readFile(SNAP, "utf8"));
+  await mkdir(CACHE, { recursive: true });
+
+  // Site ids for NBA ids.
+  const byNbaPerson = new Map();
+  const posOf = new Map();
+  for (const [id, , pos, , , , nbaId] of snap.players) {
+    if (nbaId) byNbaPerson.set(nbaId, id);
+    posOf.set(id, pos);
+  }
+  const teamByNick = new Map(snap.teams.map((t) => [key(t.short), t.id]));
+  const teamFor = (city, nick) => teamByNick.get(key(nick)) ?? snap.teams.find((t) => key(t.name).endsWith(key(nick)))?.id ?? null;
+
+  // Finished regular-season games this season, from the league schedule.
+  const sched = await getJson("https://cdn.nba.com/static/json/staticData/scheduleLeagueV2.json");
+  const nbaTeam = new Map(); // NBA team id -> site team id
+  const finished = [];
+  for (const d of sched.leagueSchedule?.gameDates ?? []) {
+    for (const g of d.games ?? []) {
+      for (const t of [g.homeTeam, g.awayTeam]) if (t?.teamId && !nbaTeam.has(t.teamId)) nbaTeam.set(t.teamId, teamFor(t.teamCity, t.teamName));
+      if (g.gameStatus === 3 && String(g.gameId).startsWith("002")) finished.push({ id: g.gameId, ts: Date.parse(g.gameDateTimeUTC ?? g.gameDateUTC ?? 0), home: g.homeTeam.teamId, away: g.awayTeam.teamId });
+    }
+  }
+  finished.sort((a, b) => a.ts - b.ts);
+  const seasonYear = sched.leagueSchedule?.seasonYear ?? `${snap.season.year}-${String((snap.season.year + 1) % 100).padStart(2, "0")}`;
+
+  // Shots per game. Finished games never change, so the compact shot list is cached.
+  let failed = 0;
+  const perGame = await pool(finished, 8, async (g) => {
+    const file = `${CACHE}/pbp-${g.id}.json`;
+    if (existsSync(file)) return JSON.parse(await readFile(file, "utf8"));
+    try {
+      const pbp = await getJson(`https://cdn.nba.com/static/json/liveData/playbyplay/playbyplay_${g.id}.json`);
+      const shots = (pbp.game?.actions ?? []).map(shotOf).filter(Boolean);
+      if (shots.length) await writeFile(file, JSON.stringify(shots));
+      return shots;
+    } catch {
+      failed++;
+      return [];
+    }
+  });
+  const withShots = perGame.filter((s) => s.length).length;
+  status.pbp = `${withShots} of ${finished.length} games${failed ? `, ${failed} failed` : ""}`;
+
+  // Aggregate: league, each player (with chronological game index for last-10 views) and each defence.
+  const T = TYPES.map(([k]) => k);
+  const league = { z: zeros(ZONES.length), t: zeros(T.length) };
+  const players = {};
+  const teams = {};
+  const teamRec = (id) => (teams[id] ??= { z: zeros(ZONES.length), zp: { G: zeros(ZONES.length), F: zeros(ZONES.length), C: zeros(ZONES.length) }, t: zeros(T.length), n: 0 });
+  finished.forEach((g, gi) => {
+    const shots = perGame[gi];
+    if (!shots.length) return;
+    const homeSite = nbaTeam.get(g.home), awaySite = nbaTeam.get(g.away);
+    if (homeSite) teamRec(homeSite).n++;
+    if (awaySite) teamRec(awaySite).n++;
+    const seen = new Set();
+    for (const s of shots) {
+      const zi = ZONES.indexOf(s.zone);
+      add(league.z[zi], s.made);
+      const tis = s.types.map((t) => T.indexOf(t)).filter((i) => i >= 0);
+      for (const ti of tis) add(league.t[ti], s.made);
+
+      const defId = s.team === g.home ? awaySite : homeSite;
+      const pid = byNbaPerson.get(s.person);
+      if (defId) {
+        const d = teamRec(defId);
+        add(d.z[zi], s.made);
+        for (const ti of tis) add(d.t[ti], s.made);
+        const pos = pid ? posOf.get(pid) : null;
+        if (pos && d.zp[pos]) add(d.zp[pos][zi], s.made);
+      }
+      if (!pid) continue;
+      const p = (players[pid] ??= { g: 0, z: zeros(ZONES.length), t: zeros(T.length), ast: [0, 0], s: [], games: [] });
+      if (!seen.has(pid)) { seen.add(pid); p.games.push(gi); }
+      add(p.z[zi], s.made);
+      for (const ti of tis) add(p.t[ti], s.made);
+      if (s.made) { p.ast[1]++; if (s.assisted) p.ast[0]++; }
+      // Flat list: x and y in half feet, flags (1 = made, 2 = three), player game number.
+      p.s.push(Math.round(s.X * 2), Math.round(s.Y * 2), s.made | (s.three ? 2 : 0), p.games.length - 1);
+    }
+  });
+  for (const p of Object.values(players)) { p.g = p.games.length; delete p.games; }
+
+  // Play types. Optional: stats.nba.com often refuses cloud servers.
+  let play = null;
+  try {
+    const rows = async (type, who, grouping) => {
+      const qs = new URLSearchParams({ LeagueID: "00", PerMode: "Totals", PlayType: type, PlayerOrTeam: who, SeasonType: "Regular Season", SeasonYear: seasonYear, TypeGrouping: grouping });
+      const j = await getJson(`https://stats.nba.com/stats/synergyplaytypes?${qs}`, 25000);
+      const set = j.resultSets?.[0] ?? j.resultSet;
+      return set.rowSet.map((r) => Object.fromEntries(set.headers.map((h, i) => [h, r[i]])));
+    };
+    const pl = {}, tm = {};
+    for (const [ti, [type]] of PLAY_TYPES.entries()) {
+      for (const r of await rows(type, "P", "offensive")) {
+        const pid = byNbaPerson.get(r.PLAYER_ID);
+        if (!pid) continue;
+        (pl[pid] ??= PLAY_TYPES.map(() => null))[ti] = [round(r.POSS_PCT, 3), round(r.PPP, 3), round(r.FG_PCT, 3), r.POSS ?? 0, round(r.PERCENTILE, 3)];
+      }
+      for (const r of await rows(type, "T", "defensive")) {
+        const tid = nbaTeam.get(r.TEAM_ID);
+        if (!tid) continue;
+        (tm[tid] ??= PLAY_TYPES.map(() => null))[ti] = [round(r.POSS_PCT, 3), round(r.PPP, 3), round(r.FG_PCT, 3), r.POSS ?? 0];
+      }
+    }
+    play = { types: PLAY_TYPES.map(([, label]) => label), players: pl, teams: tm };
+    status.playTypes = `${Object.keys(pl).length} players, ${Object.keys(tm).length} teams`;
+  } catch (e) {
+    status.playTypes = `unavailable (${e.name === "AbortError" ? "timed out" : e.message})`;
+  }
+
+  await writeFile(OUT, JSON.stringify({
+    v: 1, generatedAt: new Date().toISOString(), season: seasonYear, games: withShots, status,
+    zones: ZONES, types: TYPES.map(([, label]) => label), league, players, teams, play,
+  }));
+  console.log(`Wrote ${OUT}: shots ${status.pbp}; play types ${status.playTypes}.`);
+}
+
+const round = (n, d) => (n == null ? null : Math.round(n * 10 ** d) / 10 ** d);
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  main().catch(async (e) => {
+    console.warn(`Shot data skipped: ${e.message}`);
+    await writeFile(OUT, JSON.stringify({ v: 1, generatedAt: new Date().toISOString(), status: { pbp: `failed (${e.message})`, playTypes: "not run" }, games: 0 })).catch(() => {});
+  });
+}

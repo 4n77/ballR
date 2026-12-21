@@ -1,8 +1,10 @@
-import { useMemo } from "react";
-import { Card, LeanTag, Num, Skeleton, rankText } from "@/components/ui";
+import { useMemo, useState } from "react";
+import { Card, LeanTag, Num, Segmented, Skeleton, StrengthTag, rankText, strengthFromRank } from "@/components/ui";
 import { useAdapter, useAsync } from "@/data/hooks";
 import { ordinal } from "@/lib/format";
-import type { GameLogEntry, PlayerDetail } from "@/data/types";
+import { cn } from "@/lib/cn";
+import type { GameLogEntry, PlayerDetail, ShotData } from "@/data/types";
+import { BandLegend, Court, ZONE_LABELS, allowedRank, diffBand, dotsOf, fmtPct as pctText, pct, rankBand, zonesOf, type ZoneCellView } from "../ShotChart";
 
 /** Shooting splits from box scores, and how the opponent defends the player's position. */
 function splits(log: GameLogEntry[]) {
@@ -39,6 +41,7 @@ export function ShootingSection({ data }: { data: PlayerDetail }) {
 
   return (
     <>
+      <ShotPanels data={data} />
       <Card>
         <div className="px-4 pt-3.5 pb-2.5">
           <h3 className="text-base text-ink">Shooting splits</h3>
@@ -126,5 +129,239 @@ function Takeaway({ title, rank, allowed, body }: { title: string; rank?: number
       )}
       <p className="mt-1.5 text-sm text-ink-2">{body}</p>
     </div>
+  );
+}
+
+/* ---------------------------------------------------------------- shot chart, shot types, play types */
+
+function useShots() {
+  const adapter = useAdapter();
+  return useAsync(() => adapter.getShotData(), [adapter.sport]);
+}
+
+function ShotPanels({ data }: { data: PlayerDetail }) {
+  const shots = useShots();
+  if (shots.loading) return <Card><Skeleton className="m-4 h-64" /></Card>;
+  if (!shots.data) return <Card><p className="px-4 py-3.5 text-sm text-ink-3">Shot locations are not in this data build yet.</p></Card>;
+  return (
+    <>
+      <ShotChartPanel data={data} shots={shots.data} />
+      <ShotTypesPanel data={data} shots={shots.data} />
+      <PlayTypesPanel data={data} shots={shots.data} />
+    </>
+  );
+}
+
+const HOT_LABELS = ["Cold", "Below", "League avg", "Above", "Hot"];
+
+function ShotChartPanel({ data, shots }: { data: PlayerDetail; shots: ShotData }) {
+  const [view, setView] = useState<"zones" | "shots">("zones");
+  const [win, setWin] = useState<"szn" | "l10">("szn");
+  const [colour, setColour] = useState<"him" | "opp">("him");
+  const p = shots.players[data.player.id];
+  const opp = data.opponent;
+  const pos = data.player.position;
+  const posName = useAdapter().positionNames[pos] ?? `${pos}s`;
+
+  const dots = useMemo(() => (p ? dotsOf(p, win === "l10" ? 10 : Infinity) : []), [p, win]);
+  const z = useMemo(() => (p ? (win === "szn" ? p.z : zonesOf(shots.zones, dots)) : []), [p, win, dots, shots.zones]);
+  const total = z.reduce((a, c) => a + c[1], 0);
+  const ranks = useMemo(
+    () => shots.zones.map((_, i) => allowedRank(shots, opp.id, (t) => t.zp[pos]?.[i])),
+    [shots, opp.id, pos],
+  );
+
+  if (!p) return <Card><p className="px-4 py-3.5 text-sm text-ink-3">No shots recorded for him this season.</p></Card>;
+
+  const min = win === "szn" ? 5 : 3;
+  const cells: ZoneCellView[] = shots.zones.map((_, i) => {
+    const c = z[i];
+    if (colour === "opp") {
+      const r = ranks[i];
+      return r ? { band: rankBand(r.rank), main: ordinal(r.rank), sub: pctText(r.value) } : { band: null, main: "-" };
+    }
+    const mine = pct(c), lg = pct(shots.league.z[i]);
+    return c[1] >= min && mine !== null && lg !== null
+      ? { band: diffBand(mine, lg), main: pctText(mine), sub: `${c[0]}/${c[1]}` }
+      : { band: null, main: c[1] ? pctText(mine) : "-", sub: c[1] ? `${c[0]}/${c[1]}` : undefined };
+  });
+  // His three most-used zones, with how the opponent defends them.
+  const top = shots.zones.map((id, i) => ({ id, i, share: total ? z[i][1] / total : 0 })).sort((a, b) => b.share - a.share).slice(0, 3);
+
+  return (
+    <Card>
+      <div className="flex items-center justify-between gap-2 px-4 pt-3.5">
+        <h3 className="text-base text-ink">Shot chart</h3>
+        <Segmented size="sm" value={win} onChange={setWin} options={[{ value: "szn", label: "Season" }, { value: "l10", label: "L10" }]} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2 px-4 pt-2.5">
+        <Segmented size="sm" value={view} onChange={setView} options={[{ value: "zones", label: "Zones" }, { value: "shots", label: "Shots" }]} />
+        {view === "zones" && (
+          <Segmented size="sm" value={colour} onChange={setColour} options={[{ value: "him", label: "His FG%" }, { value: "opp", label: `${opp.abbr} defence` }]} />
+        )}
+        <span className="ml-auto text-xs text-ink-3"><Num>{`${total} FGA`}</Num></span>
+      </div>
+      <div className="px-4 pt-3">
+        <div className="overflow-hidden rounded-lg border border-line">
+          {view === "zones" ? <Court zones={shots.zones} cells={cells} /> : <Court zones={shots.zones} dots={dots} />}
+        </div>
+        <div className="pt-2 pb-1">
+          {view === "shots" ? (
+            <div className="flex items-center gap-4 text-[11px] text-ink-3">
+              <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-pos" /> Made</span>
+              <span className="inline-flex items-center gap-1.5"><span className="text-neg">×</span> Missed</span>
+            </div>
+          ) : colour === "him" ? (
+            <><BandLegend labels={HOT_LABELS} /><p className="mt-1 text-[11px] text-ink-3">FG% v league average in each zone</p></>
+          ) : (
+            <><BandLegend /><p className="mt-1 text-[11px] text-ink-3">{opp.abbr} rank v {posName} by FG% allowed. 1st = toughest</p></>
+          )}
+        </div>
+      </div>
+      <ul className="mt-2 border-t border-line">
+        {top.map(({ id, i, share }) => {
+          const r = ranks[i];
+          return (
+            <li key={id} className="flex items-center gap-3 border-b border-line px-4 py-2.5 text-sm last:border-b-0">
+              <span className="min-w-0 flex-1 truncate text-ink">{ZONE_LABELS[id]}</span>
+              <span className="text-xs text-ink-3"><Num>{`${Math.round(share * 100)}% of shots`}</Num></span>
+              {r ? <span className={cn("w-10 text-right text-xs", rankText(r.rank))}>{ordinal(r.rank)}</span> : <span className="w-10" />}
+              {r ? <StrengthTag value={strengthFromRank(r.rank)} /> : null}
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
+}
+
+function ShotTypesPanel({ data, shots }: { data: PlayerDetail; shots: ShotData }) {
+  const p = shots.players[data.player.id];
+  const opp = data.opponent;
+  const rows = useMemo(() => {
+    if (!p) return [];
+    return shots.types
+      .map((label, i) => ({ label, i, c: p.t[i], perGame: p.t[i][1] / Math.max(1, p.g), rank: allowedRank(shots, opp.id, (t) => t.t[i]) }))
+      .filter((r) => r.perGame >= 0.4)
+      .sort((a, b) => b.perGame - a.perGame);
+  }, [p, shots, opp.id]);
+  if (!p || !rows.length) return null;
+  const assisted = p.ast[1] ? p.ast[0] / p.ast[1] : null;
+  return (
+    <Card>
+      <div className="flex items-baseline justify-between gap-3 px-4 pt-3.5 pb-2.5">
+        <h3 className="text-base text-ink">Shot types</h3>
+        {assisted !== null && <span className="text-xs text-ink-3"><Num>{`${Math.round(assisted * 100)}%`}</Num> of makes assisted</span>}
+      </div>
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-y border-line text-[11px] text-ink-3">
+            <th className="py-2 pl-4 text-left font-normal">Type</th>
+            <th className="px-2 text-right font-normal">FGA/g</th>
+            <th className="px-2 text-right font-normal">FG%</th>
+            <th className="px-2 text-right font-normal">Lg</th>
+            <th className="pr-4 pl-2 text-right font-normal">v {opp.abbr}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => {
+            const mine = pct(r.c), lg = pct(shots.league.t[r.i]);
+            const d = mine !== null && lg !== null ? mine - lg : 0;
+            return (
+              <tr key={r.label} className="border-b border-line last:border-b-0">
+                <td className="py-2.5 pl-4 text-ink">{r.label}</td>
+                <td className="px-2 text-right text-ink-2"><Num>{r.perGame.toFixed(1)}</Num></td>
+                <td className={cn("px-2 text-right", d >= 0.03 ? "text-pos" : d <= -0.03 ? "text-neg" : "text-ink")}><Num>{pctText(mine)}</Num></td>
+                <td className="px-2 text-right text-ink-3"><Num>{pctText(lg)}</Num></td>
+                <td className={cn("pr-4 pl-2 text-right", r.rank ? rankText(r.rank.rank) : "text-ink-3")}>{r.rank ? ordinal(r.rank.rank) : "-"}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="border-t border-line px-4 py-2.5 text-[11px] text-ink-3">v {opp.abbr}: FG% allowed on that shot type, 1st = toughest.</p>
+    </Card>
+  );
+}
+
+function PlayTypesPanel({ data, shots }: { data: PlayerDetail; shots: ShotData }) {
+  const opp = data.opponent;
+  const play = shots.play;
+  const rows = useMemo(() => {
+    const mine = play?.players[data.player.id];
+    if (!play || !mine) return [];
+    return play.types
+      .map((label, i) => {
+        const r = mine[i];
+        const teams = Object.entries(play.teams).map(([id, t]) => [id, t[i]?.[1] ?? null] as const).filter(([, v]) => v !== null) as [string, number][];
+        const theirs = teams.find(([id]) => id === opp.id)?.[1];
+        const rank = theirs === undefined ? null : teams.filter(([, v]) => v < theirs).length + 1;
+        return r ? { label, freq: r[0], ppp: r[1], fg: r[2], poss: r[3], pctile: r[4] ?? null, rank, oppPpp: theirs ?? null } : null;
+      })
+      .filter((r): r is NonNullable<typeof r> => !!r && r.freq >= 0.03)
+      .sort((a, b) => b.freq - a.freq);
+  }, [play, data.player.id, opp.id]);
+
+  if (!play) {
+    return <Card><p className="px-4 py-3.5 text-sm text-ink-3">Play types (spot up, pick and roll) are not available in this data build.</p></Card>;
+  }
+  if (!rows.length) return null;
+  return (
+    <Card>
+      <div className="px-4 pt-3.5 pb-2.5">
+        <h3 className="text-base text-ink">Play types</h3>
+        <p className="mt-0.5 text-xs text-ink-3">Share of his plays, points per play. v {opp.abbr}: points allowed per play, 1st = toughest.</p>
+      </div>
+      <ul className="border-t border-line">
+        {rows.map((r) => (
+          <li key={r.label} className="border-b border-line px-4 py-2.5 last:border-b-0">
+            <div className="flex items-center gap-3 text-sm">
+              <span className="min-w-0 flex-1 truncate text-ink">{r.label}</span>
+              <span className="w-11 text-right text-ink-2"><Num>{`${Math.round(r.freq * 100)}%`}</Num></span>
+              <span className="w-10 text-right text-ink"><Num>{r.ppp.toFixed(2)}</Num></span>
+              {r.rank ? <StrengthTag value={strengthFromRank(r.rank)} /> : <span className="w-14" />}
+            </div>
+            <div className="mt-1.5 flex items-center gap-3">
+              <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-card-3">
+                <span className="block h-full rounded-full bg-accent" style={{ width: `${Math.min(100, r.freq * 250)}%` }} />
+              </span>
+              <span className="text-[11px] text-ink-3">
+                {r.pctile !== null && <><Num>{ordinal(Math.max(1, Math.round(r.pctile * 100)))}</Num> pctl · </>}
+                FG <Num>{pctText(r.fg)}</Num>
+                {r.rank ? <> · {opp.abbr} <span className={rankText(r.rank)}>{ordinal(r.rank)}</span></> : null}
+              </span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+/** The opponent's shots allowed by zone, for the Defence tab. */
+export function ShotsAllowedPanel({ teamId, teamAbbr, pos }: { teamId: string; teamAbbr: string; pos: string }) {
+  const shots = useShots();
+  const posName = useAdapter().positionNames[pos] ?? `${pos}s`;
+  const s = shots.data;
+  const cells = useMemo<ZoneCellView[] | null>(() => {
+    if (!s || !s.teams[teamId]) return null;
+    return s.zones.map((_, i) => {
+      const r = allowedRank(s, teamId, (t) => t.zp[pos]?.[i]);
+      return r ? { band: rankBand(r.rank), main: ordinal(r.rank), sub: pctText(r.value) } : { band: null, main: "-" };
+    });
+  }, [s, teamId, pos]);
+  if (shots.loading) return <Card><Skeleton className="m-4 h-56" /></Card>;
+  if (!s || !cells) return null;
+  return (
+    <Card>
+      <div className="px-4 pt-3.5 pb-2.5">
+        <h3 className="text-base text-ink">Shots allowed by {teamAbbr}</h3>
+        <p className="mt-0.5 text-xs text-ink-3">To {posName}: league rank and FG% allowed. 1st = toughest.</p>
+      </div>
+      <div className="px-4 pb-3.5">
+        <div className="overflow-hidden rounded-lg border border-line"><Court zones={s.zones} cells={cells} /></div>
+        <div className="pt-2"><BandLegend /></div>
+      </div>
+    </Card>
   );
 }

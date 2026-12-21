@@ -1,5 +1,5 @@
 import type {
-  Absence, Bookmaker, Defender, DepthSlot, DvpGroupBy, DvpRow, DvpTeamRow, GameOdds, MarketDef, PlayerDetail, RankingRow, SimilarRow, Slate, SportId, TeamContext,
+  Absence, Bookmaker, ShotData, Defender, DepthSlot, DvpGroupBy, DvpRow, DvpTeamRow, GameOdds, MarketDef, PlayerDetail, RankingRow, SimilarRow, Slate, SportId, TeamContext,
 } from "../types";
 
 /**
@@ -39,4 +39,6 @@ export interface SportAdapter {
   getSimilar(playerId: string, opponentId: string, position: string, marketId: string): Promise<SimilarRow[]>;
   getRankings(playerId: string): Promise<RankingRow[]>;
   getGameOdds(gameId: string): Promise<GameOdds | null>;
+  /** Shot locations, shot types and play types for the season. Null when the sport or the build has none. */
+  getShotData(): Promise<ShotData | null>;
 }

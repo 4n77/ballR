@@ -29,10 +29,19 @@ jobs:
           path: .cache/bzz
           key: bzz-${{ github.run_id }}
           restore-keys: bzz-
+      - name: Restore shot cache
+        uses: actions/cache@v4
+        with:
+          path: .cache/nba
+          key: nba-${{ github.run_id }}
+          restore-keys: nba-
       - name: Fetch data snapshot
         run: node scripts/build-data.mjs
         env:
           BZZ_API_KEY: ${{ secrets.BZZ_API_KEY }}
+      - name: Fetch shot locations and play types
+        run: node scripts/build-shots.mjs
+        timeout-minutes: 12
       - run: npm run build
       - name: Publish to gh-pages
         env:
