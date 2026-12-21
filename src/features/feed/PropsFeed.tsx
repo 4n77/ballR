@@ -1,15 +1,14 @@
-import { relTime } from "@/lib/format";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpDown, ChevronDown, ChevronRight, LayoutList, SlidersHorizontal, Table2, X, Zap } from "lucide-react";
 import { Button, Empty, IconButton, Num, PANEL, Pill, Skeleton } from "@/components/ui";
-import { useMarkets, useSlate } from "@/data/hooks";
+import { useSlate } from "@/data/hooks";
 import { EMPTY_FEED_FILTERS, filterCount, useFeed } from "@/store/feed";
 import { PropTable } from "./PropTable";
 import { useSide } from "@/store/side";
 import { cn } from "@/lib/cn";
 import { SORTS } from "./useFeedProps";
 import { useUi } from "@/store/ui";
-import { PropCard } from "./PropCard";
+import { PropGrid } from "./PropGrid";
 import { useFeedProps } from "./useFeedProps";
 import { CheatSheet, FilterSheet, GamesSheet, SortSheet } from "./FeedSheets";
 import { MarketsSheet } from "./MarketsSheet";
@@ -54,7 +53,6 @@ function FeedSkeleton() {
 
 export function PropsFeed() {
   const { data: slate, loading, error } = useSlate();
-  const { byId } = useMarkets();
   const feed = useFeed();
   const { market, games, sort, view, setView } = feed;
   const open = useUi((s) => s.open);
@@ -114,11 +112,7 @@ export function PropsFeed() {
         <FeedSkeleton />
       ) : (
         <>
-          <CheatSheetBanner slate={slate} />
-          <div className="flex items-center justify-between gap-3 px-4 pt-3 pb-2 text-xs text-ink-3">
-            <span>{sched.label} · <Num>{props.length.toLocaleString("en-AU")}</Num> props</span>
-            <span>updated {relTime(slate.generatedAt)}</span>
-          </div>
+          <div className="pb-2"><CheatSheetBanner slate={slate} /></div>
           {slate && <FilterChips slate={slate} />}
           {props.length === 0 ? (
             <Empty
@@ -129,11 +123,7 @@ export function PropsFeed() {
           ) : (
             view === "table" && wide ? (
               <div className={cn(PANEL, "mx-3")}><PropTable props={props.slice(0, limit)} slate={slate} /></div>
-            ) : <div className={cn(PANEL, "mx-3 [&>*:last-child]:border-b-0 lg:grid lg:grid-cols-2 lg:[&>*:nth-child(odd)]:border-r lg:[&>*:nth-last-child(2):nth-child(odd)]:border-b-0")}>
-              {props.slice(0, limit).map((p) => (
-                <PropCard key={p.id} prop={p} slate={slate} market={byId[p.marketId]} />
-              ))}
-            </div>
+            ) : <div className={"mx-3 mb-4 rounded-xl border border-line bg-card"}><PropGrid props={props.slice(0, limit)} slate={slate} /></div>
           )}
           {limit < props.length && <div ref={sentinel} className="h-10" />}
           <MarketsSheet />

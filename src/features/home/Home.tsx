@@ -79,7 +79,6 @@ export function Home() {
   }
 
   const viewing = sched.label;
-  const dayProps = sched.games.reduce((n, g) => n + (propCount.get(g.id) ?? 0), 0);
   const statName = market === "multi" ? "props" : byId[market]?.label.toLowerCase() ?? "props";
   const sideWord = byId[market]?.kind === "yesno" ? (side === "over" ? "yes" : "no") : side === "over" ? "overs" : "unders";
 
@@ -98,7 +97,7 @@ export function Home() {
           <span><Num>{String(sched.games.length)}</Num> games</span> <ChevronDown size={14} className="opacity-60" />
         </button>
         <span className="text-right">
-          {viewing} · <Num>{dayProps.toLocaleString("en-AU")}</Num> props
+          {viewing}
           <span className="block">updated {relTime(slate.generatedAt)}</span>
         </span>
       </div>
