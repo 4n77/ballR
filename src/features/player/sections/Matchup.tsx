@@ -94,7 +94,7 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
                 <div className="flex w-full items-center justify-between gap-1">
                   <Go className="shrink-0 rounded-full"><PlayerFace player={p} team={teams[p?.teamId ?? ""]} size={28} badge={false} /></Go>
                   {mate && (
-                    <span className="flex shrink-0 gap-1">
+                    <span className="flex shrink-0 gap-0.5">
                       {(["with", "without"] as const).map((m) => {
                         const on = m === "with" ? w : wo;
                         return (
@@ -104,11 +104,11 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
                             aria-pressed={on}
                             aria-label={on ? `Clear games ${m} ${p?.name}` : `Show games ${m} ${p?.name}`}
                             className={cn(
-                              "flex h-6 w-6 items-center justify-center rounded-[5px] border transition-colors",
+                              "relative flex h-4 w-4 items-center justify-center rounded-[3px] border transition-colors before:absolute before:-inset-x-px before:-inset-y-2.5 before:content-['']",
                               on ? (m === "with" ? "border-pos bg-pos-soft text-pos" : "border-neg bg-neg-soft text-neg") : "border-line-2 text-ink-3 hover:text-ink",
                             )}
                           >
-                            {m === "with" ? <Plus size={13} strokeWidth={2.5} /> : <Minus size={13} strokeWidth={2.5} />}
+                            {m === "with" ? <Plus size={9} strokeWidth={3} /> : <Minus size={9} strokeWidth={3} />}
                           </button>
                         );
                       })}
