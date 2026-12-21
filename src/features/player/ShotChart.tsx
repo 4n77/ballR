@@ -74,8 +74,8 @@ const WEDGE = {
 const C3Y = HOOP.y + Math.sqrt(23.75 ** 2 - 22 ** 2); // where the corner three meets the arc
 const ARC = `M3,0 L3,${C3Y} A23.75,23.75 0 0 0 47,${C3Y} L47,0 Z`;
 const LABEL: Record<string, [number, number]> = {
-  ra: [0, 1.9], paint: [0, 10], midL: [-14.5, 6.5], midC: [0, 17.2], midR: [14.5, 6.5],
-  c3L: [-23.5, 3], c3R: [23.5, 3], ab3L: [-18.5, 21.5], ab3C: [0, 27.5], ab3R: [18.5, 21.5],
+  ra: [0, 2.1], paint: [0, 9.6], midL: [-14.5, 6.5], midC: [0, 17.2], midR: [14.5, 6.5],
+  c3L: [-23.5, 1.85], c3R: [23.5, 1.85], ab3L: [-18.5, 21.5], ab3C: [0, 27.5], ab3R: [18.5, 21.5],
 };
 
 /**
@@ -86,10 +86,10 @@ export function Court({ zones, cells, dots }: { zones: string[]; cells?: ZoneCel
   const clip = useId().replace(/:/g, "");
   const fill = (id: string) => {
     const c = cells?.[zones.indexOf(id)];
-    return c && c.band !== null ? `color-mix(in srgb, ${bandColour(c.band)} 62%, var(--card-2))` : "var(--card-2)";
+    return c && c.band !== null ? `color-mix(in srgb, ${bandColour(c.band)} 90%, var(--card-2))` : "var(--card-2)";
   };
   const zone = (id: string, el: React.ReactElement<React.SVGProps<SVGElement>>) => (
-    <g key={id} style={{ fill: fill(id) }} stroke="var(--card)" strokeWidth={0.3}>{el}</g>
+    <g key={id} style={{ fill: fill(id), stroke: "var(--bg)" }} strokeWidth={0.55} strokeLinejoin="round">{el}</g>
   );
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="block w-full select-none" role="img" aria-label="Shot chart">
@@ -116,7 +116,7 @@ export function Court({ zones, cells, dots }: { zones: string[]; cells?: ZoneCel
       )}
 
       {/* Court lines */}
-      <g fill="none" style={{ stroke: "var(--text-3)" }} strokeWidth={0.22} strokeOpacity={0.7}>
+      <g fill="none" style={{ stroke: cells ? "var(--bg)" : "var(--text-3)" }} strokeWidth={cells ? 0.35 : 0.22} strokeOpacity={cells ? 0.85 : 0.7}>
         <rect x={0.11} y={0.11} width={W - 0.22} height={H} />
         <rect x={17} y={0} width={16} height={19} />
         <path d={`M19,19 A6,6 0 0 0 31,19`} />
@@ -141,11 +141,21 @@ export function Court({ zones, cells, dots }: { zones: string[]; cells?: ZoneCel
         const at = LABEL[id];
         const c = cells[i];
         if (!at || !c) return null;
-        const corner = id.startsWith("c3");
+        const x = HOOP.x + at[0], y = HOOP.y + at[1];
+        // Bold white figures with a dark outline, readable on every zone colour in both themes.
+        const ink = { fill: "#fff", stroke: "rgba(0,0,0,0.55)", paintOrder: "stroke" as const, fontWeight: 800 };
+        if (id.startsWith("c3")) {
+          // Corners are a 3 ft strip: one line, turned to run along it.
+          return (
+            <text key={id} x={x} y={y} transform={`rotate(-90 ${x} ${y})`} textAnchor="middle" dominantBaseline="central" fontSize={1.55} strokeWidth={0.35} strokeLinejoin="round" style={ink}>
+              {c.sub ? `${c.main} · ${c.sub}` : c.main}
+            </text>
+          );
+        }
         return (
-          <g key={id} textAnchor="middle" style={{ fill: "var(--text)" }}>
-            <text x={HOOP.x + at[0]} y={HOOP.y + at[1]} fontSize={corner ? 1.3 : 1.9}>{c.main}</text>
-            {c.sub && <text x={HOOP.x + at[0]} y={HOOP.y + at[1] + (corner ? 1.6 : 2.1)} fontSize={corner ? 1.05 : 1.35} style={{ fill: "var(--text-2)" }}>{c.sub}</text>}
+          <g key={id} textAnchor="middle" strokeLinejoin="round" style={ink}>
+            <text x={x} y={y} fontSize={id === "ra" ? 2 : 2.4} strokeWidth={0.45}>{c.main}</text>
+            {c.sub && <text x={x} y={y + (id === "ra" ? 1.6 : 2)} fontSize={id === "ra" ? 1.25 : 1.5} strokeWidth={0.35} fillOpacity={0.9}>{c.sub}</text>}
           </g>
         );
       })}
