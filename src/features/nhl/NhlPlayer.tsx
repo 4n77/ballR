@@ -75,10 +75,15 @@ function Page({ w, pid }: { w: NhlWorld; pid: number }) {
     return new Map(rows.map((r) => [r.team, { allowed: r.allowed, rank: sorted.indexOf(r) + 1, n: rows.length, y: hi > lo ? (r.allowed - lo) / (hi - lo) : 0.5, vsLeague: lg ? r.allowed / lg - 1 : 0 }]));
   }, [w, pos, stat.key]);
   const def = useCallback((t: number) => defMap.get(t) ?? null, [defMap]);
+  const table = useMemo(() => {
+    const rows = [...w.standings].sort((a, b) => b[5] - a[5]);
+    return new Map(rows.map((r, i) => [r[0], { rank: i + 1, n: rows.length }]));
+  }, [w]);
   const ctx = useMemo(() => ({
     oppRank: (t: number) => { const d = def(t); return d ? { rank: d.rank, n: d.n } : null; },
+    tableRank: (t: number) => table.get(t) ?? null,
     since: (id: number) => (team == null ? 0 : since(w).get(id)?.get(team) ?? Infinity),
-  }), [def, w, team]);
+  }), [def, w, team, table]);
   const { pool, games } = useMemo(() => applyFilter(all, filter, ctx), [all, filter, ctx]);
 
 

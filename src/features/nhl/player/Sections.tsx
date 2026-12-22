@@ -91,7 +91,6 @@ export function TeamNews() {
         <ul className="divide-y divide-line">
           {mine.slice(0, 8).map(({ p }) => {
             const im = impact(p.id);
-            const on = v.filter.without.includes(p.id);
             return (
               <li key={p.id} className="flex items-center gap-2.5 px-3.5 py-2">
                 <Face w={v.w} id={p.id} size={32} />
@@ -103,12 +102,22 @@ export function TeamNews() {
                   <div>with <Num className="text-ink">{im.w.n ? im.w.avg.toFixed(dec(k)) : "-"}</Num> <span>({im.w.n})</span></div>
                   <div>without <Num className={cn(im.wo.n && im.w.n ? (im.wo.avg > im.w.avg ? "text-pos" : "text-neg") : "text-ink")}>{im.wo.n ? im.wo.avg.toFixed(dec(k)) : "-"}</Num> <span>({im.wo.n})</span></div>
                 </div>
-                <button
-                  onClick={() => v.patch({ without: on ? v.filter.without.filter((x) => x !== p.id) : [...v.filter.without, p.id], with: v.filter.with.filter((x) => x !== p.id) })}
-                  disabled={!im.wo.n} aria-pressed={on}
-                  className={cn("h-7 shrink-0 rounded-[6px] border px-2 text-[11px] disabled:opacity-30", on ? "border-accent bg-accent-soft text-accent" : "border-line-2 text-ink-2 hover:text-ink")}>
-                  Without
-                </button>
+                <span className="flex shrink-0 overflow-hidden rounded-[6px] border border-line-2 text-[11px]" role="group" aria-label="With or without">
+                  {(["with", "without"] as const).map((k) => {
+                    const sel = v.filter[k].includes(p.id);
+                    const other = k === "with" ? "without" : "with";
+                    return (
+                      <button key={k}
+                        onClick={() => v.patch({ [k]: sel ? v.filter[k].filter((x) => x !== p.id) : [...v.filter[k], p.id], [other]: v.filter[other].filter((x) => x !== p.id) })}
+                        disabled={k === "with" ? !im.w.n : !im.wo.n}
+                        aria-pressed={sel}
+                        className={cn("h-7 px-2 disabled:opacity-30", k === "without" && "border-l border-line-2", sel ? "bg-accent-soft text-accent" : "text-ink-2 hover:text-ink")}
+                      >
+                        {k === "with" ? "With" : "Without"}
+                      </button>
+                    );
+                  })}
+                </span>
               </li>
             );
           })}

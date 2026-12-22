@@ -82,10 +82,19 @@ function Page({ w, pid }: { w: SoccerWorld; pid: number }) {
     };
   }, [w, pos, stat.key]);
   const def = useCallback((t: number, league: number) => defTables(league).get(t) ?? null, [defTables]);
+  const tables = useMemo(() => {
+    const m = new Map<number, Map<number, { rank: number; n: number }>>();
+    for (const [lg, raw] of Object.entries(w.standings ?? {})) {
+      const rows = (raw as unknown[]).flatMap((r) => (Array.isArray(r) && Array.isArray(r[0]) ? r : [r])) as (number | string)[][];
+      m.set(Number(lg), new Map(rows.map((r) => [Number(r[0]), { rank: Number(r[1]), n: rows.length }])));
+    }
+    return m;
+  }, [w]);
   const ctx = useMemo(() => ({
     oppRank: (t: number, league: number) => { const d = def(t, league); return d ? { rank: d.rank, n: d.n } : null; },
+    tableRank: (t: number, league: number) => tables.get(league)?.get(t) ?? null,
     since: (id: number) => (team == null ? 0 : index(w).since.get(id)?.get(team) ?? Infinity),
-  }), [def, w, team]);
+  }), [def, w, team, tables]);
   const { pool, games } = useMemo(() => applyFilter(all, filter, ctx), [all, filter, ctx]);
 
   const next = useMemo(() => {

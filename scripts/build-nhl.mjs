@@ -8,6 +8,7 @@
 //   BZZ_API_KEY=... node scripts/build-nhl.mjs
 //
 // Finished games never change, so each one is cached in .cache/nhl/ between runs.
+import { bestOf } from "./books.mjs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 
@@ -279,7 +280,7 @@ function compactOdds(o) {
     for (const s of m.selections ?? []) {
       const prices = (m.bookmakers ?? []).map((b) => ({ p: n(b.prices?.[s]?.price), by: b.bookmaker })).filter((x) => x.p > 1);
       if (!prices.length) continue;
-      const best = prices.reduce((a, b) => (b.p > a.p ? b : a));
+      const best = bestOf(prices);
       sel[s] = [best.p, best.by, r2(median(prices.map((x) => x.p))), prices.length];
     }
     if (Object.keys(sel).length) res[key] = sel;

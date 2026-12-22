@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Bookmark, Clock } from "lucide-react";
+import { Bookmark } from "lucide-react";
 import { Empty, Num, PANEL, Skeleton } from "@/components/ui";
 import { useTimeZone } from "@/store/settings";
 import { dayKey, ordinal, relTime, timeOnly } from "@/lib/format";
@@ -81,19 +81,8 @@ export function SoccerHome() {
       </div>
 
       <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_380px] [&>*]:min-w-0">
-        <div className="min-w-0 space-y-4">
-          {w.leagues.filter((l) => list.some((f) => f.l === l.id)).map((l) => (
-            <section key={l.id} className="space-y-2">
-              <h2 className="flex items-center gap-2 px-1 text-sm text-ink">
-                <img src={leagueLogo(l.id)} alt="" className="h-6 w-6 rounded-full bg-white object-contain p-0.5" />
-                {l.name}
-                <Num className="text-xs text-ink-3">{String(list.filter((f) => f.l === l.id).length)}</Num>
-              </h2>
-              <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-                {list.filter((f) => f.l === l.id).map((f) => <FixtureCard key={f.id} w={w} f={f} tz={tz} live={live.data?.get(f.id)} />)}
-              </div>
-            </section>
-          ))}
+        <div className="grid min-w-0 grid-cols-1 gap-2.5 md:grid-cols-2">
+          {w.leagues.flatMap((l) => list.filter((f) => f.l === l.id)).map((f) => <FixtureCard key={f.id} w={w} f={f} tz={tz} live={live.data?.get(f.id)} />)}
         </div>
         <div className="order-first space-y-3 lg:sticky lg:top-3 lg:order-none">
           <EdgesPanel day={edgeItems(w, list)} week={edgeItems(w, w.fixtures)} allHref="/props" />
@@ -133,9 +122,9 @@ export function FixtureCard({ w, f, tz, live }: { w: SoccerWorld; f: RawFixture;
     <GameCard
       href={`/soccer/match/${f.id}${live?.live ? "?tab=live" : ""}`}
       top={<>
-        <Clock size={11} className="shrink-0" />
-        <span className="text-ink-2">{timeOnly(iso(f.t), tz)}</span>
-        {f.round && <span className="truncate">· {f.round.replace(/^Regular season · /, "")}</span>}
+        <img src={leagueLogo(f.l)} alt="" className="h-4 w-4 shrink-0 rounded-full bg-white object-contain p-px" />
+        <span className="truncate">{w.leagues.find((l) => l.id === f.l)?.name}</span>
+        <span className="shrink-0 text-ink-2">· {timeOnly(iso(f.t), tz)}</span>
       </>}
       status={live?.live ? <span className="inline-flex items-center gap-1 text-neg"><LiveDot /> <Num>{`${live.minute}'`}</Num></span>
         : live?.finished ? <span className="text-ink-2">FT</span>

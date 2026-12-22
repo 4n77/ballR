@@ -1,3 +1,4 @@
+import { avgOf, inBand, minsOk, type Band, type MinRange } from "@/stats/bands";
 import { ordinal } from "@/lib/format";
 import type { App, RawMatch, RawShots, Shot } from "./types";
 import type { SoccerWorld } from "./world";
@@ -223,15 +224,20 @@ export interface Filter {
   minMin: number | null;
   with: number[];
   without: number[];
+  opps: number[];
+  band: Band | null;
+  mins: MinRange | null;
 }
 
 export const EMPTY: Filter = {
-  range: "szn", location: null, ground: null, opp: null, tiers: [], rest: [], ko: null, comp: null, result: null, role: null, minMin: null, with: [], without: [],
+  range: "szn", location: null, ground: null, opp: null, tiers: [], rest: [], ko: null, comp: null, result: null, role: null, minMin: null, with: [], without: [], opps: [], band: null, mins: null,
 };
 
 export interface FilterCtx {
   /** Rank of an opponent for the stat on screen, and the table size. */
   oppRank: (team: number, league: number) => { rank: number; n: number } | null;
+  /** League table place in that competition. */
+  tableRank: (team: number, league: number) => { rank: number; n: number } | null;
   /** When a teammate joined the club, to tell "without him" from "before he arrived". */
   since: (pid: number) => number;
 }
@@ -239,7 +245,11 @@ export interface FilterCtx {
 /** Games in the range and those that pass every other filter. Newest first. */
 export function applyFilter(games: Game[], f: Filter, ctx: FilterCtx, range = f.range) {
   const pool = games.slice(0, RANGES.find((r) => r.value === range)!.n);
+  const avg = f.mins?.unit === "pct" ? avgOf(games.map((g) => g.min)) : 0;
   const out = pool.filter((g) => {
+    if (f.opps.length && !f.opps.includes(g.opp)) return false;
+    if (f.band && !inBand(f.band.by === "dvp" ? ctx.oppRank(g.opp, g.league) : ctx.tableRank(g.opp, g.league), f.band)) return false;
+    if (f.mins && !minsOk(g.min, avg, f.mins)) return false;
     if (f.location && (f.location === "home") !== g.home) return false;
     if (f.ground != null && (g.home ? g.team : g.opp) !== f.ground) return false;
     if (f.opp != null && g.opp !== f.opp) return false;

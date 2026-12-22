@@ -1,3 +1,4 @@
+import { avgOf, inBand, minsOk, type Band, type MinRange } from "@/stats/bands";
 import type { NhlWorld, Skate } from "./world";
 import { reg } from "./world";
 import type { RawGame, RawNhlShots, RawShot } from "./types";
@@ -148,14 +149,26 @@ export interface Filter {
   started: boolean | null;
   with: number[];
   without: number[];
+  opps: number[];
+  band: Band | null;
+  toi: MinRange | null;
 }
-export const EMPTY: Filter = { range: "l10", location: null, opp: null, tiers: [], rest: [], result: null, toiMin: null, started: null, with: [], without: [] };
-export interface FilterCtx { oppRank: (team: number) => { rank: number; n: number } | null; since: (id: number) => number }
+export const EMPTY: Filter = { range: "l10", location: null, opp: null, tiers: [], rest: [], result: null, toiMin: null, started: null, with: [], without: [], opps: [], band: null, toi: null };
+export interface FilterCtx {
+  oppRank: (team: number) => { rank: number; n: number } | null;
+  /** League table place by points. */
+  tableRank: (team: number) => { rank: number; n: number } | null;
+  since: (id: number) => number;
+}
 
 export function applyFilter(games: Game[], f: Filter, ctx: FilterCtx, range = f.range) {
   const n = RANGES.find((r) => r.value === range)!.n;
   const pool = games.slice(0, n === Infinity ? undefined : n);
+  const avg = f.toi?.unit === "pct" ? avgOf(games.map((g) => g.toi)) : 0;
   const out = pool.filter((g) => {
+    if (f.opps.length && !f.opps.includes(g.opp)) return false;
+    if (f.band && !inBand(f.band.by === "dvp" ? ctx.oppRank(g.opp) : ctx.tableRank(g.opp), f.band)) return false;
+    if (f.toi && !minsOk(g.toi, avg, f.toi)) return false;
     if (f.location && (f.location === "home") !== g.home) return false;
     if (f.opp != null && g.opp !== f.opp) return false;
     if (f.tiers.length) { const r = ctx.oppRank(g.opp); if (!r || !f.tiers.includes(tierOf(r.rank, r.n))) return false; }

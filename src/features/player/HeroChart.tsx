@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { BarChart3, Bookmark, BookmarkCheck, Layers, LineChart, Minus, Plus, RotateCcw, Shield, SlidersHorizontal, Sigma, X } from "lucide-react";
+import { BarChart3, BedDouble, MapPin, Swords, Timer, Trophy, Bookmark, BookmarkCheck, Layers, LineChart, Minus, Plus, RotateCcw, Shield, SlidersHorizontal, Sigma, X } from "lucide-react";
 import { Num, PANEL, Segmented, StrengthTag, strengthFromRank } from "@/components/ui";
 import { useAdapter, useAsync } from "@/data/hooks";
 import { ordinal } from "@/lib/format";
@@ -14,6 +14,7 @@ import { useUi } from "@/store/ui";
 import { RANGES, activeChips, applyFilter, summarise, type GameRecord, type RestKey } from "@/stats/engine";
 import { BarChart, SideToggle, STEP_PX } from "./BarChart";
 import { useView } from "./view";
+import { ChoiceButton, MinutesButton, OpponentButton, type OppTeam } from "./FilterBar";
 
 const PLOT_H = 280;
 const DASH = ["", "4 3", "1.5 2.5", "7 3 1.5 3", "2 5"];
@@ -42,18 +43,11 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
   });
   // One-tap filters for where, when and how rested; the sheet has the rest.
   const tonight = v.data.game.homeId;
-  const restOnly = (k: RestKey) => filter.rest.length === 1 && filter.rest[0] === k;
-  const quick = [
-    { key: "home", label: "Home", on: filter.location === "home", toggle: () => v.patch({ location: filter.location === "home" ? null : "home" }) },
-    { key: "away", label: "Away", on: filter.location === "away", toggle: () => v.patch({ location: filter.location === "away" ? null : "away" }) },
-    { key: "arena", label: `At ${v.teams[tonight]?.abbr ?? ""}`, on: filter.venue === tonight, toggle: () => v.patch({ venue: filter.venue === tonight ? null : tonight }) },
-    { key: "b2b", label: "B2B", on: restOnly("b2b"), toggle: () => v.patch({ rest: restOnly("b2b") ? [] : ["b2b"] }) },
-    { key: "rested", label: "3+ days rest", on: restOnly("3+"), toggle: () => v.patch({ rest: restOnly("3+") ? [] : ["3+"] }) },
-    { key: "day", label: "Day", on: filter.tip === "day", toggle: () => v.patch({ tip: filter.tip === "day" ? null : "day" }) },
-    { key: "night", label: "Night", on: filter.tip === "night", toggle: () => v.patch({ tip: filter.tip === "night" ? null : "night" }) },
-  ];
-  // Active filters the quick row does not already show.
-  const listed = chips.filter((c) => !["loc", "tip"].includes(c.key) && !(c.key === "venue" && filter.venue === tonight) && !(c.key === "rest" && (restOnly("b2b") || restOnly("3+"))));
+  // Active filters the buttons don't already show.
+  const listed = chips.filter((c) => !["loc", "tip", "opps", "band", "mins", "rest", "result", "margin", "role"].includes(c.key) && !(c.key === "venue" && filter.venue === tonight));
+  const tonightOpp = v.data.game.homeId === v.data.player.teamId ? v.data.game.awayId : v.data.game.homeId;
+  const oppTeams: OppTeam[] = Object.values(v.teams).filter((t) => t.id !== v.data.player.teamId).map((t) => ({ id: t.id, abbr: t.abbr, name: t.name, logo: <TeamLogo team={t} size={16} />, dvp: v.oppRank(t.id) }));
+  const avgMin = (() => { const xs = v.data.games.filter((g) => g.season === "current" && g.minutes > 0); const ys = xs.length ? xs : v.data.games; return ys.length ? ys.reduce((a, g) => a + g.minutes, 0) / ys.length : 0; })();
   const [savingPreset, setSavingPreset] = useState(false);
   const [sel, setSel] = useState<number | null>(null);
   const [options, setOptions] = useState(false);
@@ -194,21 +188,38 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
           </div>
         </div>
 
-        {/* Quick game filters: tap to toggle. */}
-        <div className="no-scrollbar mt-2 flex gap-1.5 overflow-x-auto px-3.5" role="group" aria-label="Quick filters">
-          {quick.map((q) => (
-            <button
-              key={q.key}
-              onClick={q.toggle}
-              aria-pressed={q.on}
-              className={cn(
-                "h-7 shrink-0 rounded-full border px-2.5 text-xs transition-colors",
-                q.on ? "border-accent bg-accent-soft text-accent" : "border-line-2 text-ink-2 hover:text-ink",
-              )}
-            >
-              {q.label}
-            </button>
-          ))}
+        {/* Filters: each button shows what it's set to and opens its own panel. */}
+        <div className="no-scrollbar mt-2.5 flex gap-1.5 overflow-x-auto px-3.5 pb-0.5" role="group" aria-label="Filters">
+          <OpponentButton
+            icon={<Swords size={15} />}
+            teams={oppTeams}
+            ids={filter.opps}
+            band={filter.band}
+            next={tonightOpp}
+            hasTable={false}
+            onChange={({ ids, band }) => v.patch({ opps: ids, band, opp: null, tiers: [] })}
+          />
+          <MinutesButton label="Mins" icon={<Timer size={15} />} value={filter.mins} onChange={(mins) => v.patch({ mins, minutes: null })}
+            maxMin={48} avg={avgMin} games={pool.map((g) => g.minutes)} />
+          <ChoiceButton icon={<MapPin size={15} />} label="Venue" empty="Anywhere" onClear={() => v.patch({ location: null, venue: null, tip: null })} groups={[
+            { title: "Where", options: [
+              { key: "h", label: "Home", on: filter.location === "home", toggle: () => v.patch({ location: filter.location === "home" ? null : "home" }) },
+              { key: "a", label: "Away", on: filter.location === "away", toggle: () => v.patch({ location: filter.location === "away" ? null : "away" }) },
+              { key: "arena", label: `At ${v.teams[tonight]?.abbr ?? ""}`, on: filter.venue === tonight, toggle: () => v.patch({ venue: filter.venue === tonight ? null : tonight }) },
+            ] },
+            { title: "Tip-off", options: [
+              { key: "d", label: "Day", on: filter.tip === "day", toggle: () => v.patch({ tip: filter.tip === "day" ? null : "day" }) },
+              { key: "n", label: "Night", on: filter.tip === "night", toggle: () => v.patch({ tip: filter.tip === "night" ? null : "night" }) },
+            ] },
+          ]} />
+          <ChoiceButton icon={<BedDouble size={15} />} label="Rest" empty="Any" onClear={() => v.patch({ rest: [] })} groups={[{ title: "Days off before", options: ([["b2b", "Back-to-back"], ["1", "1 day"], ["2", "2 days"], ["3+", "3+ days"]] as [RestKey, string][]).map(([k, l]) => ({
+            key: k, label: l, on: filter.rest.includes(k), toggle: () => v.patch({ rest: filter.rest.includes(k) ? filter.rest.filter((x) => x !== k) : [...filter.rest, k] }),
+          })) }]} />
+          <ChoiceButton icon={<Trophy size={15} />} label="Game" empty="Any" onClear={() => v.patch({ result: null, margin: null, role: null })} groups={[
+            { title: "Result", options: (["W", "L"] as const).map((k) => ({ key: k, label: k === "W" ? "Wins" : "Losses", on: filter.result === k, toggle: () => v.patch({ result: filter.result === k ? null : k }) })) },
+            { title: "Margin", options: (["close", "blowout"] as const).map((k) => ({ key: k, label: k === "close" ? "Within 10" : "Blowouts 15+", on: filter.margin === k, toggle: () => v.patch({ margin: filter.margin === k ? null : k }) })) },
+            { title: "Role", options: (["starter", "bench"] as const).map((k) => ({ key: k, label: k === "starter" ? "Started" : "Bench", on: filter.role === k, toggle: () => v.patch({ role: filter.role === k ? null : k }) })) },
+          ]} />
         </div>
 
         {listed.length > 0 && (

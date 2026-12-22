@@ -7,6 +7,7 @@
 //
 // Finished matches never change, so each one's team stats, incidents and player stats are cached
 // in .cache/soccer/ between runs. Only new matches cost API calls.
+import { bestOf } from "./books.mjs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 
@@ -251,9 +252,12 @@ function compactOdds(cmp) {
   for (const [market, outcomes] of Object.entries(cmp?.markets ?? {})) {
     const m = {};
     for (const [key, o] of Object.entries(outcomes)) {
-      const prices = Object.values(o.bookmakers ?? {}).map((b) => b.decimal_odds).filter((x) => x > 1);
-      if (!prices.length) continue;
-      m[key] = [o.best_odds, o.best_bookmaker_name, r2(median(prices)), prices.length];
+      const list = Object.entries(o.bookmakers ?? {}).map(([k, b]) => ({ p: b.decimal_odds, by: b.bookmaker_name ?? b.name ?? b.bookmaker ?? k })).filter((x) => x.p > 1);
+      if (!list.length) continue;
+      // Book names, if the feed keys them by id only, fall back to its own best.
+      const named = list.some((x) => isNaN(Number(x.by)));
+      const best = named ? bestOf(list) : { p: o.best_odds, by: o.best_bookmaker_name };
+      m[key] = [best.p, best.by, r2(median(list.map((x) => x.p))), list.length];
     }
     if (Object.keys(m).length) out[market] = m;
   }

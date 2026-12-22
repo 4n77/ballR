@@ -29,6 +29,8 @@ export interface GameRecord {
   withIds: string[]; // teammates who played
 }
 
+import { avgOf, bandLabel, inBand, minsOk, type Band, type MinRange } from "./bands";
+
 export type Range = "l5" | "l10" | "l15" | "l20" | "l30" | "season" | "last" | "h2h" | "all" | "custom";
 export type Tier = "tough" | "solid" | "soft";
 
@@ -60,12 +62,17 @@ export interface GameFilter {
   with: string[];
   without: string[];
   seasonType: "regular" | "post" | null;
+  /** Several opponents at once, and opponents by strength band. */
+  opps: string[];
+  band: Band | null;
+  /** Minutes window in minutes or as % of his average (replaces `minutes` when set). */
+  mins: MinRange | null;
 }
 
 export const EMPTY_FILTER: GameFilter = {
   range: "l10", opp: null, tiers: [], location: null, rest: [], venue: null, tip: null, result: null, margin: null,
   totalMin: null, totalMax: null, fav: null, spreadMin: null, spreadMax: null, role: null,
-  minutes: null, usage: null, thresholds: [], with: [], without: [], seasonType: null,
+  minutes: null, usage: null, thresholds: [], with: [], without: [], seasonType: null, opps: [], band: null, mins: null,
 };
 
 export const RANGES: { value: Range; label: string }[] = [
@@ -79,6 +86,8 @@ export interface FilterContext {
   tonightOpp: string;
   /** Opponent defence rank for this player and market, 1 = toughest. */
   oppRank: (teamId: string) => number;
+  /** The player's average minutes, for a minutes window in %. Set by applyFilter. */
+  avgMin?: number;
 }
 
 /** Games in the chosen timeframe, newest first. This is the pool the other filters narrow. */
@@ -100,6 +109,9 @@ const inRange = (v: number, r: [number, number] | null) => !r || (v >= r[0] && v
 
 export function matches(g: GameRecord, f: GameFilter, ctx: FilterContext): boolean {
   if (f.opp && g.opp !== f.opp) return false;
+  if (f.opps.length && !f.opps.includes(g.opp)) return false;
+  if (f.band && !inBand({ rank: ctx.oppRank(g.opp), n: 30 }, f.band)) return false;
+  if (f.mins && !minsOk(g.minutes, ctx.avgMin ?? 0, f.mins)) return false;
   if (f.tiers.length && !f.tiers.includes(tierOf(ctx.oppRank(g.opp)))) return false;
   if (f.location && (f.location === "home") !== g.home) return false;
   if (f.rest.length) {
@@ -134,7 +146,8 @@ export function matches(g: GameRecord, f: GameFilter, ctx: FilterContext): boole
 /** Apply a filter: the timeframe pool and the games that match within it, both newest first. */
 export function applyFilter(games: GameRecord[], f: GameFilter, ctx: FilterContext) {
   const pool = timeframe(games, f, ctx);
-  return { pool, games: pool.filter((g) => matches(g, f, ctx)) };
+  const c = f.mins?.unit === "pct" ? { ...ctx, avgMin: avgOf(games.filter((g) => g.season === "current").map((g) => g.minutes)) || avgOf(games.map((g) => g.minutes)) } : ctx;
+  return { pool, games: pool.filter((g) => matches(g, f, c)) };
 }
 
 export interface Summary {
@@ -172,6 +185,9 @@ export function activeChips(f: GameFilter, names: { team: (id: string) => string
   const chips: { key: string; label: string; clear: Partial<GameFilter> }[] = [];
   if (f.range === "custom") chips.push({ key: "range", label: `${f.from ?? "start"} to ${f.to ?? "now"}`, clear: { range: "l10", from: undefined, to: undefined } });
   if (f.opp) chips.push({ key: "opp", label: `vs ${names.team(f.opp)}`, clear: { opp: null } });
+  if (f.opps.length) chips.push({ key: "opps", label: `vs ${f.opps.map(names.team).join(", ")}`, clear: { opps: [] } });
+  if (f.band) chips.push({ key: "band", label: bandLabel(f.band), clear: { band: null } });
+  if (f.mins) chips.push({ key: "mins", label: f.mins.unit === "pct" ? `${f.mins.lo}-${f.mins.hi}% of avg min` : `${f.mins.lo}-${f.mins.hi} min`, clear: { mins: null } });
   if (f.tiers.length) chips.push({ key: "tiers", label: `${f.tiers.join(" / ")} D`, clear: { tiers: [] } });
   if (f.location) chips.push({ key: "loc", label: f.location === "home" ? "Home" : "Away", clear: { location: null } });
   if (f.rest.length) chips.push({ key: "rest", label: f.rest.map((r) => (r === "b2b" ? "B2B" : `${r} rest`)).join(", "), clear: { rest: [] } });

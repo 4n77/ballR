@@ -4,7 +4,7 @@ name: NHL data
 on:
   push:
     branches: [claude/epic-brahmagupta-mzyfw6]
-    paths: [scripts/build-nhl.mjs, .github/workflows/nhl.yml]
+    paths: [scripts/build-nhl.mjs, scripts/books.mjs, .github/workflows/nhl.yml]
   schedule:
     - cron: "17 */2 * * *"
   workflow_dispatch:

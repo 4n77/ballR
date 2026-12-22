@@ -4,7 +4,7 @@ name: Soccer data
 on:
   push:
     branches: [claude/epic-brahmagupta-mzyfw6]
-    paths: [scripts/build-soccer.mjs, .github/workflows/soccer.yml]
+    paths: [scripts/build-soccer.mjs, scripts/books.mjs, .github/workflows/soccer.yml]
   schedule:
     - cron: "41 */2 * * *"
   workflow_dispatch:
