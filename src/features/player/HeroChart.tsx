@@ -120,15 +120,14 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
 
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,7fr)_minmax(0,4fr)] [&>*]:min-w-0">
-      {/* Pick: side, line, price */}
+      {/* Pick: side, line, price, the model's numbers and the matchup, in one card. */}
       <section className={PANEL + " p-3.5"}>
         <div className="flex items-center justify-between gap-2">
           <SideSwitch />
           <PriceTag />
         </div>
-        <div className="mt-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
-          <div>
+        <div className="mt-3 flex flex-wrap items-end gap-x-5 gap-y-3">
+          <div className="shrink-0">
             <div className="text-xs text-ink-3">
               {yes ? `${market.label}: ${label(side).toLowerCase()}` : <>{label(side)} <Num>{formatLine(line)}</Num> {market.short}</>}
             </div>
@@ -139,12 +138,11 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
               <span className="text-sm text-ink-2"><Num>{`${sideHits}/${sum.n}`}</Num>{sum.pushes ? <span className="text-ink-3"> · {sum.pushes} push</span> : null}</span>
             </div>
           </div>
-          {!yes && <LineStepper />}
+          {aside && <div className="order-last w-full sm:order-none sm:w-auto sm:max-w-md sm:flex-1">{aside}</div>}
+          {!yes && <div className="ml-auto"><LineStepper /></div>}
         </div>
         <MatchupStrip />
       </section>
-      {aside && <div className="hidden md:block [&>*]:h-full">{aside}</div>}
-      </div>
 
       {/* Chart */}
       <section className={PANEL}>

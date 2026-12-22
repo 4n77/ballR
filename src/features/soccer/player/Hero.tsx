@@ -6,6 +6,7 @@ import { modelFor } from "../common";
 import { Link } from "react-router-dom";
 import { BarChart3, BedDouble, Layers, MapPin, Shirt, Swords, Timer, Trophy, LineChart, Minus, Plus, RotateCcw, Shield, SlidersHorizontal, Sigma, X } from "lucide-react";
 import { Num, PANEL, Segmented } from "@/components/ui";
+import { ModelCells, chanceTone, type ModelCell } from "@/features/common/ModelCells";
 import { TeamLogo } from "@/components/media";
 import { cn } from "@/lib/cn";
 import { formatLine, shortDate, signed, tipOff } from "@/lib/format";
@@ -93,8 +94,8 @@ export function Hero({ onOpenFilters }: { onOpenFilters: () => void }) {
           <SideSwitch />
           <PriceTag />
         </div>
-        <div className="mt-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
-          <div>
+        <div className="mt-3 flex flex-wrap items-end gap-x-5 gap-y-3">
+          <div className="shrink-0">
             <div className="text-xs text-ink-3">{label(side)} <Num>{formatLine(line)}</Num> {stat.short}</div>
             <div className="flex items-baseline gap-2">
               <span className={cn("text-3xl", !sum.n ? "text-ink" : rate >= 0.6 ? "text-pos" : rate <= 0.4 ? "text-neg" : "text-ink")}>
@@ -103,7 +104,8 @@ export function Hero({ onOpenFilters }: { onOpenFilters: () => void }) {
               <span className="text-sm text-ink-2"><Num>{`${sideHits}/${sum.n}`}</Num></span>
             </div>
           </div>
-          <LineStepper />
+          <ModelStrip />
+          <div className="ml-auto"><LineStepper /></div>
         </div>
         <MatchupStrip />
       </section>
@@ -418,7 +420,6 @@ function MatchupStrip() {
         {d ? <>Allows <Num>{d.allowed.toFixed(2)}</Num> {v.stat.label.toLowerCase()} to {posName} a game{vs ? <>, <span className={vs > 0 ? "text-pos" : "text-neg"}><Num>{`${Math.abs(vs)}%`}</Num> {vs > 0 ? "more" : "less"}</span> than average</> : null}. <span className="text-ink-3">{rankWords(d.rank, d.n)}.</span>{" "}</> : <span className="text-ink-3">Not enough games in this competition to rank them. </span>}
         <span className={helps ? "text-pos" : hurts ? "text-neg" : "text-ink-2"}>{verdict}.</span>
       </p>
-      {v.prop && <p className="mt-1 text-[11px] text-ink-3">Model: about <Num>{`${Math.round(v.prop.expMin)}'`}</Num> and <Num>{v.prop.mean.toFixed(2)}</Num> {v.stat.short.toLowerCase()} expected.</p>}
     </div>
   );
 }
@@ -541,4 +542,20 @@ function NextGameCard() {
       defTitle={`${v.asTeam(opp).abbr} v ${posName}`} rows={def} n={rows.length}
       note={`A game to ${posName} in this competition. The highlighted row is the stat on screen.`} />
   );
+}
+
+/** The model's numbers for the pick on screen, inside the pick card. */
+function ModelStrip() {
+  const v = useSv();
+  if (!v.prop || v.pOver == null) return null;
+  const pSide = v.side === "over" ? v.pOver : 1 - v.pOver;
+  const mean = v.prop.mean;
+  const diff = mean - v.line;
+  const cells: ModelCell[] = [
+    { k: "Projection", v: mean.toFixed(2) },
+    { k: "Proj v line", v: signed(Math.round(diff * 100) / 100), tone: Math.abs(diff) < 0.005 ? "" : (diff > 0) === (v.side === "over") ? "text-pos" : "text-neg" },
+    { k: "Chance", v: `${Math.round(pSide * 100)}%`, tone: chanceTone(pSide) },
+    { k: "Minutes", v: `${Math.round(v.prop.expMin)}'` },
+  ];
+  return <ModelCells cells={cells} className="order-last w-full sm:order-none sm:w-auto sm:max-w-md sm:flex-1" />;
 }

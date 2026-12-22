@@ -2,10 +2,11 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Columns2, GitCompareArrows, HeartPulse, ListOrdered, Percent, Shield, Star, Swords, Target, Trophy, Users } from "lucide-react";
 import { ThemeToggle } from "@/layout/AppShell";
-import { Card, Empty, IconButton, InjuryTag, Num, PANEL, Skeleton } from "@/components/ui";
+import { Card, Empty, IconButton, InjuryTag, Num, Skeleton } from "@/components/ui";
+import { ModelCells, chanceTone, type ModelCell } from "@/features/common/ModelCells";
 import { PlayerFace, TeamLogo } from "@/components/media";
 import { IconTabs } from "@/components/Tabs";
-import { useAdapter, useAsync, useHeadline, useInjuries, useMarkets, useSlate } from "@/data/hooks";
+import { useAdapter, useAsync, useInjuries, useMarkets, useSlate } from "@/data/hooks";
 import { useFavourites } from "@/store/favourites";
 import { useTimeZone } from "@/store/settings";
 import { useUi } from "@/store/ui";
@@ -16,7 +17,6 @@ import { cn } from "@/lib/cn";
 import { EMPTY_FILTER, applyFilter, modelLine, type GameFilter, clampLine } from "@/stats/engine";
 import { priceAt } from "@/data/pricing";
 import { useSide } from "@/store/side";
-import { OddsButtons } from "../feed/OddsButtons";
 import { HeroChart } from "./HeroChart";
 import { TraitPills } from "./Traits";
 import { FilterSheet } from "./FilterSheet";
@@ -280,7 +280,7 @@ function Report({ data }: { data: PlayerDetail }) {
         <div className="min-h-[70vh] pt-3 pb-1">
           {tabs.filter((t) => visited.includes(t.value) || t.value === tab).map((t) => (
             <div key={t.value} hidden={t.value !== tab} role="tabpanel">
-              {t.value === "matchup" && <><div className="mx-3 mb-3 md:hidden">{summary}</div><VsOpponentSection />{adapter.sport === "nfl" && <NflUsageSection />}<MatchupSection data={data} /><AveragesCarousel data={data} market={market} /></>}
+              {t.value === "matchup" && <><VsOpponentSection />{adapter.sport === "nfl" && <NflUsageSection />}<MatchupSection data={data} /><AveragesCarousel data={data} market={market} /></>}
               {t.value === "splits" && <Card><SplitsSection /></Card>}
               {t.value === "log" && <Card><GameLogSection /></Card>}
               {t.value === "teammates" && <Card><TeammatesSection /></Card>}
@@ -300,47 +300,24 @@ function Report({ data }: { data: PlayerDetail }) {
 }
 
 function NoProp({ market }: { market: MarketDef }) {
-  return (
-    <aside className={cn(PANEL, "min-w-0 p-3.5 text-sm")}>
-      <div className="text-ink">No model line for {market.label.toLowerCase()}</div>
-      <p className="mt-1 text-xs text-ink-3">Below the model's minimum. The line starts where his season splits evenly; odds use form only.</p>
-    </aside>
-  );
+  return <p className="text-xs text-ink-3">No model line for {market.label.toLowerCase()}: below the model's minimum, so odds use form only.</p>;
 }
 
 /** Fair prices and the model's numbers, at the line and side on screen. */
 function Summary({ prop, market }: { prop: Prop; market: MarketDef }) {
   const v = useView();
-  const headline = useHeadline();
   const yes = market.kind === "yesno";
   const { line, side } = v;
-  // Prices at the current line, so a bookmark saves exactly what is shown.
-  const price = { ...headline(prop), line, over: v.price.over, under: v.price.under };
   const diff = prop.projection - line;
   // The opponent's rank and the head-to-head record are already on the chart and the Match tab.
-  const cells: { k: string; v: string; tone?: string }[] = [
+  const cells: ModelCell[] = [
     { k: "Projection", v: yes ? `${Math.round(prop.projection * 100)}%` : prop.projection.toFixed(1) },
-    yes ? { k: "Market", v: "Yes/no" } : { k: "Proj v line", v: signed(diff), tone: diff === 0 ? "" : (diff > 0) === (side === "over") ? "text-pos" : "text-neg" },
-    { k: "Chance", v: `${Math.round(v.probs[side] * 100)}%`, tone: v.probs[side] >= 0.55 ? "text-pos" : v.probs[side] <= 0.45 ? "text-neg" : "text-ink" },
+    ...(yes ? [] : [{ k: "Proj v line", v: signed(diff), tone: diff === 0 ? "" : (diff > 0) === (side === "over") ? "text-pos" : "text-neg" }]),
+    { k: "Chance", v: `${Math.round(v.probs[side] * 100)}%`, tone: chanceTone(v.probs[side]) },
     { k: "Lean", v: prop.lean === "none" ? "None" : prop.lean === "over" ? "Over" : "Under", tone: prop.lean === "over" ? "text-pos" : prop.lean === "under" ? "text-neg" : "text-ink-3" },
   ];
-  return (
-    <aside className={cn(PANEL, "min-w-0 p-3")}>
-      <div className="flex items-baseline justify-between gap-3">
-        <h3 className="text-sm text-ink-2">Model</h3>
-        <span className="text-[11px] text-ink-3">
-          {line === prop.line ? "Fair odds" : <>Model line <Num>{formatLine(prop.line)}</Num> · fair odds</>}{v.probs.push > 0.005 ? <Num>{` · push ${Math.round(v.probs.push * 100)}%`}</Num> : null}
-        </span>
-      </div>
-      <dl className="mt-2 grid grid-cols-4 gap-px overflow-hidden rounded-md border border-line bg-line text-center">
-        {cells.map((c) => (
-          <div key={c.k} className="bg-card px-1 py-1.5">
-            <dt className="truncate text-[10px] text-ink-3">{c.k}</dt>
-            <dd className={cn("text-sm", c.tone ?? "text-ink")}><Num>{c.v}</Num></dd>
-          </div>
-        ))}
-      </dl>
-      <div className="mt-2"><OddsButtons prop={prop} price={price} market={market} side={side} onSide={v.setSide} /></div>
-    </aside>
-  );
+  const note = line !== prop.line || v.probs.push > 0.005
+    ? <>{line !== prop.line ? <>Model line <Num>{formatLine(prop.line)}</Num></> : null}{v.probs.push > 0.005 ? <Num>{`${line !== prop.line ? " · " : ""}push ${Math.round(v.probs.push * 100)}%`}</Num> : null}</>
+    : undefined;
+  return <ModelCells cells={cells} note={note} />;
 }
