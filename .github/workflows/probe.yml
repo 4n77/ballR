@@ -1,0 +1,20 @@
+name: probe
+on: push
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          K: ${{ secrets.BZZ_API_KEY }}
+        run: |
+          B=https://sports.bzzoiro.com/basketball/api/v2
+          curl -s -o l.json -w "leagues HTTP %{http_code}\n" -H "Authorization: Token $K" "$B/leagues/?limit=200"
+          python3 -c "
+          import json; d=json.load(open('l.json'))
+          rs=d.get('results', d if isinstance(d,list) else [])
+          print('count', d.get('count') if isinstance(d,dict) else len(rs)); 
+          [print(r.get('id'), r.get('name'), r.get('country') or r.get('country_code')) for r in rs]
+          print({k:v for k,v in d.items() if k!='results'} if isinstance(d,dict) else '')
+          "
+          curl -s -H "Authorization: Token $K" "$B/teams/?search=Duke&limit=5" | head -c 600; echo
+          curl -s "https://sports.bzzoiro.com/api/v2/coverage/?sport=basketball" | head -c 400; echo
