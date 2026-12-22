@@ -12,7 +12,7 @@ import { OVERLAYS, useChartPrefs, type ChartType, type Overlay } from "@/store/p
 import { useFavourites, pickKey } from "@/store/favourites";
 import { useUi } from "@/store/ui";
 import { RANGES, activeChips, applyFilter, summarise, type GameRecord, type RestKey } from "@/stats/engine";
-import { BarChart, STEP_PX } from "./BarChart";
+import { BarChart, SideToggle, STEP_PX } from "./BarChart";
 import { useView } from "./view";
 
 const PLOT_H = 280;
@@ -154,13 +154,14 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
           })}
         </div>
         <div className="flex items-center gap-1.5 px-3.5 pt-2.5">
+          <SideToggle side={side} onSide={v.setSide} yesNo={yes} />
           <button
             onClick={onOpenFilters}
             className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-line-2 px-2.5 text-xs text-ink hover:border-accent"
           >
             <SlidersHorizontal size={14} /> Filters{chips.length ? <span className="text-accent">{chips.length}</span> : null}
           </button>
-          <span className="text-xs whitespace-nowrap text-ink-3"><Num>{`${games.length}/${pool.length}`}</Num>{prefs.def ? "" : " games"}</span>
+          <span className="hidden text-xs whitespace-nowrap text-ink-3 sm:inline"><Num>{`${games.length}/${pool.length}`}</Num></span>
           <div className="ml-auto flex items-center gap-1.5">
             {!yes && prefs.type !== "dist" && (
               <button
@@ -169,7 +170,7 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
                 aria-label="Show opponents' defence on the chart"
                 className={cn("inline-flex h-8 items-center gap-1 rounded-[6px] border px-2 text-xs transition-colors", prefs.def ? "border-yellow bg-yellow-soft text-yellow" : "border-line-2 text-ink-2 hover:text-ink")}
               >
-                <Shield size={13} /> Def
+                <Shield size={13} /> <span className="hidden min-[400px]:inline">Def</span>
               </button>
             )}
             <button
@@ -271,6 +272,7 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
             <Distribution values={values} />
           ) : (
             <BarChart
+              pick={side}
               bars={chronological.map((g) => {
                 const val = market.value(g.stats);
                 return {
@@ -557,7 +559,9 @@ function Distribution({ values }: { values: number[] }) {
     <div>
       <div ref={drag.ref} {...drag.handlers} className="relative flex touch-pan-y items-end gap-[3px] select-none" style={{ height: PLOT_H, cursor: "ew-resize" }}>
         {buckets.map((b) => {
-          const side = b.from > line ? "over" : b.to < line ? "under" : step === 1 && b.from === line ? "push" : "push";
+          const raw = b.from > line ? "over" : b.to < line ? "under" : "push";
+          // Green for the side being bet.
+          const side = raw === "push" || v.side === "over" ? raw : raw === "over" ? "under" : "over";
           return (
             <div key={b.from} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end">
               {b.n > 0 && <span className={cn("mb-0.5 text-[10px] leading-3", TEXT[side])}><Num>{String(b.n)}</Num></span>}

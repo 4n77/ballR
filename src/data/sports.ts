@@ -3,7 +3,7 @@ import type { SportMeta } from "./types";
 /** Sport registry. Flip status to "live" once an adapter is registered in adapters/index.ts. */
 export const SPORTS: SportMeta[] = [
   { id: "nba", name: "Basketball", short: "NBA", status: "live", logo: "https://sports.bzzoiro.com/img/basketball/league/1/?bg=transparent", emoji: "🏀" },
-  { id: "soccer", name: "Soccer", short: "Soccer", status: "live", beta: true, logo: `${import.meta.env.BASE_URL}sports/soccer.png`, emoji: "⚽" },
+  { id: "soccer", name: "Soccer", short: "Soccer", status: "live", beta: true, logo: `${import.meta.env.BASE_URL}sports/soccer.png`, logoDark: `${import.meta.env.BASE_URL}sports/soccer-dark.png`, emoji: "⚽" },
   {
     id: "tennis", name: "Tennis", short: "Tennis", status: "external", emoji: "🎾",
     href: "https://tennis.zizzi3331.workers.dev/", brand: "tennisplug", logo: `${import.meta.env.BASE_URL}tennisplug.png`,

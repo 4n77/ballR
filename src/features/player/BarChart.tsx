@@ -19,6 +19,8 @@ export interface ChartBar {
 }
 
 const side = (v: number, line: number) => (v > line ? "over" : v < line ? "under" : "push");
+/** Colour by whether the bar hit the side picked: green hit, red missed, grey pushed. */
+const toneFor = (pick: "over" | "under") => (s: "over" | "under" | "push") => (pick === "over" || s === "push" ? s : s === "over" ? "under" : "over");
 const FILL = {
   over: "linear-gradient(180deg, var(--pos), color-mix(in srgb, var(--pos) 62%, transparent))",
   under: "linear-gradient(180deg, var(--neg), color-mix(in srgb, var(--neg) 62%, transparent))",
@@ -43,10 +45,10 @@ function axis(top: number) {
 
 /**
  * Bars (or a line) per game against a line you can drag. The line, bars and axis share one scale,
- * so the line sits exactly at its value. Green cleared the line, red fell short, grey landed on it.
+ * so the line sits exactly at its value. Green hit the side picked (over by default), red missed, grey landed on it.
  */
 export function BarChart({
-  bars, line, onLine, maxLine = Infinity, type = "bar", height = 200, avg, selected, onSelect, layers, compact,
+  bars, line, onLine, maxLine = Infinity, type = "bar", height = 200, avg, selected, onSelect, layers, compact, pick = "over",
 }: {
   bars: ChartBar[]; // oldest first
   line: number;
@@ -61,15 +63,18 @@ export function BarChart({
   /** Extra SVG layers drawn over the plot, in a 0..n by 0..100 viewBox. */
   layers?: (max: number) => ReactNode;
   compact?: boolean;
+  /** The side being bet: bars that hit it are green. */
+  pick?: "over" | "under";
 }) {
   const tz = useTimeZone();
+  const tone = toneFor(pick);
   const n = bars.length;
   const [dragging, setDragging] = useState(false);
   const { max, ticks } = axis(Math.max(Math.min(line, maxLine), avg ?? 0, ...bars.map((b) => b.value)) * 1.12 || 1);
   const pct = (v: number) => Math.min(100, Math.max(0, (v / max) * 100));
   const scroll = useRef<HTMLDivElement>(null);
   const plot = useRef<HTMLDivElement>(null);
-  const hits = bars.filter((b) => b.value > line).length;
+  const hits = bars.filter((b) => (pick === "over" ? b.value > line : b.value < line)).length;
 
   // Every game fits the width, however many there are. Column width decides how much text each bar
   // can carry: value labels shrink then go, and the opponent and date thin to every k-th game.
@@ -154,8 +159,8 @@ export function BarChart({
               style={{ height }}
             >
               {/* Over and under zones */}
-              <div className="absolute inset-x-0 top-0 bg-pos/[0.06]" style={{ bottom: `${pct(line)}%` }} />
-              <div className="absolute inset-x-0 bottom-0 bg-neg/[0.06]" style={{ height: `${pct(line)}%` }} />
+              <div className={cn("absolute inset-x-0 top-0", pick === "over" ? "bg-pos/[0.06]" : "bg-neg/[0.06]")} style={{ bottom: `${pct(line)}%` }} />
+              <div className={cn("absolute inset-x-0 bottom-0", pick === "over" ? "bg-neg/[0.06]" : "bg-pos/[0.06]")} style={{ height: `${pct(line)}%` }} />
               {/* Grid */}
               {!compact && ticks.map((t) => (
                 <div key={t} className={cn("absolute inset-x-0 border-t", t === 0 ? "border-line-2" : "border-line")} style={{ bottom: `${pct(t)}%` }} />
@@ -175,7 +180,7 @@ export function BarChart({
               {type === "bar" ? (
                 <div className="absolute inset-0 flex">
                   {bars.map((b, i) => {
-                    const s = side(b.value, line);
+                    const s = tone(side(b.value, line));
                     const h = pct(b.value);
                     const inside = (h / 100) * height > 24 && !compact && valueSize >= 13;
                     return (
@@ -227,7 +232,7 @@ export function BarChart({
                     />
                   </svg>
                   {bars.map((b, i) => {
-                    const s = side(b.value, line);
+                    const s = tone(side(b.value, line));
                     return (
                       <button
                         key={b.key}
@@ -317,5 +322,19 @@ function LineHandle({ line, max, ceiling, onLine, dragging, setDragging, stepFro
       <Num>{formatLine(line)}</Num>
       {dragging && <span className="opacity-75"><Num>{`· ${hits}/${n}`}</Num></span>}
     </span>
+  );
+}
+
+/** Compact over/under switch for chart toolbars. */
+export function SideToggle({ side, onSide, yesNo }: { side: "over" | "under"; onSide: (s: "over" | "under") => void; yesNo?: boolean }) {
+  return (
+    <div role="radiogroup" aria-label="Over or under" className="inline-flex h-8 shrink-0 rounded-[6px] border border-line-2 p-0.5">
+      {(["over", "under"] as const).map((s) => (
+        <button key={s} role="radio" aria-checked={side === s} onClick={() => onSide(s)} title={s === "over" ? (yesNo ? "Yes" : "Over") : yesNo ? "No" : "Under"}
+          className={cn("w-7 rounded-[4px] text-xs transition-colors", side === s ? (s === "over" ? "bg-pos text-bg" : "bg-neg text-bg") : "text-ink-3 hover:text-ink")}>
+          {s === "over" ? (yesNo ? "Y" : "O") : yesNo ? "N" : "U"}
+        </button>
+      ))}
+    </div>
   );
 }

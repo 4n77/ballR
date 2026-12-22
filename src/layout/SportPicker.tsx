@@ -7,6 +7,10 @@ import { useSettings } from "@/store/settings";
 import { useUi } from "@/store/ui";
 import { cn } from "@/lib/cn";
 
+/** Live sports first, then the sister site, then dated launches, then the rest. */
+const RANK = (s: (typeof SPORTS)[number]) => (s.status === "live" ? 0 : s.status === "external" ? 1 : s.starts ? 2 : 3);
+const ORDERED = SPORTS.map((s, i) => ({ s, i })).sort((a, b) => RANK(a.s) - RANK(b.s) || a.i - b.i).map((x) => x.s);
+
 export function SportPicker() {
   const open = useUi((s) => s.sheet === "sport");
   const close = useUi((s) => s.close);
@@ -16,7 +20,7 @@ export function SportPicker() {
   return (
     <Sheet open={open} onClose={close} title="Choose a sport" subtitle="More sports are on the way.">
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {SPORTS.map((s) => {
+        {ORDERED.map((s) => {
           if (s.status === "external" && s.href) return <ExternalSport key={s.id} s={s} onGo={close} />;
           const live = s.status === "live";
           const active = s.id === sport;
@@ -27,7 +31,7 @@ export function SportPicker() {
               aria-disabled={!live}
               onClick={() => { setSport(s.id); close(); nav("/"); }}
               className={cn(
-                "relative flex h-24 flex-col justify-between rounded-lg border p-3 text-left transition-colors duration-150",
+                "relative flex min-h-24 flex-col justify-between gap-2 rounded-lg border p-3 text-left transition-colors duration-150",
                 live && active && "border-accent bg-accent-soft",
                 live && !active && "border-line bg-card hover:border-line-2",
                 !live && "border-line bg-card",
@@ -35,19 +39,19 @@ export function SportPicker() {
               )}
             >
               <span className="flex items-center justify-between gap-2"><span className="text-lg text-ink">{s.short}</span><SportLogo sport={s} size={30} /></span>
-              <span className="flex items-center justify-between">
-                <span className="min-w-0 truncate text-xs text-ink-3">{s.name}</span>
+              <span className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-1">
+                <span className="text-[11px] leading-tight text-ink-3">{s.name}</span>
                 {live && s.beta ? (
-                  <span className="rounded-[4px] bg-[#8b5cf6]/20 px-1.5 py-0.5 text-[10px] tracking-wider text-[#9d7bff]">BETA</span>
+                  <span className="shrink-0 rounded-[3px] bg-[#8b5cf6]/20 px-1 py-px text-[9px] tracking-wider text-[#9d7bff]">BETA</span>
                 ) : live ? (
-                  <span className={cn("text-[10px] tracking-wider", active ? "text-accent" : "text-ink-3")}>
+                  <span className={cn("shrink-0 text-[9px] tracking-wider", active ? "text-accent" : "text-ink-3")}>
                     {active ? "ACTIVE" : "LIVE"}
                   </span>
                 ) : s.starts ? (
-                  <span className="shrink-0 rounded-[4px] bg-yellow-soft px-1.5 py-0.5 text-[10px] tracking-wider whitespace-nowrap text-yellow">STARTS {s.starts}</span>
+                  <span className="shrink-0 rounded-[3px] bg-yellow-soft px-1 py-px text-[9px] tracking-wider whitespace-nowrap text-yellow">STARTS {s.starts}</span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 text-[10px] tracking-wider text-ink-3">
-                    <Lock size={11} /> SOON
+                  <span className="inline-flex shrink-0 items-center gap-0.5 text-[9px] tracking-wider text-ink-3">
+                    <Lock size={10} /> SOON
                   </span>
                 )}
               </span>
@@ -71,15 +75,15 @@ function ExternalSport({ s, onGo }: { s: (typeof SPORTS)[number]; onGo: () => vo
       rel="noopener noreferrer"
       onClick={onGo}
       aria-label={`${s.name}: take me to ${s.brand}. Opens in a new tab.`}
-      className="group relative flex h-24 flex-col justify-between rounded-lg border border-dashed border-line-2 bg-card p-3 text-left transition-colors duration-150 hover:border-accent"
+      className="group relative flex min-h-24 flex-col justify-between gap-2 rounded-lg border border-dashed border-line-2 bg-card p-3 text-left transition-colors duration-150 hover:border-accent"
     >
       <span className="flex items-center justify-between gap-2">
         <span className="text-lg text-ink">{s.short}</span>
         <SportLogo sport={s} size={30} />
       </span>
       <span className="flex items-center justify-between gap-1">
-        <span className="truncate text-xs text-ink-2 group-hover:text-ink">Open {s.brand}</span>
-        <ArrowUpRight size={14} className="shrink-0 text-accent" />
+        <span className="text-[11px] leading-tight text-ink-2 group-hover:text-ink">Open {s.brand}</span>
+        <ArrowUpRight size={13} className="shrink-0 text-accent" />
       </span>
     </a>
   );

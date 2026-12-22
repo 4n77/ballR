@@ -18,6 +18,8 @@ export interface SportMeta {
   starts?: string;
   /** League logo, if there is one; the emoji stands in otherwise. */
   logo?: string;
+  /** A version of the logo for dark mode, when the main one is too dark to read there. */
+  logoDark?: string;
   emoji: string;
 }
 
