@@ -12,6 +12,8 @@ export interface SportMeta {
   /** Where an external sport lives, and its name there. */
   href?: string;
   brand?: string;
+  /** Live but still being finished: shows a beta tag. */
+  beta?: boolean;
   /** League logo, if there is one; the emoji stands in otherwise. */
   logo?: string;
   emoji: string;

@@ -36,7 +36,9 @@ export function SportPicker() {
               <span className="flex items-center justify-between gap-2"><span className="text-lg text-ink">{s.short}</span><SportLogo sport={s} size={30} /></span>
               <span className="flex items-center justify-between">
                 <span className="text-xs text-ink-3">{s.name}</span>
-                {live ? (
+                {live && s.beta ? (
+                  <span className="rounded-[4px] bg-[#8b5cf6]/20 px-1.5 py-0.5 text-[10px] tracking-wider text-[#9d7bff]">BETA</span>
+                ) : live ? (
                   <span className={cn("text-[10px] tracking-wider", active ? "text-accent" : "text-ink-3")}>
                     {active ? "ACTIVE" : "LIVE"}
                   </span>
