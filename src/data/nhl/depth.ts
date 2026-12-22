@@ -9,6 +9,8 @@ export interface Slot {
   id: number;
   /** Average minutes over his last five games for this team. */
   toi: number;
+  /** Average minutes this season for this team. */
+  seasonToi: number;
   gp: number; goals: number; points: number;
   /** Faceoff win rate for centres, when he takes them. */
   fo: number | null;
@@ -57,6 +59,7 @@ export function depthChart(w: NhlWorld, team: number): Depth {
     const p = w.players.get(id);
     return {
       id, toi: last5.length ? last5.reduce((a, s) => a + s.toi, 0) / last5.length : 0,
+      seasonToi: gs.length ? gs.reduce((a, s) => a + s.toi, 0) / gs.length : 0,
       gp: gs.length, goals: gs.reduce((a, s) => a + s.goals, 0), points: gs.reduce((a, s) => a + s.points, 0),
       fo: fo >= 20 ? gs.reduce((a, s) => a + s.fow, 0) / fo : null,
       dtd: !!p?.inj,
