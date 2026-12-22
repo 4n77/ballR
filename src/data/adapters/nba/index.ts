@@ -31,6 +31,7 @@ export const nbaAdapter: SportAdapter = {
   getPlayedGameIds: data.getPlayedGameIds,
   getSimilar: data.getSimilar,
   getRankings: data.getRankings,
+  getTraits: data.getTraits,
   getGameOdds: data.getGameOdds,
   getShotData,
   getInjuryReport,

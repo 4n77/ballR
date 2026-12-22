@@ -18,6 +18,7 @@ import { priceAt } from "@/data/pricing";
 import { useSide } from "@/store/side";
 import { OddsButtons } from "../feed/OddsButtons";
 import { HeroChart } from "./HeroChart";
+import { TraitPills } from "./Traits";
 import { FilterSheet } from "./FilterSheet";
 import { ViewContext, useView, type PlayerView } from "./view";
 import { MatchupSection } from "./sections/Matchup";
@@ -244,6 +245,7 @@ function Report({ data }: { data: PlayerDetail }) {
             </p>
           </div>
         </header>
+        <TraitPills playerId={player.id} />
 
         {/* Market switcher: every market, with tonight's line where the model has one. */}
         <div className="no-scrollbar flex gap-1 overflow-x-auto px-3 pb-1">

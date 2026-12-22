@@ -11,7 +11,7 @@
  */
 import type {
   Absence, Defender, InjuryHistory, InjuryStint, DepthChart, DepthPlayer, DepthPos, DvpGroupBy, DvpRow, DvpTeamRow, Game, GameLogEntry, GameOdds, Grade, Movement, Player,
-  PlayerDetail, Prop, RankingRow, SimilarRow, Slate, StatLine, Team, TeamContext,
+  PlayerDetail, Prop, RankingRow, SimilarRow, Slate, StatLine, Team, TeamContext, Trait,
 } from "../../types";
 import { fairOdds, lineProbs, modelLine, summarise, yesProbs, type GameRecord } from "@/stats/engine";
 import { NBA_MARKETS, NBA_MARKET_MAP, NBA_STATS, DVP_STATS } from "./markets";
@@ -892,6 +892,130 @@ export async function getRankings(playerId: string): Promise<RankingRow[]> {
     return { stat: s.key, label: s.long, value: round1(mine[s.key]), rank, of: pool.length };
   });
 }
+
+/**
+ * Key strengths and weaknesses. Every label is a fixed threshold on this season's per-game box
+ * scores, set per position group (guards, forwards, centres) so a big isn't judged as a guard.
+ * Strongest signals first: at most three of each.
+ */
+export async function getTraits(playerId: string): Promise<Trait[]> {
+  const w = await world();
+  const p = w.players[playerId];
+  const games = (w.records[playerId] ?? []).filter((g) => g.season === "current" && !g.postseason && g.minutes > 0);
+  if (!p || games.length < 8) return [];
+  const pos = (["G", "F", "C"].includes(p.position[0]) ? p.position[0] : "G") as "G" | "F" | "C";
+  const groupWord = { G: "guards", F: "forwards", C: "centres" }[pos];
+  const by = <T,>(x: Record<"G" | "F" | "C", T>) => x[pos];
+  const a = averages(games);
+  const n = games.length;
+  // Whole-number percentages, so a label's threshold matches the number it shows.
+  const pct = (m: number, t: number) => (t ? Math.round((m / t) * 100) : 0);
+  const fg2a = a.fga - a.fg3a;
+  const fg2 = pct(a.fgm - a.fg3m, fg2a);
+  const fg3 = pct(a.fg3m, a.fg3a);
+  const ft = pct(a.ftm, a.fta);
+  const ts = a.fga + a.fta ? Math.round((a.pts / (2 * (a.fga + 0.44 * a.fta))) * 100) : 0;
+  const f1 = (x: number) => x.toFixed(1);
+  const f0 = (x: number) => x.toFixed(0);
+
+  // Rank among his position group (10+ games, 15+ minutes a game) for counting stats.
+  const pool = Object.values(w.players).filter((q) => {
+    const g = (w.logs[q.id] ?? []);
+    return (q.position[0] === pos || (pos === "G" && !["F", "C"].includes(q.position[0]))) && g.length >= 10 && avg(g.map((x) => x.minutes)) >= 15;
+  });
+  const poolAvg = new Map(pool.map((q) => [q.id, averages(w.logs[q.id])]));
+  const rankIn = (key: string) => {
+    const mine = a[key];
+    return { rank: [...poolAvg.values()].filter((x) => x[key] > mine).length + 1, of: Math.max(poolAvg.size, 1) };
+  };
+  const topOf = (key: string) => {
+    const r = rankIn(key);
+    return r.rank <= Math.ceil(r.of * 0.15) ? `, ${ordinalWord(r.rank)} among ${groupWord}` : "";
+  };
+
+  // Production against top-10 teams (by win rate) versus everyone else.
+  const winPct = (t: string) => { const s = w.standings[t]; return s && s[0] + s[1] ? s[0] / (s[0] + s[1]) : 0; };
+  const top10 = new Set(Object.keys(w.standings).sort((x, y) => winPct(y) - winPct(x)).slice(0, 10));
+  const pra = (g: { stats: StatLine }) => g.stats.pts + g.stats.reb + g.stats.ast;
+  const vsTop = games.filter((g) => top10.has(g.opp));
+  const vsRest = games.filter((g) => !top10.has(g.opp));
+  const topAvg = avg(vsTop.map(pra));
+  const restAvg = avg(vsRest.map(pra));
+  const topShift = vsTop.length >= 4 && vsRest.length >= 4 && restAvg >= 10 ? topAvg / restAvg - 1 : 0;
+
+  const praAll = games.map(pra);
+  const praAvg = avg(praAll);
+  const cv = praAvg ? sd(praAll) / praAvg : 0;
+  const min5 = avg(games.slice(0, 5).map((g) => g.minutes));
+
+  type Rule = { key: string; label: string; kind: Trait["kind"]; on: boolean; score: number; detail: () => string };
+  const over = (v: number, t: number) => (v - t) / t;
+  const under = (v: number, t: number) => (t - v) / t;
+  const rules: Rule[] = [
+    // Strengths
+    { key: "flame", kind: "strength", label: "Flamethrower", on: a.fg3a >= 7 && fg3 >= 35, score: over(a.fg3a, 7) + 0.3,
+      detail: () => `${f1(a.fg3m)} threes a game on ${f1(a.fg3a)} tries (${f0(fg3)}%)${topOf("fg3m")}` },
+    { key: "sniper", kind: "strength", label: "Sharpshooter", on: a.fg3a >= 3.5 && fg3 >= 40 && a.fg3a < 7, score: over(fg3, 40) * 3,
+      detail: () => `${f0(fg3)}% from three on ${f1(a.fg3a)} tries a game` },
+    { key: "scorer", kind: "strength", label: "Volume scorer", on: a.pts >= 24, score: over(a.pts, 24) + 0.4,
+      detail: () => `${f1(a.pts)} points a game${topOf("pts")}` },
+    { key: "inside", kind: "strength", label: "Efficient inside", on: fg2a >= 6 && fg2 >= by({ G: 55, F: 57, C: 60 }), score: over(fg2, by({ G: 55, F: 57, C: 60 })) * 3,
+      detail: () => `${f0(fg2)}% on ${f1(fg2a)} twos a game` },
+    { key: "fta", kind: "strength", label: "Foul magnet", on: a.fta >= 6.5, score: over(a.fta, 6.5),
+      detail: () => `${f1(a.fta)} free throws a game at ${f0(ft)}%` },
+    { key: "play", kind: "strength", label: "Playmaker", on: a.ast >= by({ G: 7, F: 5, C: 4.5 }), score: over(a.ast, by({ G: 7, F: 5, C: 4.5 })) + 0.2,
+      detail: () => `${f1(a.ast)} assists a game${topOf("ast")}` },
+    { key: "glass", kind: "strength", label: "Glass cleaner", on: a.reb >= by({ G: 6, F: 8, C: 10.5 }), score: over(a.reb, by({ G: 6, F: 8, C: 10.5 })) + 0.2,
+      detail: () => `${f1(a.reb)} rebounds a game${topOf("reb")}` },
+    { key: "oreb", kind: "strength", label: "Crashes the offensive glass", on: a.oreb >= by({ G: 1.5, F: 2.2, C: 3.2 }), score: over(a.oreb, by({ G: 1.5, F: 2.2, C: 3.2 })),
+      detail: () => `${f1(a.oreb)} offensive rebounds a game${topOf("oreb")}` },
+    { key: "rim", kind: "strength", label: "Rim protector", on: a.blk >= by({ G: 0.8, F: 1.2, C: 1.8 }), score: over(a.blk, by({ G: 0.8, F: 1.2, C: 1.8 })),
+      detail: () => `${f1(a.blk)} blocks a game${topOf("blk")}` },
+    { key: "stl", kind: "strength", label: "Pickpocket", on: a.stl >= 1.5, score: over(a.stl, 1.5),
+      detail: () => `${f1(a.stl)} steals a game${topOf("stl")}` },
+    { key: "safe", kind: "strength", label: "Safe hands", on: a.ast >= 4 && a.tov > 0 && a.ast / a.tov >= 3.5, score: over(a.ast / Math.max(a.tov, 0.1), 3.5),
+      detail: () => `${f1(a.ast / a.tov)} assists per turnover` },
+    { key: "work", kind: "strength", label: "Workhorse", on: a.min >= 34, score: over(a.min, 34),
+      detail: () => `${f1(a.min)} minutes a game` },
+    { key: "big", kind: "strength", label: "Steps up v top teams", on: topShift >= 0.15, score: topShift,
+      detail: () => `${f1(topAvg)} pts+reb+ast v top-10 teams (${vsTop.length} games), ${f1(restAvg)} v the rest` },
+    { key: "steady", kind: "strength", label: "Steady", on: n >= 12 && praAvg >= 15 && cv <= 0.2, score: under(cv, 0.2),
+      detail: () => `His pts+reb+ast moves about ${f1(sd(praAll))} either side of his ${f1(praAvg)} average` },
+
+    // Weaknesses
+    { key: "cold3", kind: "weakness", label: "Cold from three", on: a.fg3a >= 3 && fg3 < 31, score: under(fg3, 31) * 3,
+      detail: () => `${f0(fg3)}% on ${f1(a.fg3a)} threes a game` },
+    { key: "no3", kind: "weakness", label: "No outside shot", on: pos !== "C" && a.min >= 20 && a.fg3a < by({ G: 1.2, F: 0.8, C: 0 }), score: 0.4,
+      detail: () => `${f1(a.fg3a)} three-point tries a game, rare for ${pos === "G" ? "a guard" : "a forward"}` },
+    { key: "inside-", kind: "weakness", label: "Struggles inside", on: fg2a >= 6 && fg2 < by({ G: 45, F: 47, C: 52 }), score: under(fg2, by({ G: 45, F: 47, C: 52 })) * 3,
+      detail: () => `${f0(fg2)}% on ${f1(fg2a)} twos a game` },
+    { key: "ts", kind: "weakness", label: "Inefficient scorer", on: a.pts >= 15 && ts < 53, score: under(ts, 53) * 3,
+      detail: () => `${f0(ts)}% true shooting on ${f1(a.pts)} points a game` },
+    { key: "ft", kind: "weakness", label: "Free throw liability", on: a.fta >= 3 && ft < 70, score: under(ft, 70) * 2,
+      detail: () => `${f0(ft)}% on ${f1(a.fta)} free throws a game` },
+    { key: "tov", kind: "weakness", label: "Turnover prone", on: a.tov >= 3.2 || (pos === "G" && a.tov >= 2 && a.ast / a.tov < 1.6), score: Math.max(over(a.tov, 3.2), pos === "G" && a.tov ? under(a.ast / a.tov, 1.6) : 0) + 0.2,
+      detail: () => `${f1(a.tov)} turnovers a game, ${f1(a.ast / Math.max(a.tov, 0.1))} assists per turnover` },
+    { key: "pass", kind: "weakness", label: "Rarely creates", on: pos === "G" && a.min >= 25 && a.ast < 3, score: under(a.ast, 3),
+      detail: () => `${f1(a.ast)} assists a game in ${f0(a.min)} minutes` },
+    { key: "reb-", kind: "weakness", label: "Soft on the glass", on: pos !== "G" && a.min >= 24 && a.reb < by({ G: 0, F: 4.5, C: 7 }), score: under(a.reb, by({ G: 1, F: 4.5, C: 7 })),
+      detail: () => `${f1(a.reb)} rebounds a game in ${f0(a.min)} minutes` },
+    { key: "fouls", kind: "weakness", label: "Foul trouble", on: a.pf >= by({ G: 3.2, F: 3.4, C: 3.7 }), score: over(a.pf, by({ G: 3.2, F: 3.4, C: 3.7 })),
+      detail: () => `${f1(a.pf)} fouls a game in ${f0(a.min)} minutes` },
+    { key: "low", kind: "weakness", label: "Low minutes", on: a.min < 22, score: under(a.min, 22) + 0.3,
+      detail: () => `${f1(a.min)} minutes a game` },
+    { key: "slip", kind: "weakness", label: "Minutes slipping", on: a.min >= 20 && min5 <= a.min - 5, score: (a.min - min5) / a.min,
+      detail: () => `${f1(min5)} minutes over his last 5, ${f1(a.min)} on the season` },
+    { key: "fade", kind: "weakness", label: "Fades v top teams", on: topShift <= -0.15, score: -topShift,
+      detail: () => `${f1(topAvg)} pts+reb+ast v top-10 teams (${vsTop.length} games), ${f1(restAvg)} v the rest` },
+    { key: "streaky", kind: "weakness", label: "Boom or bust", on: n >= 12 && praAvg >= 12 && cv >= 0.45, score: over(cv, 0.45),
+      detail: () => `His pts+reb+ast swings about ${f1(sd(praAll))} either side of his ${f1(praAvg)} average` },
+  ];
+  const pick = (kind: Trait["kind"]) => rules.filter((r) => r.kind === kind && r.on).sort((x, y) => y.score - x.score).slice(0, 3)
+    .map((r) => ({ key: r.key, label: r.label, kind: r.kind, detail: r.detail() }));
+  return [...pick("strength"), ...pick("weakness")];
+}
+
+const ordinalWord = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 
 export async function getGameOdds(gameId: string): Promise<GameOdds | null> {
   const w = await world();

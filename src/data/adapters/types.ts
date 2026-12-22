@@ -1,5 +1,5 @@
 import type {
-  Absence, Bookmaker, ShotData, InjuryReport, InjuryHistory, Defender, DepthChart, DvpGroupBy, DvpRow, DvpTeamRow, GameOdds, MarketDef, PlayerDetail, RankingRow, SimilarRow, Slate, SportId, TeamContext,
+  Absence, Bookmaker, ShotData, InjuryReport, InjuryHistory, Defender, DepthChart, DvpGroupBy, DvpRow, DvpTeamRow, GameOdds, MarketDef, PlayerDetail, RankingRow, SimilarRow, Slate, SportId, TeamContext, Trait,
 } from "../types";
 
 /**
@@ -41,6 +41,8 @@ export interface SportAdapter {
   getPlayedGameIds(playerId: string): Promise<Set<string>>;
   getSimilar(playerId: string, opponentId: string, position: string, marketId: string): Promise<SimilarRow[]>;
   getRankings(playerId: string): Promise<RankingRow[]>;
+  /** Key strengths and weaknesses from fixed thresholds on this season's box scores. */
+  getTraits?(playerId: string): Promise<Trait[]>;
   getGameOdds(gameId: string): Promise<GameOdds | null>;
   /** Shot locations, shot types and play types for the season. Null when the sport or the build has none. */
   getShotData(): Promise<ShotData | null>;

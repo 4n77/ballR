@@ -357,3 +357,12 @@ export interface InjuryHistory {
   missed: number;
   stints: InjuryStint[]; // newest first
 }
+
+/** A rule-based label on a player's season: fixed thresholds, judged against his position group. */
+export interface Trait {
+  key: string;
+  label: string;
+  /** The numbers behind it, in plain words. */
+  detail: string;
+  kind: "strength" | "weakness";
+}

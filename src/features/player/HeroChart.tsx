@@ -91,11 +91,13 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
     const lg = rows.reduce((a, r) => a + r.allowed, 0) / rows.length;
     if (!lg) return null;
     const asc = rows.slice().sort((a, b) => a.allowed - b.allowed).map((r) => r.id);
-    const season = v.data.games.filter((g) => g.season === "current").map((g) => market.value(g.stats));
-    const base = season.length ? season.reduce((a, b) => a + b, 0) / season.length : sum.avg;
-    const byTeam = new Map(rows.map((r) => [r.id, { allowed: r.allowed, rel: r.allowed / lg, rank: asc.indexOf(r.id) + 1 }]));
-    return { base, byTeam };
-  }, [dvp.data, market, v.data.games, sum.avg]);
+    // Height on the chart: the toughest defence sits at the bottom, the softest at the top, and
+    // everyone else in between by how much they actually allow.
+    const lo = Math.min(...rows.map((r) => r.allowed));
+    const hi = Math.max(...rows.map((r) => r.allowed));
+    const byTeam = new Map(rows.map((r) => [r.id, { allowed: r.allowed, rank: asc.indexOf(r.id) + 1, y: hi > lo ? (r.allowed - lo) / (hi - lo) : 0.5 }]));
+    return { byTeam };
+  }, [dvp.data, market]);
   const defOn = prefs.def && !yes && prefs.type !== "dist" && !!def;
   const groupName = { G: "guards", F: "forwards", C: "centres" }[group];
   const tonightDef = def?.byTeam.get(v.data.opponent.id);
@@ -284,7 +286,7 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
               avg={yes ? undefined : sum.avg}
               selected={sel}
               onSelect={setSel}
-              layers={overlayOn || defOn ? (max: number) => [...(defOn && def ? [
+              layers={overlayOn || defOn ? () => [...(defOn && def ? [
                 <polyline
                   key="def"
                   fill="none"
@@ -292,7 +294,7 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
                   strokeWidth="2.5"
                   strokeLinejoin="round"
                   vectorEffect="non-scaling-stroke"
-                  points={chronological.map((g, i) => `${i + 0.5},${100 - (((def.byTeam.get(g.opp)?.rel ?? 1) * def.base) / max) * 100}`).join(" ")}
+                  points={chronological.map((g, i) => `${i + 0.5},${97 - (def.byTeam.get(g.opp)?.y ?? 0.5) * 94}`).join(" ")}
                 />,
               ] : []), ...(overlayOn ? prefs.overlays.map((o) => {
                 const ov = chronological.map((g) => overlayValue(o, g, v.oppRank));
@@ -316,7 +318,7 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
             <p className="mt-2 flex items-start gap-2 text-[11px] leading-snug text-ink-3">
               <span aria-hidden className="mt-1.5 h-0.5 w-4 shrink-0 rounded-full bg-yellow" />
               <span>
-                Def: what each opponent allows {groupName} in {market.short}, set against his <Num>{def.base.toFixed(1)}</Num> average. Higher is softer.
+                Def: what each opponent allows {groupName} in {market.short}. Bottom is the toughest defence, top the softest.
                 {tonightDef ? <> {v.data.opponent.abbr} allows <Num className="text-ink-2">{tonightDef.allowed.toFixed(1)}</Num> a game, <span className="text-ink-2">{rankWords(tonightDef.rank, def.byTeam.size)}</span>.</> : null}
               </span>
             </p>
