@@ -142,8 +142,8 @@ async function matchDetail(e) {
     n(p.fouls), n(p.total_tackle), n(p.total_pass), r2(p.expected_goals), r2(p.expected_assists), n(p.was_fouled), n(p.saves),
   ]);
   return {
-    h: side(st.home), a: side(st.away),
-    h1: side(st.first_half?.home), a1: side(st.first_half?.away),
+    sh: side(st.home), sa: side(st.away),
+    sh1: side(st.first_half?.home), sa1: side(st.first_half?.away),
     pens, goals: goals.sort((x, y) => x[0] - y[0]), players,
     ok: Boolean(st.home && players.length),
   };
@@ -156,7 +156,7 @@ for (const l of leagues) {
   const details = await pool(evs, 8, async (e) => {
     const ts = Date.parse(e.event_date);
     const settled = now - ts > 8 * HOUR;
-    const name = `ev-${e.id}`;
+    const name = `ev2-${e.id}`;
     if (settled) {
       const file = `${CACHE}/${name}.json`;
       if (existsSync(file)) {
