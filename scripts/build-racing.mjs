@@ -119,22 +119,29 @@ const horsesRaw = await pool(horseIds, 8, (id) => cached(`horse-${id}`, 12 * HOU
 const jockeysRaw = await pool(jockeyIds, 8, (id) => cached(`jockey-${id}`, 12 * HOUR, () => get(`/jockeys/${id}/`)));
 const trainersRaw = await pool(trainerIds, 8, (id) => cached(`trainer-${id}`, 12 * HOUR, () => get(`/trainers/${id}/`)));
 
-/** A past run, compact: [date, track, furlongs, going, surface, position (0 unplaced or null), field, odds, class, casualty]. */
+/** A past run, compact: [date, track, furlongs, going, surface, position, field, odds, class, status, country, draw, race id]. */
 function pastRun(r) {
   const race = r.race ?? {};
   const mt = race.meeting ?? {};
   return [
     (race.start_time ?? "").slice(0, 10), mt.track?.name ?? "", furlongs(race.distance), mt.going ?? "", surface(race.surface),
     r.finish_position ?? null, race.ride_count ?? null, r.current_odds_decimal ?? null, race.race_class ?? "", r.ride_status === "RUNNER" ? null : r.ride_status,
+    mt.track?.country_iso ?? "", r.draw_number ?? null, race.id ?? null,
   ];
 }
+/** The country most of these runs were in. */
+const homeOf = (runs) => {
+  const n = {};
+  for (const r of runs) { const c = r.race?.meeting?.track?.country_iso; if (c) n[c] = (n[c] ?? 0) + 1; }
+  return Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
+};
 const settled = (r) => Date.parse(r.race?.start_time ?? 0) < now - 15 * MIN;
 
 const horses = {};
 horsesRaw.forEach((h) => {
   if (!h) return;
   const runs = (h.runs ?? []).filter(settled).sort((a, b) => (b.race?.start_time ?? "").localeCompare(a.race?.start_time ?? ""));
-  horses[h.id] = { n: h.name, sex: h.sex ?? "", foaled: h.foaled ?? null, form: h.form_summary ?? "", runs: runs.slice(0, 15).map(pastRun) };
+  horses[h.id] = { n: h.name, sex: h.sex ?? "", foaled: h.foaled ?? null, form: h.form_summary ?? "", cc: homeOf(h.runs ?? []), runs: runs.slice(0, 15).map(pastRun) };
 });
 /** Wins, places and rides in the last 14 and 30 days, from settled runs with a result. */
 function personForm(p) {
@@ -145,7 +152,10 @@ function personForm(p) {
     const res = xs.filter((r) => r.finish_position != null || r.casualty);
     return [res.length, res.filter((r) => r.finish_position === 1).length, res.filter((r) => r.finish_position != null && r.finish_position <= 3).length];
   };
-  return { n: p.name, d14: win(14), d30: win(30), wins: p.wins_this_season ?? null, rate: p.win_rate ?? null };
+  const recent = done.filter((r) => Date.parse(r.race.start_time) > now - 30 * DAY && r.finish_position != null);
+  // Last 30 days, newest last, as finishing places for a spark chart.
+  const spark = recent.sort((a, b) => a.race.start_time.localeCompare(b.race.start_time)).slice(-20).map((r) => r.finish_position);
+  return { n: p.name, d14: win(14), d30: win(30), cc: homeOf(p.runs ?? []), spark };
 }
 const jockeys = Object.fromEntries(jockeysRaw.filter(Boolean).map((j) => [j.id, personForm(j)]));
 const trainers = Object.fromEntries(trainersRaw.filter(Boolean).map((t) => [t.id, personForm(t)]));
@@ -195,7 +205,8 @@ const out = {
     id: r.id, meeting: r.meeting?.id, name: r.name, t: Date.parse(r.start_time) / 1000, dist: r.distance ?? "", f: furlongs(r.distance),
     cls: r.race_class ?? "", type: r.race_type ?? "", surface: surface(r.surface), stage: r.race_stage ?? "", age: r.age ?? "", hcap: !!r.has_handicap,
     forecast: r.betting_forecast ?? "", verdict: stripHtml(r.verdict).split("\n")[0], tips: [...(r.verdict ?? "").matchAll(/<li><b>([^<]+)<\/b><\/li>/g)].map((x) => x[1]),
-    book: r.on_course_book_percentage ?? null, prize: r.prizes?.prize?.[0]?.prize ?? null, books: r.bookmakers_quoting ?? 0,
+    book: r.on_course_book_percentage ?? null, prize: r.prizes?.prize?.[0]?.prize ?? null,
+    prizes: [...(r.prizes?.prize ?? [])].sort((a, b) => a.position - b.position).map((p) => p.prize), books: r.bookmakers_quoting ?? 0,
     lastYear: (r.last_years_winners ?? []).slice(0, 1).map((w) => ({ horse: w.horse?.name, odds: w.odds, jockey: w.jockey?.name, trainer: w.trainer?.name, weight: w.weight }))[0] ?? null,
     runners: (r.runners ?? []).map((x) => {
       const d = runnerDetail.get(x.id) ?? {};
