@@ -41,7 +41,12 @@ export const useSettings = create<SettingsState>()(
       setSport: (sport) => set({ sport }),
       setView: (view) => set({ view }),
     }),
-    { name: "ballr.settings", version: 1 },
+    {
+      name: "ballr.settings",
+      version: 1,
+      // The sport is not kept between visits: every visit opens on the NBA.
+      partialize: ({ sport: _sport, ...rest }) => rest,
+    },
   ),
 );
 

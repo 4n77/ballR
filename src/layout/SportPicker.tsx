@@ -1,4 +1,5 @@
 import { Lock } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { Sheet } from "@/components/Sheet";
 import { SPORTS } from "@/data/sports";
 import { SportLogo } from "@/components/SportLogo";
@@ -11,6 +12,7 @@ export function SportPicker() {
   const close = useUi((s) => s.close);
   const sport = useSettings((s) => s.sport);
   const setSport = useSettings((s) => s.setSport);
+  const nav = useNavigate();
   return (
     <Sheet open={open} onClose={close} title="Choose a sport" subtitle="More sports are on the way.">
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -22,7 +24,7 @@ export function SportPicker() {
               key={s.id}
               disabled={!live}
               aria-disabled={!live}
-              onClick={() => { setSport(s.id); close(); }}
+              onClick={() => { setSport(s.id); close(); nav("/"); }}
               className={cn(
                 "relative flex h-24 flex-col justify-between rounded-lg border p-3 text-left transition-colors duration-150",
                 live && active && "border-accent bg-accent-soft",

@@ -9,6 +9,19 @@ import { Slip } from "./features/slip/Slip";
 import { Search } from "./features/search/Search";
 import { Settings } from "./features/settings/Settings";
 import { Empty } from "./components/ui";
+import { SoccerHome } from "./features/soccer/SoccerHome";
+import { MatchPage } from "./features/soccer/MatchPage";
+import { SoccerPlayer } from "./features/soccer/SoccerPlayer";
+import { SoccerEdges } from "./features/soccer/SoccerEdges";
+import { useSettings } from "./store/settings";
+
+/** Home and Props follow the sport picked in the header. */
+function SportHome() {
+  return useSettings((s) => s.sport) === "soccer" ? <SoccerHome /> : <Home />;
+}
+function SportProps() {
+  return useSettings((s) => s.sport) === "soccer" ? <SoccerEdges /> : <PropsFeed />;
+}
 
 // Embedded hosts (such as a sandboxed preview frame) use in-memory routing; the web build uses the URL hash.
 const Router = import.meta.env.VITE_ROUTER === "memory" ? MemoryRouter : HashRouter;
@@ -18,8 +31,10 @@ export default function App() {
     <Router>
       <Routes>
         <Route element={<AppShell />}>
-          <Route index element={<Home />} />
-          <Route path="props" element={<PropsFeed />} />
+          <Route index element={<SportHome />} />
+          <Route path="props" element={<SportProps />} />
+          <Route path="soccer/match/:id" element={<MatchPage />} />
+          <Route path="soccer/player/:id" element={<SoccerPlayer />} />
           <Route path=":sport/player/:slug" element={<PlayerPage />} />
           <Route path="player/:id" element={<LegacyPlayerRedirect />} />
           <Route path=":sport/dvp" element={<DvpPage />} />

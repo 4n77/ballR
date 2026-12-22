@@ -70,6 +70,13 @@ export function AppShell() {
 
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
 
+  // A shared link to a sport's page switches the header to that sport.
+  const setSport = useSettings((s) => s.setSport);
+  useEffect(() => {
+    const m = /^\/(soccer|nba)\//.exec(pathname);
+    if (m && m[1] !== sport) setSport(m[1] as "soccer" | "nba");
+  }, [pathname, sport, setSport]);
+
   return (
     <div className="min-h-dvh bg-bg text-ink">
       {!onPlayer && (
@@ -80,7 +87,7 @@ export function AppShell() {
               <NavLink to="/" aria-label="ballR home"><Logo /></NavLink>
             </div>
             <nav className="hidden items-center gap-1 md:flex">
-              {[...NAV.slice(0, 2), { to: `/${sport}/dvp`, label: "DvP", icon: Shield, end: false }, ...NAV.slice(2)].map((n) => (
+              {[...NAV.slice(0, 2), ...(sport === "nba" ? [{ to: `/${sport}/dvp`, label: "DvP", icon: Shield, end: false }] : []), ...NAV.slice(2)].map((n) => (
                 <NavLink
                   key={n.to}
                   to={n.to}
@@ -89,7 +96,7 @@ export function AppShell() {
                     cn("relative inline-flex h-9 items-center rounded-md px-3 text-sm transition-colors", isActive ? "bg-card-2 text-ink" : "text-ink-3 hover:text-ink")
                   }
                 >
-                  {n.label}
+                  {sport === "soccer" && n.to === "/props" ? "Edges" : n.label}
                   {n.to === "/slip" && <SlipCount className="-top-1 -right-1" />}
                 </NavLink>
               ))}
@@ -125,7 +132,7 @@ export function AppShell() {
                     <n.icon size={20} strokeWidth={isActive ? 2.2 : 1.8} className={isActive ? "text-ink" : "text-ink-3"} />
                     {n.to === "/slip" && <SlipCount className="-top-1.5 -right-2.5" />}
                   </span>
-                  <span className={cn("text-[10px]", isActive ? "text-ink" : "text-ink-3")}>{n.label}</span>
+                  <span className={cn("text-[10px]", isActive ? "text-ink" : "text-ink-3")}>{sport === "soccer" && n.to === "/props" ? "Edges" : n.label}</span>
                 </>
               )}
             </NavLink>
