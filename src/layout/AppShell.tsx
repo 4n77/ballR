@@ -1,5 +1,6 @@
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { Bookmark, Users, ChevronDown, House, Radio, Shield, LayoutList, Moon, Search, Settings, Star, Sun, ReceiptText } from "lucide-react";
+import { GlobalSearch } from "@/features/players/GlobalSearch";
+import { Bookmark, Users, ChevronDown, House, Radio, Shield, LayoutList, Moon, Settings, UserSearch, Star, Sun, ReceiptText } from "lucide-react";
 import { useEffect } from "react";
 import { Logo } from "./Logo";
 import { SportPicker } from "./SportPicker";
@@ -16,7 +17,7 @@ const NAV = [
   { to: "/props", label: "Props", icon: LayoutList },
   { to: "/favourites", label: "Favourites", icon: Star },
   { to: "/slip", label: "Bet Slip", icon: ReceiptText },
-  { to: "/search", label: "Search", icon: Search },
+  { to: "/players", label: "Players", icon: UserSearch },
 ];
 
 /** Soccer has its own pages: favourites, the slip and search are NBA-only for now. */
@@ -25,6 +26,7 @@ const SOCCER_NAV = [
   { to: "/props", label: "Edges", icon: LayoutList },
   { to: "/soccer/live", label: "Live", icon: Radio },
   { to: "/soccer/dvp", label: "DvP", icon: Shield },
+  { to: "/players", label: "Players", icon: UserSearch },
   { to: "/saved", label: "Saved", icon: Bookmark },
 ];
 const NHL_NAV = [
@@ -32,6 +34,7 @@ const NHL_NAV = [
   { to: "/nhl/props", label: "Props", icon: Users },
   { to: "/props", label: "Edges", icon: LayoutList },
   { to: "/nhl/dvp", label: "DvP", icon: Shield },
+  { to: "/players", label: "Players", icon: UserSearch },
   { to: "/saved", label: "Saved", icon: Bookmark },
 ];
 /** Sports with their own pages; the rest use the NBA layout. */
@@ -120,6 +123,7 @@ export function AppShell() {
               ))}
             </nav>
             <div className="flex items-center gap-0.5">
+              <GlobalSearch />
               <ThemeToggle />
               <NavLink to="/settings" aria-label="Settings">
                 {({ isActive }) => (
@@ -141,7 +145,7 @@ export function AppShell() {
       </main>
 
       <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg/95 backdrop-blur-md md:hidden" aria-label="Main">
-        <div className={cn("grid h-16", { 3: "grid-cols-3", 4: "grid-cols-4", 5: "grid-cols-5" }[(OWN_NAV[sport] ?? NAV).length])}>
+        <div className={cn("grid h-16", { 3: "grid-cols-3", 4: "grid-cols-4", 5: "grid-cols-5", 6: "grid-cols-6" }[(OWN_NAV[sport] ?? NAV).length])}>
           {(OWN_NAV[sport] ?? NAV).map((n) => (
             <NavLink key={n.to} to={n.to} end={n.end} className="flex flex-col items-center justify-center gap-1">
               {({ isActive }) => (

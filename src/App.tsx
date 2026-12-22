@@ -1,4 +1,4 @@
-import { HashRouter, MemoryRouter, Route, Routes } from "react-router-dom";
+import { HashRouter, MemoryRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "./layout/AppShell";
 import { Home } from "./features/home/Home";
 import { PropsFeed } from "./features/feed/PropsFeed";
@@ -6,7 +6,7 @@ import { LegacyPlayerRedirect, PlayerPage } from "./features/player/PlayerPage";
 import { DvpPage } from "./features/dvp/DvpPage";
 import { Favourites } from "./features/favourites/Favourites";
 import { Slip } from "./features/slip/Slip";
-import { Search } from "./features/search/Search";
+import { Players } from "./features/players/Players";
 import { Settings } from "./features/settings/Settings";
 import { Empty } from "./components/ui";
 import { SoccerHome } from "./features/soccer/SoccerHome";
@@ -58,7 +58,8 @@ export default function App() {
           <Route path=":sport/dvp" element={<DvpPage />} />
           <Route path="favourites" element={<Favourites />} />
           <Route path="slip" element={<Slip />} />
-          <Route path="search" element={<Search />} />
+          <Route path="search" element={<Navigate to="/players" replace />} />
+          <Route path="players" element={<Players />} />
           <Route path="settings" element={<Settings />} />
           <Route path="*" element={<Empty title="Page not found" />} />
         </Route>

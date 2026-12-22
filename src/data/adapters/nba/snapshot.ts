@@ -893,6 +893,21 @@ export async function getDefenders(playerId: string, oppId: string): Promise<Def
     }));
 }
 
+/** Every player with this season's per-game averages (last season's when he hasn't played yet), for the players list. */
+export async function getPlayerIndex(): Promise<{ id: string; gp: number; last: boolean; min: number; pts: number; reb: number; ast: number; fg3m: number; stl: number; blk: number }[]> {
+  const w = await world();
+  const out = [];
+  for (const p of Object.values(w.players)) {
+    const rec = (w.records[p.id] ?? []).filter((g) => !g.postseason && g.minutes > 0);
+    const cur = rec.filter((g) => g.season === "current");
+    const use = cur.length ? cur : rec.filter((g) => g.season === "last");
+    if (!use.length) continue;
+    const a = (k: string) => round1(avg(use.map((g) => g.stats[k] ?? 0)));
+    out.push({ id: p.id, gp: use.length, last: !cur.length, min: round1(avg(use.map((g) => g.minutes))), pts: a("pts"), reb: a("reb"), ast: a("ast"), fg3m: a("fg3m"), stl: a("stl"), blk: a("blk") });
+  }
+  return out;
+}
+
 /** Game ids in which a player took the floor, both seasons. */
 export async function getPlayedGameIds(playerId: string): Promise<Set<string>> {
   const w = await world();
