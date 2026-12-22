@@ -270,7 +270,7 @@ export function CheatSheet({ slate }: { slate: Slate }) {
   const { gameIds } = useSchedule(slate);
   const sections = useMemo(() => {
     const vis = new Set(visible.map((m) => m.id));
-    const pool = slate.props.filter((p) => gameIds.has(p.gameId) && vis.has(p.marketId) && byId[p.marketId].kind === "ou");
+    const pool = slate.props.filter((p) => gameIds.has(p.gameId) && vis.has(p.marketId) && byId[p.marketId].kind === "ou" && !byId[p.marketId].noValue);
     const top = (list: typeof pool, n = 5) => {
       const seen = new Set<string>();
       return list.filter((p) => (seen.has(p.playerId) ? false : (seen.add(p.playerId), true))).slice(0, n);

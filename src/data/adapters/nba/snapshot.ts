@@ -401,7 +401,7 @@ function buildProps(w: World): Prop[] {
           }
           const pOver = probs.over;
           // Lean: what the projection adds over his own season record at this line.
-          const edge = yes ? 0 : pOver - base;
+          const edge = yes || m.noValue ? 0 : pOver - base;
           const over = fairOdds(probs.over, probs.push), under = fairOdds(probs.under, probs.push);
           const last10 = log.slice(0, 10).reverse().map((g) => {
             const v = m.value(g.stats);

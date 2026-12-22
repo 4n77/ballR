@@ -78,6 +78,8 @@ export interface MarketDef {
   /** Highest line the UI lets anyone set: a sensible ceiling for the stat. */
   max: number;
   value: (s: StatLine) => number;
+  /** Niche markets few bookmakers price: kept on player pages, never pushed as a lean or pick. */
+  noValue?: boolean;
 }
 
 export interface BookPrice {

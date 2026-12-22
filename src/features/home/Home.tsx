@@ -86,7 +86,7 @@ function usePickRows(slate: Slate | null, gameIds: Set<string>) {
     if (!slate) return { over: [] as Prop[], under: [] as Prop[] };
     const vis = new Set(visible.map((m) => m.id));
     const hurt = (id: string) => ["Out", "Doubtful"].includes(injuries?.players[id]?.status ?? "");
-    const pool = slate.props.filter((p) => gameIds.has(p.gameId) && vis.has(p.marketId) && byId[p.marketId]?.kind === "ou" && !hurt(p.playerId));
+    const pool = slate.props.filter((p) => gameIds.has(p.gameId) && vis.has(p.marketId) && byId[p.marketId]?.kind === "ou" && !byId[p.marketId]?.noValue && !hurt(p.playerId));
     const top = (list: Prop[]) => {
       const seen = new Set<string>();
       return list.filter((p) => (seen.has(p.playerId) ? false : (seen.add(p.playerId), true))).slice(0, 5);

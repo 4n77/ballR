@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ChevronRight, Clock, CloudRain, Coins, Sparkles, Trophy, Zap } from "lucide-react";
+import { ChevronRight, Clock, CloudRain, Coins, Sparkles, Trophy, X, Zap } from "lucide-react";
 import { Empty, Num, PANEL, Skeleton } from "@/components/ui";
 import { useAsync } from "@/data/hooks";
 import { useTimeZone } from "@/store/settings";
@@ -11,6 +11,7 @@ import {
   type Meeting, type Race, type RacingWorld, type Rated,
 } from "@/data/racing/data";
 import { Cloth, CountryFlag, FormBoxes, OffTimer, PlaceSpark, Silk } from "./parts";
+import { FilterMenu, NO_FILTERS, SortMenu, activeChips, applyFilters, useStored, useStoredStr, type Filters, type SortKey } from "./RaceFilters";
 
 export const useRacing = () => useAsync(() => racingWorld(), []);
 
@@ -35,7 +36,8 @@ export function RacingHome() {
   const days = useMemo(() => [...new Set((w?.meetings ?? []).map((m) => m.date))].filter((x) => x >= today()).sort(), [w]);
   const [day, setDay] = useState<string | null>(null);
   const [meet, setMeet] = useState<number | "all">("all");
-  const [showDone, setShowDone] = useState(false);
+  const [f, setF] = useStored<Filters>("ballr.racing.filters", NO_FILTERS);
+  const [sort, setSort] = useStoredStr<SortKey>("ballr.racing.sort", "time");
   const [more, setMore] = useState(false);
   const d = day ?? days[0];
 
@@ -46,7 +48,10 @@ export function RacingHome() {
   const dayRaces = meetings.flatMap((m) => m.races.map((id) => w.race.get(id)).filter((r): r is Race => !!r));
   const now = Date.now() / 1000;
   const toRun = dayRaces.filter((r) => !settled(r) && r.t > now - 300);
-  const shown = dayRaces.filter((r) => (meet === "all" || r.meeting === meet) && (showDone || (!settled(r) && r.t > now - 300))).sort((a, b) => a.t - b.t);
+  const pool = dayRaces.filter((r) => meet === "all" || r.meeting === meet);
+  const shown = applyFilters(w, pool, f, sort);
+  const countries = [...new Set(meetings.map((m) => m.track.cc.toLowerCase()))].sort((a, b) => ccRank(a) - ccRank(b));
+  const chips = activeChips(f);
   const hasAu = w.meetings.some((m) => m.track.cc.toLowerCase() === "au");
 
   return (
@@ -90,15 +95,29 @@ export function RacingHome() {
 
       <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_340px] [&>*]:min-w-0">
         <div className="space-y-2.5">
-          {shown.length === 0 ? <Empty title={showDone ? "No races" : "All run for the day"} body="Show finished races, or pick another day." /> : (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs text-ink-3"><Num className="text-ink">{String(shown.length)}</Num> of {pool.length} races</span>
+            <div className="no-scrollbar flex min-w-0 flex-1 gap-1 overflow-x-auto">
+              {chips.map((c) => (
+                <button key={c.key} onClick={() => setF({ ...f, ...c.clear })} className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full bg-accent-soft pr-1.5 pl-2 text-[11px] text-accent hover:bg-accent/25">
+                  {c.label} <X size={11} />
+                </button>
+              ))}
+            </div>
+            <span className="ml-auto flex items-center gap-1.5">
+              <SortMenu value={sort} onChange={setSort} />
+              <FilterMenu f={f} onChange={setF} countries={countries} total={pool.length} shown={shown.length} />
+            </span>
+          </div>
+          {shown.length === 0 ? <Empty title={chips.length ? "No races match" : "All run for the day"} body={chips.length ? "Loosen a filter or reset them." : "Show finished races, or pick another day."} /> : (
             <div className="grid min-w-0 grid-cols-1 gap-2.5 md:grid-cols-2">
               {shown.slice(0, more ? undefined : 12).map((r) => <RaceCard key={r.id} w={w} r={r} tz={tz} />)}
             </div>
           )}
           {!more && shown.length > 12 && <button onClick={() => setMore(true)} className="h-10 w-full rounded-lg border border-accent/40 bg-accent-soft text-xs text-accent">Show {shown.length - 12} more races</button>}
           {dayRaces.length > toRun.length && (
-            <button onClick={() => setShowDone(!showDone)} className="h-9 w-full rounded-lg border border-line bg-card text-xs text-ink-2 hover:border-line-2">
-              {showDone ? "Hide finished races" : `Show finished races (${dayRaces.length - toRun.length})`}
+            <button onClick={() => setF({ ...f, showDone: !f.showDone })} className="h-9 w-full rounded-lg border border-line bg-card text-xs text-ink-2 hover:border-line-2">
+              {f.showDone ? "Hide finished races" : `Show finished races (${dayRaces.length - toRun.length})`}
             </button>
           )}
         </div>
