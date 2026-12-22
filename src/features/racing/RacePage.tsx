@@ -7,7 +7,7 @@ import { Empty, IconButton, Num, PANEL, Segmented, Skeleton } from "@/components
 import { useTimeZone } from "@/store/settings";
 import { cn } from "@/lib/cn";
 import {
-  caseFor, caseSummary, isDebut, classMove, courseStats, placeChances, type Factor, flag, goingClass, money, pct, price, rate, running, settled, wxAt, wxIcon,
+  badges, caseFor, caseSummary, insightText, isDebut, lifetime, classMove, courseStats, placeChances, type Factor, flag, goingClass, money, pct, price, rate, running, settled, wxAt, wxIcon,
   type Meeting, type Race, type RacingWorld, type Rated,
 } from "@/data/racing/data";
 import { cleanName, offTime, raceNo, useRacing } from "./RacingHome";
@@ -42,31 +42,130 @@ function Body({ w, race, m, tz }: { w: RacingWorld; race: Race; m: Meeting | und
   const course = useMemo(() => (m ? courseStats(w, m.track.name) : null), [w, m]);
   const cases = useMemo(() => new Map(rows.map((x) => [x.r.id, caseFor(w, race, m, x, rows, course)])), [w, race, m, rows, course]);
   const done = settled(race);
+  const [q, setQ] = useSearchParams();
+  const tab = (q.get("tab") as RaceTab) ?? "overview";
+  const go = (t: RaceTab) => { const n = new URLSearchParams(q); n.set("tab", t); setQ(n, { replace: true }); };
   return (
     <>
       <Hero w={w} race={race} m={m} tz={tz} rows={rows} />
-      {done && <Result rows={rows} />}
-      {!done && <FavouriteCase rows={rows} cases={cases} />}
-      <Lineup w={w} race={race} rows={rows} cases={cases} />
-      <Places race={race} rows={rows} />
-      <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
-        <Chances rows={rows} />
-        <Module icon={<BarChart3 size={14} />} tone="bg-pos-soft text-pos" title="Form guide" note="Every runner's last six runs, newest on the left.">
-          <div className="px-4 py-3"><FormHeatmap rows={rows} /></div>
-        </Module>
-        <Module icon={<ScatterChart size={14} />} tone="bg-[#8b5cf6]/15 text-[#9d7bff]" title="Price against form" note="Each dot is a runner by number. Top left: better form than the price suggests.">
-          <div className="px-3 py-3"><PriceFormChart rows={rows} /></div>
-        </Module>
-        <Course w={w} m={m} />
-        <Conditions race={race} m={m} />
-        {(race.prizes?.length || race.prize) && (
-          <Module icon={<Coins size={14} />} tone="bg-yellow-soft text-yellow" title="Prize money" note={`${money(race.prize)} to the winner.`}>
-            <div className="px-4 py-3"><PrizeLadder prizes={race.prizes?.length ? race.prizes : [race.prize!]} /></div>
-          </Module>
-        )}
-        <Verdict race={race} />
+      <div className="no-scrollbar -mx-3 flex gap-1.5 overflow-x-auto px-3 sm:mx-0 sm:px-0">
+        {TABS.map((t) => (
+          <button key={t.key} onClick={() => go(t.key)} aria-pressed={tab === t.key}
+            className={cn("inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs whitespace-nowrap transition-colors sm:min-w-0 sm:flex-1 sm:text-sm",
+              tab === t.key ? "border-accent bg-accent-soft text-accent" : "border-line bg-card text-ink-2 hover:border-line-2")}>
+            <t.icon size={14} className="shrink-0" />{t.label}
+          </button>
+        ))}
       </div>
+      {tab === "overview" && (
+        <>
+          {done && <Result rows={rows} />}
+          {!done && <FavouriteCase rows={rows} cases={cases} />}
+          <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
+            <Chances rows={rows} />
+            <div className="space-y-3">
+              <Verdict race={race} />
+              <QuickLinks race={race} m={m} rows={rows} go={go} />
+            </div>
+          </div>
+        </>
+      )}
+      {tab === "field" && <Lineup w={w} race={race} rows={rows} cases={cases} />}
+      {tab === "odds" && (
+        <>
+          <Places race={race} rows={rows} />
+          <Module icon={<ScatterChart size={14} />} tone="bg-[#8b5cf6]/15 text-[#9d7bff]" title="Price against form" note="Each dot is a runner by number. Top left: better form than the price suggests.">
+            <div className="px-3 py-3"><PriceFormChart rows={rows} /></div>
+          </Module>
+        </>
+      )}
+      {tab === "form" && (
+        <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
+          <Module icon={<BarChart3 size={14} />} tone="bg-pos-soft text-pos" title="Form guide" note="Every runner's last six runs, newest on the left.">
+            <div className="px-4 py-3"><FormHeatmap rows={rows} /></div>
+          </Module>
+          <Connections w={w} rows={rows} />
+        </div>
+      )}
+      {tab === "course" && (
+        <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
+          <Course w={w} m={m} />
+          <Conditions race={race} m={m} />
+          {(race.prizes?.length || race.prize) && (
+            <Module icon={<Coins size={14} />} tone="bg-yellow-soft text-yellow" title="Prize money" note={`${money(race.prize)} to the winner.`}>
+              <div className="px-4 py-3"><PrizeLadder prizes={race.prizes?.length ? race.prizes : [race.prize!]} /></div>
+            </Module>
+          )}
+        </div>
+      )}
     </>
+  );
+}
+
+type RaceTab = "overview" | "field" | "odds" | "form" | "course";
+const TABS: { key: RaceTab; label: string; icon: typeof Flag }[] = [
+  { key: "overview", label: "Overview", icon: Star },
+  { key: "field", label: "Field", icon: Flag },
+  { key: "odds", label: "Chances", icon: Award },
+  { key: "form", label: "Form", icon: BarChart3 },
+  { key: "course", label: "Course", icon: MapPin },
+];
+
+/** Tiles pointing to the other tabs, each with one headline number. */
+function QuickLinks({ race, m, rows, go }: { race: Race; m: Meeting | undefined; rows: Rated[]; go: (t: RaceTab) => void }) {
+  const field = rows.filter((x) => running(x.r));
+  const fav = [...field].sort((a, b) => a.rank - b.rank)[0];
+  const top3 = fav?.p != null ? placeChances(field.filter((x) => x.p != null).sort((a, b) => a.rank - b.rank).map((x) => x.p!))[0] : null;
+  const bestForm = [...field].sort((a, b) => (b.rating ?? -1) - (a.rating ?? -1))[0];
+  const wx = wxAt(m, race.t);
+  const tiles: { t: RaceTab; icon: React.ReactNode; tone: string; k: string; v: string; sub: string }[] = [
+    { t: "field", icon: <Flag size={14} />, tone: "bg-accent-soft text-accent", k: "The field", v: `${field.length} runners`, sub: "Gate cards and every runner's case" },
+    { t: "odds", icon: <Award size={14} />, tone: "bg-yellow-soft text-yellow", k: "Place chances", v: top3 && fav ? `${pct(top3[0] + top3[1] + top3[2])}` : "-", sub: fav ? `${fav.r.name} to finish top 3` : "" },
+    { t: "form", icon: <BarChart3 size={14} />, tone: "bg-pos-soft text-pos", k: "Best form", v: bestForm?.r.name ?? "-", sub: "Form guide and connections" },
+    { t: "course", icon: <MapPin size={14} />, tone: "bg-[#38bdf8]/15 text-[#38bdf8]", k: "Course and weather", v: wx ? `${wxIcon(wx[5])} ${wx[1]}° · ${m?.going || ""}` : m?.going || "-", sub: "Draw bias, conditions, prize money" },
+  ];
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      {tiles.map((x) => (
+        <button key={x.t} onClick={() => { go(x.t); window.scrollTo({ top: 0 }); }} className={cn(PANEL, "min-w-0 px-3 py-2.5 text-left hover:border-line-2")}>
+          <span className={cn("flex h-7 w-7 items-center justify-center rounded-lg", x.tone)}>{x.icon}</span>
+          <span className="mt-2 block text-[10px] text-ink-3 uppercase">{x.k}</span>
+          <span className="block truncate text-sm text-ink">{x.v}</span>
+          <span className="block truncate text-[10px] text-ink-3">{x.sub}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Each runner's jockey and trainer with their last 30 days. */
+function Connections({ w, rows }: { w: RacingWorld; rows: Rated[] }) {
+  const field = rows.filter((x) => running(x.r)).sort((a, b) => (a.r.no ?? 99) - (b.r.no ?? 99));
+  const rate30 = (p?: { d30: [number, number, number] }) => (p && p.d30[0] ? p.d30[1] / p.d30[0] : null);
+  const cell = (p: (typeof w.jockeys)[string] | undefined, name: string) => {
+    const sr = rate30(p);
+    return (
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="min-w-0 flex-1"><span className="flex items-center gap-1 truncate text-ink"><CountryFlag cc={p?.cc} label="Mostly in" /> {name || "-"}</span>
+          <span className="mt-1 block h-1 overflow-hidden rounded-full bg-card-3"><span className={cn("block h-full rounded-full", sr == null ? "" : sr >= 0.18 ? "bg-pos" : sr >= 0.08 ? "bg-ink-3" : "bg-neg")} style={{ width: `${Math.min(100, (sr ?? 0) * 300)}%` }} /></span></span>
+        <span className="w-12 text-right text-[10px] text-ink-3">{p?.d30[0] ? <Num className="text-ink-2">{`${p.d30[1]}/${p.d30[0]}`}</Num> : "-"}</span>
+      </span>
+    );
+  };
+  return (
+    <Module icon={<Users size={14} />} tone="bg-[#8b5cf6]/15 text-[#9d7bff]" title="Connections" note="Jockey and trainer wins from rides in the last 30 days. Green bar: 18% or better.">
+      <ul className="divide-y divide-line">
+        {field.map((x) => (
+          <li key={x.r.id} className="px-4 py-2.5 text-xs">
+            <div className="mb-1.5 flex items-center gap-2"><Cloth n={x.r.no} size={20} /><span className="truncate text-ink-2">{x.r.name}</span></div>
+            <div className="grid grid-cols-2 gap-4 pl-7">
+              <div><div className="text-[9px] text-ink-3 uppercase">Jockey</div>{cell(x.r.jockey != null ? w.jockeys[x.r.jockey] : undefined, x.r.jn)}</div>
+              <div><div className="text-[9px] text-ink-3 uppercase">Trainer</div>{cell(x.r.trainer != null ? w.trainers[x.r.trainer] : undefined, x.r.tn)}</div>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Module>
   );
 }
 
@@ -88,12 +187,12 @@ function Hero({ w, race, m, tz, rows }: { w: RacingWorld; race: Race; m: Meeting
   const done = settled(race);
   const field = rows.filter((x) => running(x.r)).length;
   const tiles: { icon: React.ReactNode; k: string; v: string; tone: string; cls?: string }[] = [
-    { icon: <Ruler size={13} />, k: "Distance", v: race.dist + (race.f ? ` (${race.f}f)` : ""), tone: "text-accent" },
+    { icon: <Ruler size={13} />, k: "Distance", v: race.dist, tone: "text-accent" },
     { icon: <Award size={13} />, k: "Class", v: race.cls ? `Class ${race.cls}` : race.hcap ? "Handicap" : "Open", tone: "text-[#9d7bff]" },
     { icon: <Users size={13} />, k: "Runners", v: `${field}${race.runners.length > field ? ` (${race.runners.length - field} out)` : ""}`, tone: "text-pos" },
     { icon: <Droplets size={13} />, k: "Going", v: m?.going || "Not given", tone: "text-warn", cls: m?.going ? goingClass(m.going) : undefined },
     { icon: <Coins size={13} />, k: "Winner gets", v: money(race.prize) || "-", tone: "text-yellow" },
-    { icon: <Thermometer size={13} />, k: "Weather", v: wx ? `${wxIcon(wx[5])} ${wx[1]}° · ${wx[3] ?? 0}% rain` : "No forecast", tone: "text-[#38bdf8]" },
+    { icon: <Thermometer size={13} />, k: "Weather", v: wx ? `${wxIcon(wx[5])} ${wx[1]}° ${wx[3] ?? 0}%` : "-", tone: "text-[#38bdf8]" },
   ];
   return (
     <section className={cn(PANEL, "overflow-hidden")}>
@@ -110,11 +209,11 @@ function Hero({ w, race, m, tz, rows }: { w: RacingWorld; race: Race; m: Meeting
           <div className="mt-1 text-[11px] text-ink-3">{[race.surface, race.age, race.hcap && "Handicap", race.type].filter(Boolean).join(" · ")}</div>
         </div>
       </div>
-      <div className="mt-3 grid grid-cols-2 gap-px border-t border-line bg-line sm:grid-cols-3 lg:grid-cols-6">
+      <div className="mt-3 grid grid-cols-3 gap-px border-t border-line bg-line lg:grid-cols-6">
         {tiles.map((t) => (
-          <div key={t.k} className="min-w-0 bg-card px-3.5 py-2.5">
-            <div className={cn("flex items-center gap-1.5 text-[10px] uppercase", t.tone)}>{t.icon}<span className="text-ink-3">{t.k}</span></div>
-            <div className={cn("mt-1 truncate text-sm text-ink", t.cls && `inline-block max-w-full rounded px-1.5 ${t.cls}`)}>{t.v}</div>
+          <div key={t.k} className="min-w-0 bg-card px-2.5 py-2 sm:px-3.5 sm:py-2.5">
+            <div className={cn("flex items-center gap-1 text-[9px] uppercase sm:text-[10px]", t.tone)}>{t.icon}<span className="truncate text-ink-3">{t.k}</span></div>
+            <div className={cn("mt-1 truncate text-xs text-ink sm:text-sm", t.cls && `inline-block max-w-full rounded px-1.5 ${t.cls}`)}>{t.v}</div>
           </div>
         ))}
       </div>
@@ -157,8 +256,7 @@ function GateCard({ w, race, x, f, top, active, onClick }: { w: RacingWorld; rac
   const jock = r.jockey != null ? w.jockeys[r.jockey] : undefined;
   const cm = classMove(horse, race);
   const tags = [
-    form.course[0] > 0 && { t: "Course winner", c: "bg-pos-soft text-pos" },
-    form.distance[0] > 0 && { t: "Trip winner", c: "bg-pos-soft text-pos" },
+    ...(r.extra?.insights ?? []).map((i) => ({ t: insightText(i.type).split(":")[0].replace(/ since its last run| a change.*/, ""), c: i.type === "HOT_TRAINER" ? "bg-pos-soft text-pos" : "bg-[#8b5cf6]/15 text-[#9d7bff]" })),
     form.going[0] > 0 && { t: "Won on going", c: "bg-pos-soft text-pos" },
     cm > 0 && { t: "Down in class", c: "bg-accent-soft text-accent" },
     cm < 0 && { t: "Up in class", c: "bg-warn-soft text-warn" },
@@ -190,7 +288,11 @@ function GateCard({ w, race, x, f, top, active, onClick }: { w: RacingWorld; rac
         <span className="flex items-center gap-1 text-ink-2"><span className="w-3 text-ink-3">J</span><CountryFlag cc={jock?.cc} label="Rides mostly in" /><span className="truncate">{r.jn || "-"}</span><PersonChip p={jock} label="Jockey" /></span>
         <span className="flex items-center gap-1 text-ink-2"><span className="w-3 text-ink-3">T</span><span className="truncate">{r.tn || "-"}</span><PersonChip p={r.trainer != null ? w.trainers[r.trainer] : null} label="Trainer" /></span>
       </span>
-      <span className="mt-2 px-3"><FormBoxes form={form} size={16} debut={isDebut(r, form)} /></span>
+      <span className="mt-2 flex items-center gap-1.5 px-3">
+        <FormBoxes form={form} size={16} debut={isDebut(r, form)} />
+        {badges(r).map((b) => <span key={b.k} title={b.label} className={cn("rounded-[3px] px-1 text-[9px] font-semibold", b.k === "BF" ? "bg-warn-soft text-warn" : "bg-pos-soft text-pos")}>{b.k}</span>)}
+      </span>
+      {lifetime(r) && <span className="mt-1 px-3 text-[10px] text-ink-3">Career <Num className="text-ink-2">{`${lifetime(r)![1]}/${lifetime(r)![0]}`}</Num> wins · <Num className="text-ink-2">{String(lifetime(r)![2])}</Num> placed</span>}
       <span className="mt-2 flex min-h-[18px] flex-wrap gap-1 px-3">
         {tags.slice(0, 3).map((t) => <span key={t.t} className={cn("rounded-[3px] px-1 text-[9px]", t.c)}>{t.t}</span>)}
         {Array.isArray(r.gear) && r.gear.map((g) => <span key={g.symbol} className="rounded-[3px] bg-card-3 px-1 text-[9px] text-ink-2">{g.name}</span>)}
@@ -214,8 +316,9 @@ function RunnerDetail({ w, race, x, f }: { w: RacingWorld; race: Race; x: Rated;
   const jock = r.jockey != null ? w.jockeys[r.jockey] : undefined;
   const trn = r.trainer != null ? w.trainers[r.trainer] : undefined;
   const track = w.meeting.get(race.meeting)?.track.name;
+  const life = lifetime(r);
   const stats: [string, string, string][] = [
-    ["Runs", String(form.runs), "text-ink"], ["Wins", String(form.wins), "text-accent"], ["Placed", String(form.places), "text-pos"],
+    ["Runs", String(life?.[0] ?? form.runs), "text-ink"], ["Wins", String(life?.[1] ?? form.wins), "text-accent"], ["Placed", String(life?.[2] ?? form.places), "text-pos"],
     ["Course", `${form.course[0]}/${form.course[1]}`, form.course[0] ? "text-pos" : "text-ink"], ["Trip", `${form.distance[0]}/${form.distance[1]}`, form.distance[0] ? "text-pos" : "text-ink"], ["Going", `${form.going[0]}/${form.going[1]}`, form.going[0] ? "text-pos" : "text-ink"],
   ];
   return (

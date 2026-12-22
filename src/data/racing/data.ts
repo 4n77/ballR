@@ -12,6 +12,11 @@ export interface Runner {
   odds: number | null; frac: string; fav: boolean; status: string; age: number | null; wt: string; kg: number | null;
   gear: { name: string; symbol: string }[] | string | null; silk: string | null; note: string; sp: number | null; cas: string | null; owner: string;
   best: { p: number; by: string } | null; nBooks: number; ew: [number, string] | null;
+  extra?: {
+    insights?: { type: string }[];
+    horse_lifetime_stats?: { run_count: string; win_count: string; place_count: string }[];
+    race_history_stats?: { type: string; value: string }[];
+  };
 }
 export interface Race {
   id: number; meeting: number; name: string; t: number; dist: string; f: number | null; cls: string; type: string; surface: string;
@@ -97,11 +102,43 @@ export function formOf(w: RawRacing, r: Runner, race: Race, m: Meeting | undefin
  */
 export function isDebut(r: Runner, form: FormView) {
   if (form.runs) return false;
+  const life = lifetime(r);
+  if (life) return life[0] === 0;
   const note = r.note ?? "";
   if (/debut|newcomer|first (run|start|time out)|unraced|makes? (his|her) bow/i.test(note)) return true;
   if (/last time|previous|ran |runs|won |placed|second|third|fourth|beaten|finished|start/i.test(note)) return false;
   return (r.age ?? 9) <= 3;
 }
+
+/** Career record from the racecard: [runs, wins, places]. */
+export function lifetime(r: Runner): [number, number, number] | null {
+  const l = r.extra?.horse_lifetime_stats?.[0];
+  return l ? [Number(l.run_count) || 0, Number(l.win_count) || 0, Number(l.place_count) || 0] : null;
+}
+/** Racecard badges: C course winner, D distance, CD both, BF beaten favourite last time. */
+export function badges(r: Runner): { k: string; n: number; label: string }[] {
+  const m = new Map((r.extra?.race_history_stats ?? []).map((x) => [x.type, Number(x.value) || 1]));
+  const out: { k: string; n: number; label: string }[] = [];
+  if (m.has("CourseDistance")) out.push({ k: "CD", n: m.get("CourseDistance")!, label: "Course and distance winner" });
+  else {
+    if (m.has("Course")) out.push({ k: "C", n: m.get("Course")!, label: "Course winner" });
+    if (m.has("Distance")) out.push({ k: "D", n: m.get("Distance")!, label: "Distance winner" });
+  }
+  if (m.has("CourseDistance") && m.has("Distance") && m.get("Distance")! > m.get("CourseDistance")!) out.push({ k: "D", n: m.get("Distance")!, label: "Distance winner" });
+  if (m.has("BeatenFavourite")) out.push({ k: "BF", n: m.get("BeatenFavourite")!, label: "Beaten favourite last time out" });
+  return out;
+}
+const INSIGHT: Record<string, [string, "good" | "info"]> = {
+  HOT_TRAINER: ["Hot trainer: the yard is in form", "good"],
+  FIRST_TIME_CHEEK_PIECES: ["First-time cheekpieces: a change to sharpen it up", "info"],
+  FIRST_TIME_BLINKERS: ["First-time blinkers: a change to sharpen it up", "info"],
+  FIRST_TIME_VISOR: ["First-time visor: a change to sharpen it up", "info"],
+  FIRST_TIME_TONGUE_STRAP: ["First-time tongue strap", "info"],
+  FIRST_TIME_HOOD: ["First-time hood", "info"],
+  WIND_SURGERY_SINCE_LAST_RUN: ["Wind surgery since its last run", "info"],
+  TRAVELLERS_CHECK: ["Trainer has sent it a long way to run here", "info"],
+};
+export const insightText = (t: string) => INSIGHT[t]?.[0] ?? t.toLowerCase().replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 
 /** Colour classes for a form figure. */
 export function figClass(f: string) {
@@ -286,6 +323,24 @@ export function caseFor(w: RacingWorld, race: Race, m: Meeting | undefined, x: R
   if (tip === 0) out.push({ kind: "tip", tone: "good", text: "The racecard tipster's top pick" });
   else if (tip > 0) out.push({ kind: "tip", tone: "info", text: `Tipster's ${ord(tip + 1)} pick` });
 
+  const life = lifetime(r);
+  if (life && life[0] > 0) {
+    const [n, wn, pl] = life;
+    const txt = `Career: ${wn} win${wn === 1 ? "" : "s"} from ${n} run${n === 1 ? "" : "s"}, placed ${pl === 1 ? "once" : `${pl} times`}`;
+    if (n >= 4 && wn / n >= 0.25) out.push({ kind: "form", tone: "good", text: txt });
+    else if (n >= 6 && wn === 0) out.push({ kind: "form", tone: "bad", text: `Still a maiden after ${n} runs (placed ${pl})` });
+    else out.push({ kind: "form", tone: "info", text: txt });
+  }
+  for (const i of r.extra?.insights ?? []) {
+    const [text, tone] = INSIGHT[i.type] ?? [insightText(i.type), "info"];
+    out.push({ kind: i.type.includes("TRAINER") ? "trainer" : i.type.includes("FIRST_TIME") ? "class" : "history", tone, text });
+  }
+  const bd = badges(r);
+  for (const b of bd) {
+    if (b.k === "BF") out.push({ kind: "market", tone: "info", text: "Beaten favourite last time: well thought of, but didn't deliver" });
+    else out.push({ kind: b.k === "D" ? "trip" : "course", tone: "good", text: `${b.label}${b.n > 1 ? ` (${b.n} wins)` : ""}` });
+  }
+  const hasC = bd.some((b) => b.k === "C" || b.k === "CD"), hasD = bd.some((b) => b.k === "D" || b.k === "CD");
   if (!done.length) {
     out.push(isDebut(r, form)
       ? { kind: "debut", tone: "info", text: "Debut: no form to go on, so the price rests on reputation and breeding" }
@@ -300,15 +355,15 @@ export function caseFor(w: RacingWorld, race: Race, m: Meeting | undefined, x: R
     const placed = six.filter((y) => y[5] != null && y[5] <= 3).length;
     if (six.length >= 3 && placed >= Math.ceil(six.length * 0.6)) out.push({ kind: "form", tone: "good", text: `Consistent: placed in ${placed} of the last ${six.length}` });
     else if (six.length >= 4 && placed === 0) out.push({ kind: "form", tone: "bad", text: `Not placed in the last ${six.length} runs` });
-    if (form.wins >= 3) out.push({ kind: "form", tone: "good", text: `${form.wins} career wins from ${form.runs} runs` });
+    if (!life && form.wins >= 3) out.push({ kind: "form", tone: "good", text: `${form.wins} wins from ${form.runs} runs in the feed` });
     const best = Math.max(...rows.map((y) => y.rating ?? -1));
     if (x.rating != null && x.rating === best && field.length > 2) out.push({ kind: "form", tone: "good", text: "Best recent form in the race" });
   }
 
   // Course, trip and going.
-  if (form.course[0] > 0) out.push({ kind: "course", tone: "good", text: `Course winner: ${form.course[0]} from ${form.course[1]} here` });
-  else if (form.course[1] >= 3) out.push({ kind: "course", tone: "bad", text: `0 from ${form.course[1]} at this course` });
-  if (form.distance[0] > 0) out.push({ kind: "trip", tone: "good", text: `Won over this trip (${form.distance[0]} from ${form.distance[1]})` });
+  if (form.course[0] > 0 && !hasC) out.push({ kind: "course", tone: "good", text: `Course winner: ${form.course[0]} from ${form.course[1]} here` });
+  else if (form.course[1] >= 3 && !hasC) out.push({ kind: "course", tone: "bad", text: `0 from ${form.course[1]} at this course` });
+  if (form.distance[0] > 0 && !hasD) out.push({ kind: "trip", tone: "good", text: `Won over this trip (${form.distance[0]} from ${form.distance[1]})` });
   const lastF = done[0]?.[2];
   if (race.f && lastF && Math.abs(race.f - lastF) >= 2) out.push({ kind: "trip", tone: "info", text: `${race.f > lastF ? "Up" : "Down"} ${Math.abs(Math.round(race.f - lastF))}f in trip from last time` });
   if (form.going[0] > 0) out.push({ kind: "course", tone: "good", text: `Has won on ${m?.going.toLowerCase() || "this"} ground` });
