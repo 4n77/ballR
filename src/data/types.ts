@@ -7,7 +7,11 @@ export interface SportMeta {
   id: SportId;
   name: string;
   short: string;
-  status: "live" | "soon";
+  /** "external" sports live on a sister site, opened from the picker. */
+  status: "live" | "soon" | "external";
+  /** Where an external sport lives, and its name there. */
+  href?: string;
+  brand?: string;
   /** League logo, if there is one; the emoji stands in otherwise. */
   logo?: string;
   emoji: string;

@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, ChevronDown, Flame, Shield, Zap } from "lucide-react";
+import { ArrowRight, ArrowUpRight, ChevronDown, Flame, Shield, Zap } from "lucide-react";
 import { Empty, InjuryCross, InjuryTag, Num, PANEL, Skeleton } from "@/components/ui";
 import { PlayerFace, TeamLogo } from "@/components/media";
 import { SportLogo } from "@/components/SportLogo";
@@ -174,6 +174,18 @@ export function Home() {
           ))}
         </div>
       </section>
+
+      {SPORTS.filter((s) => s.status === "external" && s.href).map((s) => (
+        <a key={s.id} href={s.href} target="_blank" rel="noopener noreferrer"
+          className={cn(PANEL, "flex items-center gap-3 px-3.5 py-3 transition-colors hover:border-accent")}>
+          <SportLogo sport={s} size={32} />
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm text-ink">{s.name} is on {s.brand}</span>
+            <span className="block text-xs text-ink-3">Separate site and subscription</span>
+          </span>
+          <span className="inline-flex items-center gap-1 text-xs text-accent">Take me there <ArrowUpRight size={14} /></span>
+        </a>
+      ))}
 
       <Sheet open={pane === "injuries"} onClose={() => setPane(null)} title="Injury report" subtitle={inj.report ? `NBA official · ${inj.report}` : "NBA official"}>
         <div className="-mx-4"><InjuryList slate={slate} rows={inj.rows} onPick={() => setPane(null)} empty="Nobody listed for these games yet." /></div>
