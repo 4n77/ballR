@@ -4,7 +4,7 @@ import { cn } from "@/lib/cn";
 import { ordinal } from "@/lib/format";
 import { useAsync } from "@/data/hooks";
 import { soccerShots, type SoccerWorld } from "@/data/soccer/world";
-import { ZONES, shotProfiles, type ZoneKey } from "@/data/soccer/analysis";
+import { ZONES, shotProfiles, zoneOf, type ZoneKey } from "@/data/soccer/analysis";
 import type { RawFixture } from "@/data/soccer/types";
 import { heatN } from "../SoccerDvp";
 import { clubName } from "../common";
@@ -23,45 +23,71 @@ export function ShotMap({ w, f }: { w: SoccerWorld; f: RawFixture }) {
   const shots = useAsync(() => soccerShots(), []);
   const [team, setTeam] = useState<"h" | "a">("a");
   const [mode, setMode] = useState<"against" | "for">("against");
+  const [view, setView] = useState<"zones" | "shots">("zones");
+  const [only, setOnly] = useState<"all" | "target" | "goals">("all");
   const [zone, setZone] = useState<ZoneKey | null>(null);
   const tid = team === "h" ? f.h : f.a;
   const other = team === "h" ? f.a : f.h;
   const profiles = useMemo(() => (shots.data ? shotProfiles(w, shots.data, f.l, mode === "against") : null), [w, shots.data, f.l, mode]);
   const opp = useMemo(() => (shots.data ? shotProfiles(w, shots.data, f.l, mode !== "against") : null), [w, shots.data, f.l, mode]);
+  // League average per zone, for the marker on each bar.
+  const avg = useMemo(() => {
+    if (!profiles?.size) return null;
+    const list = [...profiles.values()];
+    return Object.fromEntries(ZONES.map((z) => [z.key, list.reduce((s, p) => s + p.zones[z.key].shots, 0) / list.length])) as Record<ZoneKey, number>;
+  }, [profiles]);
   const p = profiles?.get(tid);
   const o = opp?.get(other);
   const name = (id: number) => clubName(w.teams.get(id)?.name ?? "");
   const verb = mode === "against" ? "allows" : "takes";
+  const top = p ? Math.max(...ZONES.map((z) => Math.max(p.zones[z.key].shots, avg?.[z.key] ?? 0))) : 1;
+  const dots = p ? p.shots.filter((s) => s[0] * LEN <= H && (only === "all" || (only === "goals" ? s[4] === 0 : s[4] <= 1)) && (!zone || zoneOf(s[0], s[1]) === zone)) : [];
 
   return (
     <section className={PANEL}>
       <PanelHead
         title="Shot map"
-        note={`Where ${name(tid)} ${mode === "against" ? "let opponents shoot from" : "shoot from"}, per game in this competition. Shading ranks every zone in the league: greener is more shots.`}
+        note={`Where ${name(tid)} ${mode === "against" ? "let opponents shoot from" : "shoot from"}, per game in this competition, ranked against every side in the league.`}
       />
       <div className="flex flex-wrap items-center gap-2 px-3.5 pt-3">
         <Segmented size="sm" value={team} onChange={(t) => { setTeam(t); setZone(null); }} options={[{ value: "h", label: name(f.h) }, { value: "a", label: name(f.a) }]} />
         <Segmented size="sm" value={mode} onChange={(m) => { setMode(m); setZone(null); }} options={[{ value: "against", label: "Allowed" }, { value: "for", label: "Taken" }]} />
+        <Segmented size="sm" value={view} onChange={setView} options={[{ value: "zones", label: "Zones" }, { value: "shots", label: "Every shot" }]} />
       </div>
       {shots.loading ? <Skeleton className="m-3.5 h-64" /> : !p ? (
         <p className="px-3.5 py-6 text-sm text-ink-3">{shots.data ? "Not enough games with shot data in this competition yet." : "Shot maps arrive with the next data refresh."}</p>
       ) : (
-        <div className="grid grid-cols-1 gap-3 p-3.5 md:grid-cols-[1fr_240px]">
+        <div className="grid grid-cols-1 gap-4 p-3.5 md:grid-cols-[1fr_260px]">
           <div>
-            <svg viewBox={`-1 -1 ${W + 2} ${H + 2}`} className="block w-full rounded-md" style={{ background: "color-mix(in srgb, var(--pos) 6%, var(--card-2))" }} role="img" aria-label="Shot map">
-              {ZONES.map((z) => {
+            {view === "shots" && (
+              <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                {(["all", "target", "goals"] as const).map((k) => (
+                  <button key={k} onClick={() => setOnly(k)} className={cn("h-7 rounded-full border px-2.5 text-[11px]", only === k ? "border-accent bg-accent-soft text-accent" : "border-line-2 text-ink-2")}>
+                    {{ all: "All shots", target: "On target", goals: "Goals" }[k]}
+                  </button>
+                ))}
+                <span className="ml-auto text-[10px] text-ink-3"><Num>{String(dots.length)}</Num> shots in <Num>{String(p.games)}</Num> games</span>
+              </div>
+            )}
+            <svg viewBox={`-1 -1 ${W + 2} ${H + 2}`} className="block w-full rounded-md" style={{ background: view === "zones" ? "var(--card-2)" : "color-mix(in srgb, var(--pos) 7%, var(--card-2))" }} role="img" aria-label="Shot map">
+              {view === "zones" && ZONES.map((z) => {
                 const r = p.zones[z.key];
                 const x0 = z.y[0] * WID, x1 = z.y[1] * WID, y0 = z.x[0] * LEN, y1 = Math.min(H, z.x[1] * LEN);
+                const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+                const small = z.key === "six";
+                const dim = zone && zone !== z.key;
                 return (
-                  <g key={z.key} onClick={() => setZone(zone === z.key ? null : z.key)} className="cursor-pointer">
-                    <rect x={x0} y={y0} width={x1 - x0} height={y1 - y0} style={{ stroke: zone === z.key ? "var(--accent)" : "transparent" }} strokeWidth={0.4} fill={heatN(r.n + 1 - r.rank, r.n).background} />
-                    <text x={(x0 + x1) / 2} y={(y0 + y1) / 2 - (z.key === "six" ? 0 : 0.6)} textAnchor="middle" dominantBaseline="middle" fontSize={z.key === "six" ? 1.7 : 2.4} style={{ fill: "var(--text)" }}>{r.shots.toFixed(1)}</text>
-                    {z.key !== "six" && <text x={(x0 + x1) / 2} y={(y0 + y1) / 2 + 2} textAnchor="middle" dominantBaseline="middle" fontSize={1.5} style={{ fill: "var(--text-2)" }}>{ordinal(r.rank)}</text>}
+                  <g key={z.key} onClick={() => setZone(zone === z.key ? null : z.key)} className="cursor-pointer" opacity={dim ? 0.35 : 1}>
+                    <rect x={x0} y={y0} width={x1 - x0} height={y1 - y0} fill={heatN(r.n + 1 - r.rank, r.n).background} style={{ stroke: "var(--card)" }} strokeWidth={0.7} />
+                    {zone === z.key && <rect x={x0 + 0.5} y={y0 + 0.5} width={x1 - x0 - 1} height={y1 - y0 - 1} fill="none" style={{ stroke: "var(--accent)" }} strokeWidth={0.5} />}
+                    <rect x={cx - (small ? 3.4 : 4.6)} y={cy - (small ? 1.6 : 2.9)} width={small ? 6.8 : 9.2} height={small ? 3.2 : 5.8} rx={1} style={{ fill: "var(--card)" }} opacity={0.88} />
+                    <text x={cx} y={small ? cy + 0.1 : cy - 0.9} textAnchor="middle" dominantBaseline="middle" fontSize={small ? 1.8 : 2.6} style={{ fill: "var(--text)" }}>{r.shots.toFixed(1)}</text>
+                    {!small && <text x={cx} y={cy + 1.6} textAnchor="middle" dominantBaseline="middle" fontSize={1.5} style={{ fill: "var(--text-2)" }}>{ordinal(r.rank)}</text>}
                   </g>
                 );
               })}
               {/* Pitch lines */}
-              <g fill="none" style={{ stroke: "var(--text-3)" }} strokeWidth={0.25} pointerEvents="none">
+              <g fill="none" style={{ stroke: view === "zones" ? "var(--text)" : "var(--text-3)" }} strokeOpacity={view === "zones" ? 0.35 : 1} strokeWidth={0.25} pointerEvents="none">
                 <rect x={0} y={0} width={W} height={H + 1} />
                 <rect x={(W - 40.3) / 2} y={0} width={40.3} height={16.5} />
                 <rect x={(W - 18.3) / 2} y={0} width={18.3} height={5.5} />
@@ -69,40 +95,69 @@ export function ShotMap({ w, f }: { w: SoccerWorld; f: RawFixture }) {
                 <circle cx={W / 2} cy={11} r={0.3} style={{ fill: "var(--text-3)" }} />
                 <rect x={(W - 7.32) / 2} y={-1} width={7.32} height={1} style={{ fill: "var(--text-3)" }} />
               </g>
-              {/* Every shot */}
-              <g pointerEvents="none">
-                {p.shots.filter((s) => s[0] * LEN <= H).map((s, i) => (
-                  <circle key={i} cx={s[1] * WID} cy={s[0] * LEN} r={0.25 + Math.sqrt(s[2] / 100) * 1.1}
-                    style={s[4] === 0 ? { fill: "var(--accent)" } : { fill: "none", stroke: "var(--text)", strokeOpacity: 0.35 }} strokeWidth={0.12} />
-                ))}
-              </g>
+              {view === "shots" && (
+                <g pointerEvents="none">
+                  {dots.filter((s) => s[4] !== 0).map((s, i) => (
+                    <circle key={i} cx={s[1] * WID} cy={s[0] * LEN} r={0.35 + Math.sqrt(s[2] / 100) * 1.2}
+                      style={s[4] === 1 ? { fill: "var(--text-2)", fillOpacity: 0.55 } : { fill: "none", stroke: "var(--text-3)" }} strokeWidth={0.15} />
+                  ))}
+                  {dots.filter((s) => s[4] === 0).map((s, i) => (
+                    <circle key={`g${i}`} cx={s[1] * WID} cy={s[0] * LEN} r={0.45 + Math.sqrt(s[2] / 100) * 1.2} style={{ fill: "var(--accent)", stroke: "var(--card)" }} strokeWidth={0.2} />
+                  ))}
+                </g>
+              )}
             </svg>
-            <p className="mt-1.5 text-[10px] text-ink-3">Number: shots a game. Under it: league rank, 1st is most. Dot size is xG; filled dots are goals. Penalties left out.</p>
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-ink-3">
+              {view === "zones" ? (
+                <>
+                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-[2px]" style={{ background: heatN(1, 20).background }} />Fewest in the league</span>
+                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-[2px]" style={{ background: heatN(20, 20).background }} />Most</span>
+                  <span>Number: shots a game. Tap a zone.</span>
+                </>
+              ) : (
+                <>
+                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full bg-accent" />Goal</span>
+                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full" style={{ background: "var(--text-2)", opacity: 0.55 }} />Saved</span>
+                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full border border-ink-3" />Missed or blocked</span>
+                  <span>Bigger dot, better chance (xG). Penalties left out.</span>
+                </>
+              )}
+            </div>
           </div>
-          <ul className="space-y-1">
-            <li className="flex items-baseline justify-between border-b border-line pb-1.5 text-xs">
-              <span className="text-ink">All shots</span>
+          <div>
+            <div className="mb-1.5 flex items-baseline justify-between border-b border-line pb-1.5 text-xs">
+              <span className="text-ink">All shots a game</span>
               <span><Num className="text-ink">{p.total.shots.toFixed(1)}</Num> <span className="text-ink-3">· xG <Num>{p.total.xg.toFixed(2)}</Num> · {ordinal(p.total.rank)}/{p.total.n}</span></span>
-            </li>
-            {ZONES.map((z) => {
-              const r = p.zones[z.key];
-              const ro = o?.zones[z.key];
-              return (
-                <li key={z.key}>
-                  <button onClick={() => setZone(zone === z.key ? null : z.key)} className={cn("flex w-full items-baseline justify-between gap-2 rounded-[4px] px-1 py-0.5 text-left text-xs", zone === z.key && "bg-card-2")}>
-                    <span className="truncate text-ink-2">{z.label}</span>
-                    <span className="shrink-0"><Num className="text-ink">{r.shots.toFixed(1)}</Num> <span className="text-[10px] text-ink-3">{ordinal(r.rank)}</span></span>
-                  </button>
-                  {zone === z.key && ro && (
-                    <p className="px-1 pb-1 text-[11px] leading-snug text-ink-3">
-                      {name(tid)} {verb} <Num className="text-ink">{r.shots.toFixed(1)}</Num> a game here (xG <Num>{r.xg.toFixed(2)}</Num>), {ordinal(r.rank)} most of {r.n}.
-                      {" "}{name(other)} {mode === "against" ? "take" : "allow"} <Num className="text-ink">{ro.shots.toFixed(1)}</Num> from here, {ordinal(ro.rank)} most.
-                    </p>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+            </div>
+            <ul className="space-y-1.5">
+              {ZONES.map((z) => {
+                const r = p.zones[z.key];
+                const ro = o?.zones[z.key];
+                const heat = heatN(r.n + 1 - r.rank, r.n);
+                return (
+                  <li key={z.key}>
+                    <button onClick={() => setZone(zone === z.key ? null : z.key)} className={cn("w-full rounded-md px-1.5 py-1 text-left", zone === z.key ? "bg-card-2" : "hover:bg-card-2")}>
+                      <span className="flex items-baseline justify-between gap-2 text-xs">
+                        <span className="truncate text-ink-2">{z.label}</span>
+                        <span className="shrink-0"><Num className="text-ink">{r.shots.toFixed(1)}</Num> <span className="rounded-[3px] px-1 text-[10px]" style={heat}>{ordinal(r.rank)}</span></span>
+                      </span>
+                      <span className="relative mt-1 block h-1.5 rounded-full bg-card-3">
+                        <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${(r.shots / top) * 100}%`, background: heat.background }} />
+                        {avg && <span className="absolute -top-0.5 h-2.5 w-0.5 rounded-full bg-ink" style={{ left: `${(avg[z.key] / top) * 100}%` }} title="League average" />}
+                      </span>
+                    </button>
+                    {zone === z.key && ro && (
+                      <p className="px-1.5 pt-1 pb-1 text-[11px] leading-snug text-ink-3">
+                        {name(tid)} {verb} <Num className="text-ink">{r.shots.toFixed(1)}</Num> a game here (xG <Num>{r.xg.toFixed(2)}</Num>), {ordinal(r.rank)} most of {r.n}.
+                        {" "}{name(other)} {mode === "against" ? "take" : "allow"} <Num className="text-ink">{ro.shots.toFixed(1)}</Num> from here, {ordinal(ro.rank)} most.
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="mt-2 text-[10px] text-ink-3">White tick: league average.</p>
+          </div>
         </div>
       )}
     </section>

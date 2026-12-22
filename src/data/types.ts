@@ -14,6 +14,8 @@ export interface SportMeta {
   brand?: string;
   /** Live but still being finished: shows a beta tag. */
   beta?: boolean;
+  /** A coming-soon sport with a start date: shows a yellow tag in place of SOON. */
+  starts?: string;
   /** League logo, if there is one; the emoji stands in otherwise. */
   logo?: string;
   emoji: string;

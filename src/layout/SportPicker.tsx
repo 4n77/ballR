@@ -30,7 +30,8 @@ export function SportPicker() {
                 "relative flex h-24 flex-col justify-between rounded-lg border p-3 text-left transition-colors duration-150",
                 live && active && "border-accent bg-accent-soft",
                 live && !active && "border-line bg-card hover:border-line-2",
-                !live && "border-line bg-card opacity-45",
+                !live && "border-line bg-card",
+                !live && !s.starts && "opacity-45",
               )}
             >
               <span className="flex items-center justify-between gap-2"><span className="text-lg text-ink">{s.short}</span><SportLogo sport={s} size={30} /></span>
@@ -42,6 +43,8 @@ export function SportPicker() {
                   <span className={cn("text-[10px] tracking-wider", active ? "text-accent" : "text-ink-3")}>
                     {active ? "ACTIVE" : "LIVE"}
                   </span>
+                ) : s.starts ? (
+                  <span className="rounded-[4px] bg-yellow-soft px-1.5 py-0.5 text-[10px] tracking-wider text-yellow">STARTS {s.starts}</span>
                 ) : (
                   <span className="inline-flex items-center gap-1 text-[10px] tracking-wider text-ink-3">
                     <Lock size={11} /> SOON
