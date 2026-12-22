@@ -1,0 +1,26 @@
+// One-off probe of Bzzoiro endpoint shapes. Prints truncated samples; no key is printed.
+const KEY = process.env.BZZ_API_KEY;
+const B = "https://sports.bzzoiro.com/api/v2";
+const get = async (p) => { const r = await fetch(B + p, { headers: { Authorization: `Token ${KEY}` } }); return { status: r.status, body: await r.text() }; };
+const show = (label, x, n = 3500) => console.log(`\n===== ${label} [${x.status}]\n${x.body.slice(0, n)}`);
+const fin = JSON.parse((await get("/events/?league_id=1&status=finished&limit=3")).body);
+const ev = fin.results?.[0];
+console.log("event keys", Object.keys(ev ?? {}));
+const st = await get(`/events/${ev.id}/stats/`);
+const sj = JSON.parse(st.body);
+console.log("stats top keys", Object.keys(sj));
+console.log("stats.home keys", Object.keys(sj.stats?.home ?? sj.home ?? {}));
+console.log("shotmap len", sj.shotmap?.length, JSON.stringify(sj.shotmap?.slice(0, 3)));
+console.log("momentum", JSON.stringify(sj.momentum)?.slice(0, 300));
+console.log("xg per minute", JSON.stringify(sj.xg_per_minute ?? sj.per_minute_xg)?.slice(0, 300));
+show("stats.home", { status: st.status, body: JSON.stringify(sj.stats?.home) }, 3000);
+const up = JSON.parse((await get("/events/?league_id=1&status=notstarted&limit=2")).body);
+const fx = up.results?.[0];
+show("h2h", await get(`/events/${fx?.id}/h2h/`), 3000);
+show("form", await get(`/teams/${fx?.home_team_id ?? fx?.home_team?.id}/form/?last=10`), 3500);
+show("live events", await get("/events/live/?limit=3"), 2500);
+show("live odds", await get("/odds/?is_live=true&limit=5"), 2500);
+show("event odds", await get(`/events/${fx?.id}/odds/`), 1500);
+show("next goal", await get(`/next-goal/?limit=2`), 1500);
+show("standings", await get(`/leagues/1/standings/`), 1500);
+show("commentary", await get(`/events/${ev.id}/commentary/`), 1200);
