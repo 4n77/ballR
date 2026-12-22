@@ -8,12 +8,26 @@ const GLOBAL = [
   "paddypower", "paddy power", "skybet", "sky bet", "ladbrokes", "coral", "1xbet", "betsson", "bwin", "marathonbet",
   "10bet", "smarkets", "matchbook", "betmgm", "draftkings", "fanduel", "sportsbet", "tab", "neds", "pointsbet", "betano",
 ];
-const norm = (s) => String(s ?? "").toLowerCase().trim();
-export const isGlobal = (name) => GLOBAL.includes(norm(name));
+const key = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const KEYS = new Set(GLOBAL.map(key));
+/** Never a bookmaker: averages and aggregators. */
+const SKIP = /consensus|average|oddssafari/i;
+export const isGlobal = (name) => KEYS.has(key(name));
 
-/** Best price among global books, falling back to every book only if no global one prices it. */
+const PRETTY = {
+  bet365: "bet365", pinnacle: "Pinnacle", betfair: "Betfair", betfairexchange: "Betfair Exchange", williamhill: "William Hill",
+  unibet: "Unibet", "888sport": "888sport", betway: "Betway", betvictor: "BetVictor", paddypower: "Paddy Power", skybet: "Sky Bet",
+  ladbrokes: "Ladbrokes", coral: "Coral", "1xbet": "1xBet", betsson: "Betsson", bwin: "bwin", marathonbet: "Marathonbet",
+  "10bet": "10bet", smarkets: "Smarkets", matchbook: "Matchbook", betmgm: "BetMGM", draftkings: "DraftKings", fanduel: "FanDuel",
+  sportsbet: "Sportsbet", tab: "TAB", neds: "Neds", pointsbet: "PointsBet", betano: "Betano",
+};
+export const pretty = (name) => PRETTY[key(name)] ?? String(name);
+
+/** Best price among global books (named tidily), falling back to any real book only if no global one prices it. */
 export function bestOf(prices) {
-  const pool = prices.filter((x) => isGlobal(x.by));
-  const list = pool.length ? pool : prices;
-  return list.reduce((a, b) => (b.p > a.p ? b : a));
+  const real = prices.filter((x) => !SKIP.test(String(x.by)));
+  const pool = real.filter((x) => isGlobal(x.by));
+  const list = pool.length ? pool : real.length ? real : prices;
+  const b = list.reduce((a, c) => (c.p > a.p ? c : a));
+  return { p: b.p, by: pretty(b.by) };
 }
