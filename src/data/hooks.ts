@@ -1,3 +1,4 @@
+import { setLeagueTeams } from "@/components/ui";
 import { useEffect, useMemo, useState } from "react";
 import { getAdapter } from "./adapters";
 import { useSettings } from "@/store/settings";
@@ -32,8 +33,10 @@ export function useSlate() {
   const adapter = useAdapter();
   return useAsync(() => {
     let p = slateCache.get(adapter.sport);
+    p?.then((sl) => setLeagueTeams(Object.keys(sl.teams).length));
     if (!p) {
       p = adapter.getSlate();
+      p.then((sl) => setLeagueTeams(Object.keys(sl.teams).length));
       slateCache.set(adapter.sport, p);
       p.catch(() => slateCache.delete(adapter.sport));
     }

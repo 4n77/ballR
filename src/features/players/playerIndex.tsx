@@ -1,14 +1,15 @@
 import type { ReactNode } from "react";
 import { PlayerFace } from "@/components/media";
-import { nbaAdapter } from "@/data/adapters/nba";
-import { getPlayerIndex } from "@/data/adapters/nba/snapshot";
+import { euroleagueAdapter, nbaAdapter, playerIndexFor, wnbaAdapter } from "@/data/adapters/nba";
 import { nhlWorld } from "@/data/nhl/world";
 import { soccerWorld } from "@/data/soccer/world";
 import { Face as NhlFace } from "@/features/nhl/common";
 import { Face as SoccerFace, clubName } from "@/features/soccer/common";
 import { playerHref } from "@/lib/links";
 
-export type IndexSport = "nba" | "nhl" | "soccer";
+export type IndexSport = "nba" | "euroleague" | "wnba" | "nhl" | "soccer";
+const BASKET = ["nba", "euroleague", "wnba"] as const;
+export const isBasket = (s: string): s is (typeof BASKET)[number] => (BASKET as readonly string[]).includes(s);
 
 /** One player in the list or search: enough to filter, sort and link, plus a face. */
 export interface Entry {
@@ -60,13 +61,14 @@ export const matches = (e: Entry, q: string) => norm(q).split(/\s+/).filter(Bool
 
 const cache: Partial<Record<IndexSport, Promise<Entry[]>>> = {};
 export function loadIndex(sport: IndexSport): Promise<Entry[]> {
-  cache[sport] ??= (sport === "nba" ? nba() : sport === "nhl" ? nhl() : soccer()).catch((e) => { delete cache[sport]; throw e; });
+  cache[sport] ??= (isBasket(sport) ? basket(sport) : sport === "nhl" ? nhl() : soccer()).catch((e) => { delete cache[sport]; throw e; });
   return cache[sport]!;
 }
 
-async function nba(): Promise<Entry[]> {
-  const [slate, idx] = await Promise.all([nbaAdapter.getSlate(), getPlayerIndex()]);
-  const inj = await nbaAdapter.getInjuryReport?.().catch(() => null);
+async function basket(league: "nba" | "euroleague" | "wnba"): Promise<Entry[]> {
+  const ad = { nba: nbaAdapter, euroleague: euroleagueAdapter, wnba: wnbaAdapter }[league];
+  const [slate, idx] = await Promise.all([ad.getSlate(), playerIndexFor(league)()]);
+  const inj = await ad.getInjuryReport?.().catch(() => null);
   return idx.flatMap((r) => {
     const p = slate.players[r.id];
     if (!p) return [];
@@ -74,8 +76,8 @@ async function nba(): Promise<Entry[]> {
     const i = inj?.players[p.id];
     const g = p.position.includes("C") ? "C" : p.position.includes("G") ? "G" : "F";
     return [{
-      sport: "nba" as const, id: p.id, name: p.name, team: p.teamId, teamName: t ? `${t.city} ${t.name}` : "", pos: p.position, group: g,
-      href: playerHref("nba", p), gp: r.gp, inj: i ? `${i.status}${i.short ? ` · ${i.short}` : ""}` : null, note: r.last ? "Last season" : undefined,
+      sport: league, id: p.id, name: p.name, team: p.teamId, teamName: t ? `${t.city} ${t.name}` : "", pos: p.position, group: g,
+      href: playerHref(league, p), gp: r.gp, inj: i ? `${i.status}${i.short ? ` · ${i.short}` : ""}` : null, note: r.last ? "Last season" : undefined,
       stats: { gp: r.gp, min: r.min, pts: r.pts, reb: r.reb, ast: r.ast, pra: r.pts + r.reb + r.ast, fg3m: r.fg3m, sb: r.stl + r.blk },
       face: (size: number) => <PlayerFace player={p} team={t} size={size} />,
       key: norm(`${p.name} ${t?.abbr ?? ""} ${t?.city ?? ""} ${t?.name ?? ""}`),

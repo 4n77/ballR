@@ -6,10 +6,11 @@ import { useAsync } from "@/data/hooks";
 import { soccerWorld } from "@/data/soccer/world";
 import { useSettings } from "@/store/settings";
 import { cn } from "@/lib/cn";
-import { COLS, loadIndex, matches, type Entry, type IndexSport } from "./playerIndex";
+import { COLS, isBasket, loadIndex, matches, type Entry, type IndexSport } from "./playerIndex";
 
+const BASKET_GROUPS = [{ value: "all", label: "All" }, { value: "G", label: "G" }, { value: "F", label: "F" }, { value: "C", label: "C" }];
 const GROUPS: Record<IndexSport, { value: string; label: string }[]> = {
-  nba: [{ value: "all", label: "All" }, { value: "G", label: "G" }, { value: "F", label: "F" }, { value: "C", label: "C" }],
+  nba: BASKET_GROUPS, euroleague: BASKET_GROUPS, wnba: BASKET_GROUPS,
   nhl: [{ value: "all", label: "Skaters" }, { value: "C", label: "C" }, { value: "W", label: "W" }, { value: "D", label: "D" }, { value: "G", label: "Goalies" }],
   soccer: [{ value: "all", label: "All" }, { value: "G", label: "GK" }, { value: "D", label: "DEF" }, { value: "M", label: "MID" }, { value: "F", label: "FWD" }],
 };
@@ -19,6 +20,11 @@ const PAGE = 60;
 /** Every player in the current sport: search, team, position and competition filters, sortable stat columns. */
 export function Players() {
   const sport = useSettings((s) => s.sport) as IndexSport;
+  if (!GROUPS[sport]) return <Empty title="No players list for this sport" body="Use the search at the top to find players in other sports." />;
+  return <PlayersList key={sport} sport={sport} />;
+}
+
+function PlayersList({ sport }: { sport: IndexSport }) {
   const { data, error } = useAsync(() => loadIndex(sport), [sport]);
   const leagues = useAsync(() => (sport === "soccer" ? soccerWorld().then((w) => w.leagues) : Promise.resolve([])), [sport]).data ?? [];
   const [q, setQ] = useState("");
@@ -31,7 +37,7 @@ export function Players() {
   useEffect(() => { setGroup("all"); setTeam(""); setLeague(0); setSort(null); setShown(PAGE); }, [sport]);
   useEffect(() => setShown(PAGE), [q, group, team, league, sort, minGp]);
 
-  const colSet = sport === "nhl" && group === "G" ? "nhlG" : sport;
+  const colSet = sport === "nhl" && group === "G" ? "nhlG" : isBasket(sport) ? "nba" : sport;
   const cols = COLS[colSet];
   const sk = sort?.key ?? DEFAULT_SORT[colSet];
 
@@ -57,7 +63,7 @@ export function Players() {
     <div className="space-y-3 px-4 pt-5">
       <div className="flex items-baseline justify-between gap-3">
         <h1 className="text-2xl text-ink">Players</h1>
-        <span className="text-xs text-ink-3">{data ? <><Num>{String(rows.length)}</Num> of <Num>{String(data.length)}</Num></> : null}{sport === "nba" ? " · per game" : sport === "nhl" ? " · season totals" : " · season totals"}</span>
+        <span className="text-xs text-ink-3">{data ? <><Num>{String(rows.length)}</Num> of <Num>{String(data.length)}</Num></> : null}{isBasket(sport) ? " · per game" : sport === "nhl" ? " · season totals" : " · season totals"}</span>
       </div>
 
       <label className="flex h-11 items-center gap-2.5 rounded-lg border border-line bg-card px-3.5 focus-within:border-line-2">

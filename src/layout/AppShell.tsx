@@ -1,3 +1,4 @@
+import type { SportId } from "@/data/types";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { GlobalSearch } from "@/features/players/GlobalSearch";
 import { Bookmark, Users, ChevronDown, House, Radio, Shield, LayoutList, Moon, Settings, UserSearch, Star, Sun, ReceiptText } from "lucide-react";
@@ -94,8 +95,8 @@ export function AppShell() {
   // A shared link to a sport's page switches the header to that sport.
   const setSport = useSettings((s) => s.setSport);
   useEffect(() => {
-    const m = /^\/(soccer|nba|nhl)\//.exec(pathname);
-    if (m && m[1] !== sport) setSport(m[1] as "soccer" | "nba" | "nhl");
+    const m = /^\/(soccer|nba|nhl|euroleague|wnba|racing)\//.exec(pathname);
+    if (m && m[1] !== sport) setSport(m[1] as SportId);
   }, [pathname, sport, setSport]);
 
   return (
@@ -108,7 +109,7 @@ export function AppShell() {
               <NavLink to="/" aria-label="ballR home"><Logo /></NavLink>
             </div>
             <nav className="hidden items-center gap-1 md:flex">
-              {(OWN_NAV[sport] ?? [...NAV.slice(0, 2), ...(sport === "nba" ? [{ to: `/${sport}/dvp`, label: "DvP", icon: Shield, end: false }] : []), ...NAV.slice(2)]).map((n) => (
+              {(OWN_NAV[sport] ?? [...NAV.slice(0, 2), ...(["nba", "euroleague", "wnba"].includes(sport) ? [{ to: `/${sport}/dvp`, label: "DvP", icon: Shield, end: false }] : []), ...NAV.slice(2)]).map((n) => (
                 <NavLink
                   key={n.to}
                   to={n.to}

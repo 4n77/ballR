@@ -1,3 +1,4 @@
+import { leagueTeams } from "@/components/ui";
 import { memo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronDown } from "lucide-react";
@@ -150,7 +151,7 @@ export const PropCard = memo(function PropCard({ prop, slate, market }: { prop: 
           <div className="mt-2.5 flex items-center gap-3 text-xs">
             <span className="text-ink-3">
               {opp.abbr} v {player.position}s <span className={rankText(prop.oppRank)}>{ordinal(prop.oppRank)}</span>
-              <span className="text-ink-3"> of 30</span>
+              <span className="text-ink-3"> of {leagueTeams}</span>
             </span>
             <span className="text-ink-3">
               Proj{" "}

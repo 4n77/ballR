@@ -1,3 +1,4 @@
+import { leagueTeams, r30 } from "@/components/ui";
 import { Fragment, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowDown, ArrowUp } from "lucide-react";
@@ -11,7 +12,8 @@ import type { DvpGroupBy, DvpTeamRow } from "@/data/types";
 type Window = "szn" | "l10" | "l5";
 
 /** Rank 1 allows the least (toughest), 30 the most (softest): red to green. */
-export function heat(rank: number) {
+export function heat(raw: number) {
+  const rank = r30(raw);
   const t = (rank - 15.5) / 14.5; // -1 tough to +1 soft
   const tone = t >= 0 ? "var(--pos)" : "var(--neg)";
   return { background: `color-mix(in srgb, ${tone} ${Math.round(Math.abs(t) * 55)}%, transparent)` };
@@ -125,7 +127,7 @@ export function DvpPage() {
                         const c = r.stats[s.key];
                         return (
                           <td key={s.key} className="px-1 py-1 text-right">
-                            <span className="block rounded-[4px] px-1.5 py-1 text-ink" style={heat(c.rank)} title={`${ordinal(c.rank)} of 30`}>
+                            <span className="block rounded-[4px] px-1.5 py-1 text-ink" style={heat(c.rank)} title={`${ordinal(c.rank)} of ${leagueTeams}`}>
                               <Num>{c.allowed.toFixed(1)}</Num>
                             </span>
                           </td>

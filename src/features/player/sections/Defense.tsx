@@ -1,3 +1,4 @@
+import { leagueTeams } from "@/components/ui";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Card, Num, Segmented, Select, Skeleton, StrengthTag, rankText, strengthFromRank } from "@/components/ui";
@@ -28,7 +29,7 @@ export function DefenseSection({ data, market }: { data: PlayerDetail; market: M
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4">
         <h3 className="text-base text-ink">Defence vs position</h3>
-        <Link to={`/${adapter.sport}/dvp`} className="text-xs text-accent hover:underline">All 30 teams</Link>
+        <Link to={`/${adapter.sport}/dvp`} className="text-xs text-accent hover:underline">All {leagueTeams} teams</Link>
       </div>
       <div className="flex gap-2 px-4 pt-3 pb-3">
         <Select label="Position" value={pos} onChange={setPos} options={adapter.positions.map((p) => ({ value: p, label: p }))} className="w-24" />

@@ -8,9 +8,10 @@ import { useSettings } from "@/store/settings";
 import { cn } from "@/lib/cn";
 import { loadIndex, matches, type Entry, type IndexSport } from "./playerIndex";
 
-const ORDER: IndexSport[] = ["nba", "nhl", "soccer"];
+const ORDER: IndexSport[] = ["nba", "wnba", "euroleague", "nhl", "soccer"];
+const hoops = (e: Entry) => `${e.stats.pts.toFixed(1)} pts · ${e.stats.reb.toFixed(1)} reb · ${e.stats.ast.toFixed(1)} ast`;
 const STAT: Record<IndexSport, (e: Entry) => string> = {
-  nba: (e) => `${e.stats.pts.toFixed(1)} pts · ${e.stats.reb.toFixed(1)} reb · ${e.stats.ast.toFixed(1)} ast`,
+  nba: hoops, euroleague: hoops, wnba: hoops,
   nhl: (e) => (e.group === "G" ? `${e.stats.starts} starts · ${e.stats.sv.toFixed(1)} SV%` : `${e.stats.goals} G · ${e.stats.assists} A in ${e.gp}`),
   soccer: (e) => `${e.stats.goals} G · ${e.stats.assists} A in ${e.gp}`,
 };
@@ -84,7 +85,7 @@ function Overlay({ onClose }: { onClose: () => void }) {
           </label>
           <div className="max-h-[calc(100dvh-56px)] overflow-y-auto sm:max-h-[60vh]">
             {q.trim().length < 2 ? (
-              <p className="px-4 py-5 text-xs text-ink-3">Type a name or a team. NBA, NHL and soccer players all show here.</p>
+              <p className="px-4 py-5 text-xs text-ink-3">Type a name or a team. NBA, WNBA, EuroLeague, NHL and soccer players all show here.</p>
             ) : flat.length === 0 && groups.every((g) => !g.loading) ? (
               <p className="px-4 py-5 text-sm text-ink-3">No players match "{q}".</p>
             ) : groups.map((g) => {

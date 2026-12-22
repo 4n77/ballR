@@ -209,9 +209,18 @@ export function AbsentTag({ missed }: { missed: number }) {
   );
 }
 
+/**
+ * Teams in the current league (30 in the NBA, about 20 in the EuroLeague, 15 in the WNBA). Ranks are
+ * shown as they are, but bands and colours read them on a 30-team scale so every league looks alike.
+ */
+export let leagueTeams = 30;
+export const setLeagueTeams = (n: number) => { if (n > 1) leagueTeams = n; };
+/** A rank on the 30-team scale. */
+export const r30 = (rank: number) => (rank * 30) / leagueTeams;
+
 export type Strength = "TOUGH" | "SOLID" | "NEUTRAL" | "SOFT";
-export const strengthFromRank = (rank: number): Strength =>
-  rank <= 6 ? "TOUGH" : rank <= 12 ? "SOLID" : rank <= 20 ? "NEUTRAL" : "SOFT";
+export const strengthFromRank = (raw: number): Strength => { const rank = r30(raw); return (
+  rank <= 6 ? "TOUGH" : rank <= 12 ? "SOLID" : rank <= 20 ? "NEUTRAL" : "SOFT"); };
 
 export function StrengthTag({ value }: { value: Strength }) {
   return (
@@ -245,7 +254,8 @@ export function LeanTag({ lean }: { lean: "over" | "under" | "none" }) {
 }
 
 /** Rank 1 = toughest. Five bands, tough to soft. */
-export function rankBand(rank: number) {
+export function rankBand(raw: number) {
+  const rank = r30(raw);
   return rank <= 6 ? 0 : rank <= 10 ? 1 : rank <= 15 ? 2 : rank <= 21 ? 3 : 4;
 }
 export const BAND_LABELS = ["#1-6", "#7-10", "#11-15", "#16-21", "#22-30"];

@@ -1,3 +1,4 @@
+import { leagueTeams, r30 } from "@/components/ui";
 import type { ReactNode } from "react";
 import { useMemo, useRef, useState } from "react";
 import { BarChart3, BedDouble, MapPin, Swords, Timer, Trophy, Bookmark, BookmarkCheck, Layers, LineChart, Minus, Plus, RotateCcw, Shield, SlidersHorizontal, Sigma, X } from "lucide-react";
@@ -377,7 +378,7 @@ function MatchupStrip() {
   const posName = adapter.positionNames[pos] ?? `${pos}s`;
   const statName = adapter.stats.find((s) => s.key === stat)?.label ?? v.market.short;
   // Soft helps overs, tough helps unders.
-  const soft = rank >= 21, tough = rank <= 10;
+  const soft = r30(rank) >= 21, tough = r30(rank) <= 10;
   const helps = v.side === "over" ? soft : tough;
   const hurts = v.side === "over" ? tough : soft;
   const verdict = helps ? `Good spot for the ${v.side}` : hurts ? `Works against the ${v.side}` : "Neutral matchup";
@@ -391,7 +392,7 @@ function MatchupStrip() {
       </div>
       <p className="mt-1.5 text-xs text-ink-2">
         {row ? <>Allows <Num>{row.allowed.toFixed(1)}</Num> {statName} a game{vs !== null && vs !== 0 ? <>, <span className={vs > 0 ? "text-pos" : "text-neg"}><Num>{`${Math.abs(vs)}%`}</Num> {vs > 0 ? "more" : "less"}</span> than average</> : null}. </> : null}
-        <span className="text-ink-3"><Num>{rankWords(rank, 30)}</Num>.</span>{" "}
+        <span className="text-ink-3"><Num>{rankWords(rank, leagueTeams)}</Num>.</span>{" "}
         <span className={helps ? "text-pos" : hurts ? "text-neg" : "text-ink-2"}>{verdict}.</span>
       </p>
     </div>

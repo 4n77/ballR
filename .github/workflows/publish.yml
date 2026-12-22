@@ -39,6 +39,14 @@ jobs:
         run: node scripts/build-data.mjs
         env:
           BZZ_API_KEY: ${{ secrets.BZZ_API_KEY }}
+      - name: Fetch EuroLeague and WNBA
+        run: |
+          LEAGUE=euroleague node scripts/build-data.mjs || echo "EuroLeague failed"
+          LEAGUE=wnba node scripts/build-data.mjs || echo "WNBA failed"
+        timeout-minutes: 25
+        continue-on-error: true
+        env:
+          BZZ_API_KEY: ${{ secrets.BZZ_API_KEY }}
       - name: Fetch shot locations and play types
         run: node scripts/build-shots.mjs
         timeout-minutes: 12

@@ -1,3 +1,4 @@
+import { r30 } from "@/components/ui";
 import { useMemo, useState } from "react";
 import { Card, LeanTag, Num, Segmented, Skeleton, StrengthTag, rankText, strengthFromRank } from "@/components/ui";
 import { useAdapter, useAsync } from "@/data/hooks";
@@ -114,7 +115,7 @@ export function ShootingSection({ data }: { data: PlayerDetail }) {
 }
 
 function Takeaway({ title, rank, allowed, body }: { title: string; rank?: number; allowed?: number; body: string }) {
-  const lean = rank === undefined ? "none" : rank >= 21 ? "over" : rank <= 10 ? "under" : "none";
+  const lean = rank === undefined ? "none" : r30(rank) >= 21 ? "over" : r30(rank) <= 10 ? "under" : "none";
   return (
     <div className="px-4 py-3.5">
       <div className="flex items-center justify-between gap-3">

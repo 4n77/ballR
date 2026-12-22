@@ -69,6 +69,7 @@ interface TeamGame {
   current: boolean; post: boolean; spread: number | null; total: number | null; rest: number | null;
 }
 interface World {
+  league: BasketLeague;
   now: number;
   /** Data team id -> site team id. */
   tid: Map<number, string>;
@@ -124,13 +125,13 @@ function teamFor(name: string): Team | null {
   return NBA_TEAMS.find((t) => n === `${t.city} ${t.name}`.toLowerCase() || n.endsWith(` ${t.name.toLowerCase()}`)) ?? null;
 }
 
-function build(snap: Snapshot): World {
+function build(snap: Snapshot, league: BasketLeague): World {
   const now = Date.parse(snap.generatedAt);
   const seasonStart = Date.parse(snap.season.start ?? `${snap.season.year}-09-20`) / 1000;
   const tid = new Map<number, string>();
   const teams: Record<string, Team> = {};
   for (const t of snap.teams) {
-    const team = teamFor(t.name) ?? { id: `t${t.id}`, abbr: t.short.slice(0, 3).toUpperCase(), city: t.name.replace(` ${t.short}`, ""), name: t.short };
+    const team = (league === "nba" ? teamFor(t.name) : null) ?? { id: `t${t.id}`, abbr: t.short.slice(0, 3).toUpperCase(), city: t.name.replace(` ${t.short}`, ""), name: t.short };
     tid.set(t.id, team.id);
     // Logos from Bzzoiro's image API (same ids as the data), the NBA's CDN as a fallback.
     teams[team.id] = { ...team, logo: bzzImage("team", t.id), logoAlt: team.logo };
@@ -149,7 +150,7 @@ function build(snap: Snapshot): World {
       count[key] = (count[key] ?? 0) + 1;
       const line = spread ?? null;
       (teamGames[team] ??= []).push({
-        gi, id: String(id), date, ts, opp, home: isHome, ts_: isHome ? hs : as, os: isHome ? as : hs, current, post: count[key] > 82,
+        gi, id: String(id), date, ts, opp, home: isHome, ts_: isHome ? hs : as, os: isHome ? as : hs, current, post: count[key] > SEASON_GAMES[league],
         spread: line === null ? null : isHome ? line : -line, total: total ?? null, rest: null,
       });
     }
@@ -278,12 +279,12 @@ function build(snap: Snapshot): World {
   }
 
   const games: Game[] = snap.upcoming.map((u) => ({
-    id: String(u.id), sport: "nba", startsAt: new Date(u.ts * 1000).toISOString(),
+    id: String(u.id), sport: league, startsAt: new Date(u.ts * 1000).toISOString(),
     homeId: T(u.home), awayId: T(u.away), venue: u.venue ?? VENUES[T(u.home)] ?? "",
   }));
 
   const w: World = {
-    now, tid, generatedAt: snap.generatedAt, season: snap.season.name, source: snap.source,
+    league, now, tid, generatedAt: snap.generatedAt, season: snap.season.name, source: snap.source,
     teams, players, bySlug, records, logs, teamGamesNow, playedIn, rowsByGame, games, allowed, pace,
     standings: Object.fromEntries(Object.entries(snap.standings).map(([id, s]) => [T(Number(id)), s])),
     odds: Object.fromEntries(snap.upcoming.map((u) => [String(u.id), u])),
@@ -306,7 +307,7 @@ function allowedAvg(w: World, by: DvpGroupBy, team: string, group: string, stat:
 const rankCache = new Map<string, Map<string, number>>();
 /** Rank 1 allows the least (toughest), 30 allows the most (softest). */
 function dvpRank(w: World, team: string, group: string, stat: string, window: Window = "szn", by: DvpGroupBy = "pos") {
-  const ck = `${by}|${group}|${stat}|${window}`;
+  const ck = `${w.league}|${by}|${group}|${stat}|${window}`;
   let ranks = rankCache.get(ck);
   if (!ranks) {
     const vals = Object.keys(w.allowed[by]).map((t) => [t, allowedAvg(w, by, t, group, stat, window)] as const);
@@ -409,7 +410,7 @@ function buildProps(w: World): Prop[] {
           const h2hVals = all.filter((g) => g.opp === opp).map((g) => m.value(g.stats));
           const sum = summarise(vals, line);
           props.push({
-            id: `${game.id}:${pl.id}:${m.id}`, sport: "nba", playerId: pl.id, gameId: game.id, marketId: m.id,
+            id: `${game.id}:${pl.id}:${m.id}`, sport: w.league, playerId: pl.id, gameId: game.id, marketId: m.id,
             line, book: "model", over, under,
             prices: [{ book: "model", line, over, under, openLine: line, openOver: over, openUnder: under, openedAt: w.generatedAt, updatedAt: w.generatedAt }],
             l10: last10, hits: last10.filter((x) => x.hit).length,
@@ -418,7 +419,7 @@ function buildProps(w: World): Prop[] {
             diff: round1(l10 - line),
             rates: hitRates(vals, line), games: vals.length,
             recent: log.slice(0, 20).reverse().map((g) => ({ value: m.value(g.stats), date: g.date, opp: w.teams[g.opponentId]?.abbr ?? "", home: g.home })),
-            grade: gradeFromRank(oppRank), oppRank,
+            grade: gradeFromRank(Math.round((oppRank * 30) / Math.max(1, Object.keys(w.allowed.pos).length))), oppRank,
             projection: yes ? pOver : projection, sd: spread, pOver, edge,
             lean: edge > 0.04 ? "over" : edge < -0.04 ? "under" : "none",
           });
@@ -431,16 +432,28 @@ function buildProps(w: World): Prop[] {
 
 /* ---------------------------------------------------------------- loading */
 
-let worldP: Promise<World> | null = null;
+export type BasketLeague = "nba" | "euroleague" | "wnba";
+/** Regular-season games per team, so later games count as postseason. */
+const SEASON_GAMES: Record<BasketLeague, number> = { nba: 82, euroleague: 38, wnba: 44 };
+/**
+ * The league the next call reads. The adapters for each league set it, synchronously, before calling
+ * into this module; every exported function reads world() before its first await, so calls never mix.
+ */
+let active: BasketLeague = "nba";
+export function withLeague<A extends unknown[], R>(l: BasketLeague, fn: (...a: A) => R): (...a: A) => R {
+  return (...a: A) => { active = l; return fn(...a); };
+}
+const worldP: Partial<Record<BasketLeague, Promise<World>>> = {};
 function world(): Promise<World> {
-  worldP ??= fetch(`${import.meta.env.BASE_URL}data/nba.json`, { cache: "no-cache" })
+  const l = active;
+  const p = worldP[l] ??= fetch(`${import.meta.env.BASE_URL}data/${l}.json`, { cache: "no-cache" })
     .then((res) => {
-      if (!res.ok) throw new Error("No data snapshot yet. Run scripts/build-data.mjs with an API key.");
+      if (!res.ok) throw new Error("No data for this league yet. It refreshes every few hours.");
       return res.json() as Promise<Snapshot>;
     })
-    .then(build);
-  worldP.catch(() => { worldP = null; });
-  return worldP;
+    .then((snap) => build(snap, l));
+  p.catch(() => { delete worldP[l]; });
+  return p;
 }
 
 /* ---------------------------------------------------------------- public API */
@@ -452,7 +465,7 @@ export async function teamIdMap(): Promise<Map<number, string>> {
 
 export async function getSlate(): Promise<Slate> {
   const w = await world();
-  return { sport: "nba", games: w.games, teams: w.teams, players: w.players, props: w.props, generatedAt: w.generatedAt, source: w.source, season: w.season };
+  return { sport: w.league, games: w.games, teams: w.teams, players: w.players, props: w.props, generatedAt: w.generatedAt, source: w.source, season: w.season };
 }
 
 /** Accepts a slug (egor-demin) or a raw id. */
