@@ -1,4 +1,4 @@
-import type { App, PlayerStats, RawFixture, RawMatch, RawSoccer, Side } from "./types";
+import type { App, PlayerStats, RawFixture, RawMatch, RawShots, RawSoccer, Side } from "./types";
 import { decayMean, shrink } from "./math";
 
 export interface LeagueAvg {
@@ -44,6 +44,7 @@ export interface SoccerWorld {
   lg: Map<number, LeagueAvg>;
   all: LeagueAvg;
   ratings: Map<number, Ratings>;
+  standings: NonNullable<RawSoccer["standings"]>;
 }
 
 const IMG = "https://sports.bzzoiro.com/img/football";
@@ -164,7 +165,7 @@ export function buildWorld(raw: RawSoccer): SoccerWorld {
     league: new Map(raw.leagues.map((l) => [l.id, l])),
     teams, players, refs: raw.refs, matches, match, byTeam, apps, squad,
     fixtures, fixture: new Map(fixtures.map((f) => [f.id, f])),
-    lg, all, ratings,
+    lg, all, ratings, standings: raw.standings ?? {},
   };
 }
 
@@ -178,4 +179,13 @@ export function soccerWorld(): Promise<SoccerWorld> {
     .then(buildWorld);
   worldP.catch(() => { worldP = null; });
   return worldP;
+}
+
+let shotsP: Promise<RawShots | null> | null = null;
+/** Shot maps, a separate file loaded only where one is drawn. */
+export function soccerShots(): Promise<RawShots | null> {
+  shotsP ??= fetch(`${import.meta.env.BASE_URL}data/soccer-shots.json`, { cache: "no-cache" })
+    .then((res) => (res.ok ? (res.json() as Promise<RawShots>) : null))
+    .catch(() => null);
+  return shotsP;
 }

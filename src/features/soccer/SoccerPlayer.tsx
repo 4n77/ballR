@@ -1,149 +1,153 @@
-import { useMemo } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
-import { Empty, IconButton, Num, PANEL, Skeleton } from "@/components/ui";
-import { useTimeZone } from "@/store/settings";
-import { tipOff } from "@/lib/format";
+import { Empty, IconButton, Skeleton } from "@/components/ui";
 import { cn } from "@/lib/cn";
+import { useSide } from "@/store/side";
 import { PLAYER_STATS } from "@/data/soccer/markets";
+import { over } from "@/data/soccer/math";
+import { EMPTY, applyFilter, dvpTable, index, playerGames, type Filter, type Pos } from "@/data/soccer/analysis";
+import type { SoccerWorld } from "@/data/soccer/world";
 import type { PlayerStatKey } from "@/data/soccer/types";
-import { Crest, Face, clubName, propsFor, useOdds, useSoccer } from "./common";
+import type { Team } from "@/data/types";
+import { Face, clubName, propsFor, useSoccer } from "./common";
+import { SoccerViewContext, abbr, type DefCell, type SoccerView, type StatDef } from "./player/view";
+import { Hero } from "./player/Hero";
+import { SoccerFilterSheet } from "./player/Filters";
+import { GameLog, Splits, TeamNews, label } from "./player/Sections";
 
 const POS: Record<string, string> = { G: "Goalkeeper", D: "Defender", M: "Midfielder", F: "Forward" };
+const MAX: Record<PlayerStatKey, number> = { goals: 3.5, assists: 2.5, ga: 3.5, shots: 10.5, sot: 6.5, yellow: 1.5, fouls: 6.5, tackles: 8.5, passes: 120.5, fouled: 6.5, saves: 10.5 };
 
-/** One player's season: a bar per game for the chosen stat against the line, and his next match's chances. */
+/** One player's season, built like the NBA page: a chart against a line you can drag, filters, splits and team news. */
 export function SoccerPlayer() {
   const { id } = useParams();
   const { data: w, loading, error } = useSoccer();
+  if (error) return <Empty title="Couldn't load soccer" body={error.message} />;
+  if (loading || !w) return <div className="space-y-3 p-3"><Skeleton className="h-20" /><Skeleton className="h-96" /></div>;
+  return <Page key={id} w={w} pid={Number(id)} />;
+}
+
+function Page({ w, pid }: { w: SoccerWorld; pid: number }) {
   const [q, setQ] = useSearchParams();
   const nav = useNavigate();
-  const tz = useTimeZone();
-  const odds = useOdds();
-  const pid = Number(id);
-  const p = w?.players.get(pid);
-  const apps = useMemo(() => w?.apps.get(pid) ?? [], [w, pid]);
-  const team = apps[0]?.team ?? p?.team ?? null;
-  const stats = PLAYER_STATS.filter((s) => (p?.pos === "G" ? s.key === "saves" || s.key === "yellow" : s.key !== "saves"));
-  const def = stats.find((s) => s.key === q.get("stat")) ?? stats[0];
-  const line = Number(q.get("line") ?? def.lines[0]);
-  const next = useMemo(() => {
-    if (!w || team == null) return null;
-    const fid = Number(q.get("f"));
-    return w.fixture.get(fid) ?? w.fixtures.find((f) => f.h === team || f.a === team) ?? null;
-  }, [w, team, q]);
-  const prop = useMemo(() => (w && next ? propsFor(w, next).find((x) => x.player === pid && x.stat === def.key) : undefined), [w, next, pid, def.key]);
-
-  if (error) return <Empty title="Couldn't load soccer" body={error.message} />;
-  if (loading || !w) return <div className="space-y-3 p-3"><Skeleton className="h-20" /><Skeleton className="h-72" /></div>;
-  if (!p && !apps.length) return <Empty title="Player not found" />;
-
-  const set = (stat: PlayerStatKey, ln: number) => {
+  const { side, setSide } = useSide();
+  const player = w.players.get(pid);
+  const all = useMemo(() => playerGames(w, pid), [w, pid]);
+  const team = all[0]?.team ?? player?.team ?? null;
+  const pos = (["G", "D", "M", "F"].includes(player?.pos ?? "") ? player!.pos : "M") as Pos;
+  const stats: StatDef[] = PLAYER_STATS
+    .filter((s) => (pos === "G" ? s.key === "saves" || s.key === "yellow" : s.key !== "saves"))
+    .map((s) => ({ ...s, max: MAX[s.key] }));
+  const stat = stats.find((s) => s.key === q.get("stat")) ?? stats[0];
+  const defaultLine = stat.lines[Math.min(stat.key === "shots" || stat.key === "tackles" ? 1 : 0, stat.lines.length - 1)];
+  const line = Number(q.get("line") ?? defaultLine);
+  const setParams = useCallback((p: Record<string, string>) => {
     const n = new URLSearchParams(q);
-    n.set("stat", stat);
-    n.set("line", String(ln));
+    for (const [k, x] of Object.entries(p)) n.set(k, x);
     setQ(n, { replace: true });
+  }, [q, setQ]);
+  const setLine = (n: number) => {
+    const next = n > line ? Math.ceil(n - 0.5) + 0.5 : Math.floor(n - 0.5) + 0.5;
+    setParams({ line: String(Math.min(stat.max, Math.max(0.5, next))) });
   };
-  const games = apps.slice(0, 20).slice().reverse();
-  const values = games.map((a) => a.stats[def.key]);
-  const max = Math.max(line + 1, ...values, 1);
-  const rate = (n: number) => {
-    const g = apps.slice(0, n);
-    return g.length ? { hit: g.filter((a) => a.stats[def.key] > line).length, n: g.length } : null;
+  const setStat = (k: PlayerStatKey) => {
+    const s = stats.find((x) => x.key === k)!;
+    setParams({ stat: k, line: String(s.lines[Math.min(k === "shots" || k === "tackles" ? 1 : 0, s.lines.length - 1)]) });
   };
-  const season = apps.length;
-  const avg = season ? apps.reduce((s, a) => s + a.stats[def.key], 0) / season : 0;
-  const mins = apps.reduce((s, a) => s + a.min, 0);
-  const l = prop?.lines.find((x) => x.line === line);
+
+  const [filter, setFilter] = useState<Filter>(EMPTY);
+  const [sheet, setSheet] = useState(false);
+  useEffect(() => { window.scrollTo(0, 0); }, [pid]);
+
+  // Defence v his position for this stat, per competition. Rank 1 allows the least.
+  const defTables = useMemo(() => {
+    const cache = new Map<number, Map<number, DefCell>>();
+    return (league: number) => {
+      let m = cache.get(league);
+      if (m) return m;
+      const rows = dvpTable(w, league, pos).map((r) => ({
+        team: r.team,
+        allowed: stat.key === "ga" ? (r.stats.goals?.allowed ?? 0) + (r.stats.assists?.allowed ?? 0) : r.stats[stat.key]?.allowed ?? 0,
+      }));
+      const lo = Math.min(...rows.map((r) => r.allowed)), hi = Math.max(...rows.map((r) => r.allowed));
+      const lg = rows.reduce((a, r) => a + r.allowed, 0) / (rows.length || 1);
+      const sorted = rows.slice().sort((a, b) => a.allowed - b.allowed);
+      m = new Map(rows.map((r) => [r.team, {
+        allowed: r.allowed, rank: sorted.indexOf(r) + 1, n: rows.length,
+        y: hi > lo ? (r.allowed - lo) / (hi - lo) : 0.5, vsLeague: lg ? r.allowed / lg - 1 : 0,
+      }]));
+      cache.set(league, m);
+      return m;
+    };
+  }, [w, pos, stat.key]);
+  const def = useCallback((t: number, league: number) => defTables(league).get(t) ?? null, [defTables]);
+  const ctx = useMemo(() => ({
+    oppRank: (t: number, league: number) => { const d = def(t, league); return d ? { rank: d.rank, n: d.n } : null; },
+    since: (id: number) => (team == null ? 0 : index(w).since.get(id)?.get(team) ?? Infinity),
+  }), [def, w, team]);
+  const { pool, games } = useMemo(() => applyFilter(all, filter, ctx), [all, filter, ctx]);
+
+  const next = useMemo(() => {
+    if (team == null) return null;
+    const fid = Number(q.get("f"));
+    return w.fixture.get(fid) ?? w.fixtures.find((f) => (f.h === team || f.a === team) && !f.live) ?? w.fixtures.find((f) => f.h === team || f.a === team) ?? null;
+  }, [w, team, q]);
+  const nextOpp = next ? (next.h === team ? next.a : next.h) : null;
+  const prop = useMemo(() => (next ? propsFor(w, next).find((x) => x.player === pid && x.stat === stat.key) : undefined), [w, next, pid, stat.key]);
+
+  const teamCache = useMemo(() => new Map<number, Team>(), []);
+  const asTeam = useCallback((tid: number): Team => {
+    let t = teamCache.get(tid);
+    if (!t) {
+      const name = clubName(w.teams.get(tid)?.name ?? "");
+      t = { id: String(tid), name, city: "", abbr: abbr(name), logo: w.teams.get(tid)?.logo };
+      teamCache.set(tid, t);
+    }
+    return t;
+  }, [w, teamCache]);
+
+  if (!player && !all.length) return <Empty title="Player not found" />;
+
+  const view: SoccerView = {
+    w, pid, player, team, pos, stat, stats, setStat, line, defaultLine, setLine, side, setSide,
+    filter, patch: (p) => setFilter((f) => ({ ...f, ...p })), reset: () => setFilter(EMPTY),
+    all, pool, games, next, nextOpp, prop, pOver: prop ? over(prop.pmf, line) : null,
+    def, ctx, asTeam, name: (x) => w.players.get(x)?.short ?? String(x),
+  };
 
   return (
-    <div className="mx-auto max-w-4xl pb-6">
-      <div className="px-2 pt-2"><IconButton label="Back" onClick={() => (history.length > 1 ? nav(-1) : nav("/"))}><ArrowLeft size={18} /></IconButton></div>
-      <header className="flex items-center gap-3 px-4 pb-3">
-        <Face w={w} id={pid} team={team ?? undefined} size={56} />
-        <div className="min-w-0">
-          <h1 className="line-clamp-2 text-xl leading-tight text-ink sm:text-2xl">{p?.name ?? "Player"}</h1>
-          <p className="mt-0.5 text-sm text-ink-3">{team != null ? clubName(w.teams.get(team)?.name ?? "") : ""} · {POS[p?.pos ?? ""] ?? p?.pos}</p>
-          {p?.inj && <p className="mt-1 text-xs text-neg">{p.inj[0] === "injured" ? "Injured" : p.inj[0]}{p.inj[1] ? `: ${p.inj[1]}` : ""}{p.inj[2] ? `, back ${new Date(p.inj[2]).toLocaleDateString("en-AU", { day: "numeric", month: "short" })}` : ""}</p>}
+    <SoccerViewContext.Provider value={view}>
+      <div className="mx-auto max-w-5xl pb-8">
+        <div className="px-2 pt-2"><IconButton label="Back" onClick={() => (history.length > 1 ? nav(-1) : nav("/"))}><ArrowLeft size={18} /></IconButton></div>
+        <header className="flex items-center gap-3 px-4 pb-3">
+          <Face w={w} id={pid} team={team ?? undefined} size={60} />
+          <div className="min-w-0">
+            <h1 className="line-clamp-2 text-xl leading-tight text-ink sm:text-2xl">{player?.name ?? "Player"}</h1>
+            <p className="mt-0.5 text-sm text-ink-3">{team != null ? clubName(w.teams.get(team)?.name ?? "") : ""} · {POS[pos]} · {all.length} games</p>
+            {player?.inj && <p className="mt-1 text-xs text-neg">{label(player.inj)}</p>}
+          </div>
+        </header>
+
+        <div className="no-scrollbar flex gap-1.5 overflow-x-auto px-3 pb-3">
+          {stats.map((s) => (
+            <button key={s.key} onClick={() => setStat(s.key)}
+              className={cn("h-8 shrink-0 rounded-full border px-3 text-xs", s.key === stat.key ? "border-accent bg-accent-soft text-accent" : "border-line-2 text-ink-2 hover:text-ink")}>
+              {s.label}
+            </button>
+          ))}
         </div>
-      </header>
 
-      <div className="no-scrollbar flex gap-1.5 overflow-x-auto px-3 pb-3">
-        {stats.map((s) => (
-          <button key={s.key} onClick={() => set(s.key, s.lines[0])}
-            className={cn("h-8 shrink-0 rounded-full border px-3 text-xs", s.key === def.key ? "border-accent text-accent" : "border-line-2 text-ink-2")}>
-            {s.label}
-          </button>
-        ))}
+        <div className="space-y-3 px-3">
+          <Hero onOpenFilters={() => setSheet(true)} />
+          <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2 [&>*]:min-w-0">
+            <Splits />
+            <div className="space-y-3"><TeamNews /></div>
+          </div>
+          <GameLog />
+        </div>
+        <SoccerFilterSheet open={sheet} onClose={() => setSheet(false)} />
       </div>
-
-      <div className="space-y-3 px-3">
-        <section className={PANEL + " p-3.5"}>
-          <div className="mb-3 flex flex-wrap items-center gap-1.5">
-            {def.lines.map((x) => (
-              <button key={x} onClick={() => set(def.key, x)}
-                className={cn("h-8 rounded-md border px-3 text-xs", x === line ? "border-accent bg-accent-soft text-accent" : "border-line bg-card text-ink-2")}>
-                {Math.ceil(x)}+ {def.short}
-              </button>
-            ))}
-          </div>
-          <div className="grid grid-cols-3 gap-1.5">
-            {([["L5", rate(5)], ["L10", rate(10)], ["Season", rate(season)]] as const).map(([k, r]) => (
-              <div key={k} className="rounded-lg border border-line bg-card-2 px-2.5 py-2">
-                <div className="text-[11px] text-ink-3">{k}</div>
-                <div className={cn("text-lg", r && r.hit / r.n >= 0.5 ? "text-pos" : "text-ink")}><Num>{r ? `${Math.round((r.hit / r.n) * 100)}%` : "-"}</Num></div>
-                <div className="text-[10px] text-ink-3"><Num>{r ? `${r.hit}/${r.n}` : ""}</Num></div>
-              </div>
-            ))}
-          </div>
-
-          {/* Bars, oldest left. The dashed line is the chosen line. */}
-          <div className="relative mt-4 h-44">
-            <div className="absolute inset-x-0 border-t border-dashed border-accent" style={{ bottom: `${(line / max) * 100}%` }} />
-            <div className="absolute inset-0 flex items-end gap-1">
-              {games.map((a, i) => {
-                const v = values[i];
-                const hit = v > line;
-                return (
-                  <div key={a.match} className="flex h-full min-w-0 flex-1 flex-col justify-end" title={`${v} v ${w.teams.get(a.opp)?.name}, ${a.min}'`}>
-                    <span className={cn("mb-0.5 text-center text-[10px]", hit ? "text-pos" : "text-ink-3")}>{v}</span>
-                    <div className={cn("rounded-t-[3px]", hit ? "bg-pos" : "bg-neg/50")} style={{ height: `${Math.max((v / max) * 100, 1.5)}%` }} />
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-          <div className="mt-1 flex gap-1">
-            {games.map((a) => (
-              <div key={a.match} className="flex min-w-0 flex-1 flex-col items-center gap-0.5">
-                <Crest w={w} id={a.opp} size={14} />
-                <span className={cn("text-[9px]", a.started ? "text-ink-3" : "text-warn")}>{a.min}'</span>
-              </div>
-            ))}
-          </div>
-          <dl className="mt-3 grid grid-cols-3 gap-px overflow-hidden rounded-md border border-line bg-line text-center">
-            {[["Games", String(season)], ["Average", avg.toFixed(2)], ["Per 90", mins ? ((avg * season) / mins * 90).toFixed(2) : "-"]].map(([k, v]) => (
-              <div key={k} className="bg-card px-2 py-1.5"><dt className="text-[10px] text-ink-3">{k}</dt><dd className="text-sm text-ink"><Num>{v}</Num></dd></div>
-            ))}
-          </dl>
-          <p className="mt-2 text-[10px] text-ink-3">Minutes in orange were off the bench.</p>
-        </section>
-
-        {next && (
-          <section className={PANEL + " p-3.5"}>
-            <Link to={`/soccer/match/${next.id}?tab=players&stat=${def.key}&line=${line}`} className="flex items-center gap-2 text-sm text-ink hover:text-accent">
-              <Crest w={w} id={next.h} size={20} /> {clubName(w.teams.get(next.h)?.name ?? "")} v {clubName(w.teams.get(next.a)?.name ?? "")} <Crest w={w} id={next.a} size={20} />
-              <span className="ml-auto text-xs text-ink-3">{tipOff(new Date(next.t * 1000).toISOString(), tz)}</span>
-            </Link>
-            {prop && l ? (
-              <dl className="mt-3 grid grid-cols-4 gap-px overflow-hidden rounded-md border border-line bg-line text-center">
-                {[["Minutes", `~${Math.round(prop.expMin)}'`], ["Expected", prop.mean.toFixed(2)], ["Chance", `${Math.round(l.p * 100)}%`], ["Fair", odds(l.fair)]].map(([k, v]) => (
-                  <div key={k} className="bg-card px-2 py-1.5"><dt className="text-[10px] text-ink-3">{k}</dt><dd className="text-sm text-ink"><Num>{v}</Num></dd></div>
-                ))}
-              </dl>
-            ) : <p className="mt-2 text-xs text-ink-3">Not expected to play enough minutes for a price.</p>}
-          </section>
-        )}
-      </div>
-    </div>
+    </SoccerViewContext.Provider>
   );
 }

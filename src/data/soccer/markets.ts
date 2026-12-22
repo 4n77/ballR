@@ -370,6 +370,8 @@ export interface PlayerProp {
   /** Last 10 appearances, newest first. */
   recent: { value: number; t: number; opp: number; min: number }[];
   per90: number;
+  /** Chance of each count, for a price at any line. */
+  pmf: number[];
 }
 
 export const PLAYER_STATS: { key: PlayerStatKey; label: string; short: string; lines: number[] }[] = [
@@ -444,7 +446,7 @@ export function playerProps(w: SoccerWorld, f: RawFixture, model: MatchModel): P
         if (mean < 0.05) continue;
         const pmf = countPmf(mean, s.key === "tackles" || s.key === "fouls" || s.key === "shots" ? 1.15 : 1);
         out.push({
-          player: pid, team, stat: s.key, mean, expMin, per90,
+          player: pid, team, stat: s.key, mean, expMin, per90, pmf,
           lines: s.lines.map((x) => { const p = over(pmf, x); return { line: x, p, fair: fair(p) }; }),
           recent: list.slice(0, 10).map((a) => ({ value: a.stats[s.key], t: a.t, opp: a.opp, min: a.min })),
         });

@@ -1,0 +1,462 @@
+import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { BarChart3, Layers, LineChart, Minus, Plus, RotateCcw, Shield, SlidersHorizontal, Sigma, X } from "lucide-react";
+import { Num, PANEL, Segmented } from "@/components/ui";
+import { TeamLogo } from "@/components/media";
+import { cn } from "@/lib/cn";
+import { formatLine, shortDate, signed, tipOff } from "@/lib/format";
+import { useSettings, useTimeZone } from "@/store/settings";
+import { useChartPrefs, type ChartType } from "@/store/player";
+import { formatOdds } from "@/lib/format";
+import { BarChart } from "@/features/player/BarChart";
+import { EUROPE, NIGHT_FROM, POSITIONS, RANGES, REST, applyFilter, rankWords, summarise, tierOf, type Game } from "@/data/soccer/analysis";
+import { useSv } from "./view";
+
+const PLOT_H = 280;
+const DASH = ["4 3", "1.5 2.5", "7 3 1.5 3", "2 5"];
+const TEXT = { over: "text-pos", under: "text-neg", push: "text-ink-3" } as const;
+const OVERLAYS = [
+  { key: "min", label: "Minutes" },
+  { key: "xg", label: "xG" },
+  { key: "xa", label: "xA" },
+  { key: "shots", label: "Shots" },
+] as const;
+type OverlayKey = (typeof OVERLAYS)[number]["key"];
+
+/** The page's main picture, the same as the NBA one: each game against a line you can drag, with filters. */
+export function Hero({ onOpenFilters }: { onOpenFilters: () => void }) {
+  const v = useSv();
+  const tz = useTimeZone();
+  const prefs = useChartPrefs();
+  const { stat, line, games, pool, filter, side } = v;
+  const values = games.map((g) => g.stats[stat.key]);
+  const sum = summarise(values, line);
+  const sideHits = side === "over" ? sum.hits : sum.n - sum.hits;
+  const rate = sum.n ? sideHits / sum.n : 0;
+  const [sel, setSel] = useState<number | null>(null);
+  const [options, setOptions] = useState(false);
+  const [overlays, setOverlays] = useState<OverlayKey[]>([]);
+  const chartType = prefs.type;
+
+  const ground = v.next?.h ?? null;
+  const restOnly = (k: string) => filter.rest.length === 1 && filter.rest[0] === k;
+  const quick = [
+    { key: "home", label: "Home", on: filter.location === "home", toggle: () => v.patch({ location: filter.location === "home" ? null : "home" }) },
+    { key: "away", label: "Away", on: filter.location === "away", toggle: () => v.patch({ location: filter.location === "away" ? null : "away" }) },
+    ...(ground != null ? [{ key: "ground", label: `At ${v.asTeam(ground).abbr}`, on: filter.ground === ground, toggle: () => v.patch({ ground: filter.ground === ground ? null : ground }) }] : []),
+    { key: "start", label: "Started", on: filter.role === "start", toggle: () => v.patch({ role: filter.role === "start" ? null : "start" }) },
+    { key: "60", label: "60+ min", on: filter.minMin === 60, toggle: () => v.patch({ minMin: filter.minMin === 60 ? null : 60 }) },
+    { key: "short", label: "2-3 days rest", on: restOnly("short"), toggle: () => v.patch({ rest: restOnly("short") ? [] : ["short"] }) },
+    { key: "long", label: "6+ days rest", on: restOnly("long"), toggle: () => v.patch({ rest: restOnly("long") ? [] : ["long"] }) },
+    { key: "day", label: "Day", on: filter.ko === "day", toggle: () => v.patch({ ko: filter.ko === "day" ? null : "day" }) },
+    { key: "night", label: "Night", on: filter.ko === "night", toggle: () => v.patch({ ko: filter.ko === "night" ? null : "night" }) },
+  ];
+  // Active filters the quick row does not show.
+  const chips: { key: string; label: string; clear: () => void }[] = [
+    ...(filter.opp != null ? [{ key: "opp", label: `v ${v.asTeam(filter.opp).abbr}`, clear: () => v.patch({ opp: null }) }] : []),
+    ...(filter.ground != null && filter.ground !== ground ? [{ key: "g", label: `At ${v.asTeam(filter.ground).abbr}`, clear: () => v.patch({ ground: null }) }] : []),
+    ...(filter.tiers.length ? [{ key: "tier", label: `${filter.tiers.map((t) => t[0].toUpperCase() + t.slice(1)).join(", ")} defences`, clear: () => v.patch({ tiers: [] }) }] : []),
+    ...(filter.rest.length && !restOnly("short") && !restOnly("long") ? [{ key: "rest", label: `Rest ${filter.rest.map((k) => REST.find((r) => r.value === k)!.label).join(", ")}`, clear: () => v.patch({ rest: [] }) }] : []),
+    ...(filter.comp ? [{ key: "comp", label: filter.comp === "europe" ? "Europe only" : "League only", clear: () => v.patch({ comp: null }) }] : []),
+    ...(filter.result ? [{ key: "res", label: { W: "Wins", D: "Draws", L: "Losses" }[filter.result], clear: () => v.patch({ result: null }) }] : []),
+    ...(filter.role === "sub" ? [{ key: "sub", label: "Off the bench", clear: () => v.patch({ role: null }) }] : []),
+    ...(filter.minMin != null && filter.minMin !== 60 ? [{ key: "min", label: `${filter.minMin}+ min`, clear: () => v.patch({ minMin: null }) }] : []),
+    ...filter.with.map((id) => ({ key: `w${id}`, label: `With ${v.name(id)}`, clear: () => v.patch({ with: filter.with.filter((x) => x !== id) }) })),
+    ...filter.without.map((id) => ({ key: `o${id}`, label: `Without ${v.name(id)}`, clear: () => v.patch({ without: filter.without.filter((x) => x !== id) }) })),
+  ];
+  const activeN = chips.length + quick.filter((q) => q.on).length;
+
+  // Hit rate for each range under the other filters, at this line and side. Tap to switch.
+  const tiles = useMemo(() => RANGES.map((r) => {
+    const vals = applyFilter(v.all, filter, v.ctx, r.value).games.map((g) => g.stats[stat.key]);
+    const s = summarise(vals, line);
+    const h = side === "over" ? s.hits : s.n - s.hits;
+    return { ...r, n: s.n, h, rate: s.n ? h / s.n : 0 };
+  }), [v.all, v.ctx, filter, stat.key, line, side]);
+
+  const chronological = useMemo(() => games.slice().reverse(), [games]);
+  const selected = sel !== null && sel < chronological.length ? chronological[sel] : null;
+  const overlayOn = chartType !== "dist" && overlays.length > 0;
+  const defOn = prefs.def && chartType !== "dist";
+  const posName = POSITIONS.find((p) => p.key === v.pos)?.plural ?? "players";
+  const nextDef = v.next && v.nextOpp != null ? v.def(v.nextOpp, v.next.l) : null;
+  const label = (s: "over" | "under") => (s === "over" ? "Over" : "Under");
+  const good = (x: number) => (side === "over" ? x > 0 : x < 0);
+  const mins = games.reduce((a, g) => a + g.min, 0);
+  const per90 = mins ? (values.reduce((a, b) => a + b, 0) / mins) * 90 : 0;
+
+  return (
+    <div className="space-y-3">
+      {/* Pick: side, line, price */}
+      <section className={PANEL + " p-3.5"}>
+        <div className="flex items-center justify-between gap-2">
+          <SideSwitch />
+          <PriceTag />
+        </div>
+        <div className="mt-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+          <div>
+            <div className="text-xs text-ink-3">{label(side)} <Num>{formatLine(line)}</Num> {stat.short}</div>
+            <div className="flex items-baseline gap-2">
+              <span className={cn("text-3xl", !sum.n ? "text-ink" : rate >= 0.6 ? "text-pos" : rate <= 0.4 ? "text-neg" : "text-ink")}>
+                <Num>{sum.n ? `${Math.round(rate * 100)}%` : "-"}</Num>
+              </span>
+              <span className="text-sm text-ink-2"><Num>{`${sideHits}/${sum.n}`}</Num></span>
+            </div>
+          </div>
+          <LineStepper />
+        </div>
+        <MatchupStrip />
+      </section>
+
+      {/* Chart */}
+      <section className={PANEL}>
+        <div className="no-scrollbar flex gap-1.5 overflow-x-auto px-3.5 pt-3" role="tablist" aria-label="Range">
+          {tiles.map((t) => {
+            const on = filter.range === t.value;
+            return (
+              <button
+                key={t.value}
+                role="tab"
+                aria-selected={on}
+                onClick={() => v.patch({ range: t.value })}
+                className={cn("flex min-w-[54px] shrink-0 flex-col items-start rounded-[6px] border px-2 py-1 text-left transition-colors", on ? "border-accent bg-accent-soft" : "border-line-2 hover:border-ink-3")}
+              >
+                <span className={cn("text-[10px]", on ? "text-accent" : "text-ink-3")}>{t.label}</span>
+                <span className={cn("text-sm", !t.n ? "text-ink-3" : t.rate >= 0.6 ? "text-pos" : t.rate <= 0.4 ? "text-neg" : "text-ink")}>
+                  <Num>{t.n ? `${Math.round(t.rate * 100)}%` : "-"}</Num>
+                </span>
+                <span className="text-[9px] text-ink-3"><Num>{`${t.h}/${t.n}`}</Num></span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex items-center gap-1.5 px-3.5 pt-2.5">
+          <button onClick={onOpenFilters} className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-line-2 px-2.5 text-xs text-ink hover:border-accent">
+            <SlidersHorizontal size={14} /> Filters{activeN ? <span className="text-accent">{activeN}</span> : null}
+          </button>
+          <span className="text-xs whitespace-nowrap text-ink-3"><Num>{`${games.length}/${pool.length}`}</Num>{prefs.def ? "" : " games"}</span>
+          <div className="ml-auto flex items-center gap-1.5">
+            {chartType !== "dist" && (
+              <button
+                onClick={() => prefs.set({ def: !prefs.def })}
+                aria-pressed={prefs.def}
+                aria-label="Show opponents' defence on the chart"
+                className={cn("inline-flex h-8 items-center gap-1 rounded-[6px] border px-2 text-xs transition-colors", prefs.def ? "border-yellow bg-yellow-soft text-yellow" : "border-line-2 text-ink-2 hover:text-ink")}
+              >
+                <Shield size={13} /> Def
+              </button>
+            )}
+            <button
+              onClick={() => setOptions(!options)}
+              aria-expanded={options}
+              aria-label="Chart overlays"
+              className={cn("inline-flex h-8 w-8 items-center justify-center rounded-[6px] border transition-colors", options || overlayOn ? "border-accent text-accent" : "border-line-2 text-ink-2 hover:text-ink")}
+            >
+              <Layers size={14} />
+            </button>
+            <Segmented
+              size="sm"
+              value={chartType}
+              onChange={(t: ChartType) => prefs.set({ type: t })}
+              options={[
+                { value: "bar", label: <span aria-label="Bar chart"><BarChart3 size={13} /></span> },
+                { value: "line", label: <span aria-label="Line chart"><LineChart size={13} /></span> },
+                { value: "dist", label: <span aria-label="Distribution"><Sigma size={13} /></span> },
+              ]}
+            />
+          </div>
+        </div>
+
+        <div className="no-scrollbar mt-2 flex gap-1.5 overflow-x-auto px-3.5" role="group" aria-label="Quick filters">
+          {quick.map((q) => (
+            <button
+              key={q.key}
+              onClick={q.toggle}
+              aria-pressed={q.on}
+              className={cn("h-7 shrink-0 rounded-full border px-2.5 text-xs transition-colors", q.on ? "border-accent bg-accent-soft text-accent" : "border-line-2 text-ink-2 hover:text-ink")}
+            >
+              {q.label}
+            </button>
+          ))}
+        </div>
+
+        {chips.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1.5 px-3.5">
+            {chips.map((c) => (
+              <button key={c.key} onClick={c.clear} className="inline-flex h-7 items-center gap-1 rounded-[6px] bg-accent-soft px-2 text-xs text-accent">
+                {c.label} <X size={12} />
+              </button>
+            ))}
+            <button onClick={v.reset} className="h-7 px-1.5 text-xs text-ink-3 underline-offset-2 hover:text-ink hover:underline">Reset all</button>
+          </div>
+        )}
+
+        {options && chartType !== "dist" && (
+          <div className="anim-fade mx-3.5 mt-2.5 rounded-lg bg-card-2 p-2.5">
+            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
+              <span className="w-14 shrink-0 text-[11px] text-ink-3">Overlay</span>
+              {OVERLAYS.map((o, i) => {
+                const on = overlays.includes(o.key);
+                return (
+                  <button
+                    key={o.key}
+                    onClick={() => setOverlays(on ? overlays.filter((x) => x !== o.key) : [...overlays, o.key])}
+                    aria-pressed={on}
+                    className={cn("inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[6px] border px-2 text-[11px] transition-colors", on ? "border-line-2 bg-card-3 text-ink" : "border-line text-ink-3 hover:text-ink-2")}
+                  >
+                    <svg width="14" height="4" aria-hidden><line x1="0" y1="2" x2="14" y2="2" stroke="currentColor" strokeWidth="1.5" strokeDasharray={DASH[i]} /></svg>
+                    {o.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <div className="px-3.5 pt-3 pb-3.5">
+          {games.length === 0 ? (
+            <div className="flex h-[220px] flex-col items-center justify-center rounded-md border border-dashed border-line-2 text-center">
+              <p className="text-sm text-ink">No games match these filters</p>
+              <button onClick={v.reset} className="mt-3 h-8 rounded-[6px] border border-line-2 px-3 text-xs text-ink hover:border-accent">Reset filters</button>
+            </div>
+          ) : chartType === "dist" ? (
+            <Distribution values={values} />
+          ) : (
+            <BarChart
+              bars={chronological.map((g) => {
+                const val = g.stats[stat.key];
+                const t = v.asTeam(g.opp);
+                return {
+                  key: String(g.match), value: val, date: new Date(g.t * 1000).toISOString(), opp: t, home: g.home, outline: g.opp === v.nextOpp,
+                  title: `${shortDate(new Date(g.t * 1000).toISOString(), tz)} ${g.home ? "v" : "@"} ${t.name}: ${val} ${stat.short} in ${g.min} min`,
+                };
+              })}
+              line={line}
+              onLine={v.setLine}
+              maxLine={stat.max}
+              type={chartType}
+              height={PLOT_H}
+              avg={sum.avg}
+              selected={sel}
+              onSelect={setSel}
+              layers={overlayOn || defOn ? () => [
+                ...(defOn ? [
+                  <polyline
+                    key="def"
+                    fill="none"
+                    style={{ stroke: "var(--yellow)" }}
+                    strokeWidth="2.5"
+                    strokeLinejoin="round"
+                    vectorEffect="non-scaling-stroke"
+                    points={chronological.map((g, i) => `${i + 0.5},${97 - (v.def(g.opp, g.league)?.y ?? 0.5) * 94}`).join(" ")}
+                  />,
+                ] : []),
+                ...(overlayOn ? overlays.map((o) => {
+                  const ov = chronological.map((g) => (o === "min" ? g.min : g.stats[o]));
+                  const top = o === "min" ? 100 : Math.max(0.5, ...ov) * 1.1;
+                  return (
+                    <polyline
+                      key={o}
+                      fill="none"
+                      style={{ stroke: "var(--text)" }}
+                      strokeOpacity="0.75"
+                      strokeWidth="1.5"
+                      strokeDasharray={DASH[OVERLAYS.findIndex((x) => x.key === o)]}
+                      vectorEffect="non-scaling-stroke"
+                      points={ov.map((x, i) => `${i + 0.5},${100 - (x / top) * 100}`).join(" ")}
+                    />
+                  );
+                }) : []),
+              ] : undefined}
+            />
+          )}
+          {defOn && games.length > 0 && (
+            <p className="mt-2 flex items-start gap-2 text-[11px] leading-snug text-ink-3">
+              <span aria-hidden className="mt-1.5 h-0.5 w-4 shrink-0 rounded-full bg-yellow" />
+              <span>
+                Def: what each opponent allows {posName} in {stat.label.toLowerCase()} in that competition. Bottom is the toughest defence, top the softest.
+                {nextDef && v.nextOpp != null ? <> {v.asTeam(v.nextOpp).abbr} allows <Num className="text-ink-2">{nextDef.allowed.toFixed(2)}</Num> a game, <span className="text-ink-2">{rankWords(nextDef.rank, nextDef.n)}</span>.</> : null}
+              </span>
+            </p>
+          )}
+          {selected && <GameDetail g={selected} onClose={() => setSel(null)} />}
+        </div>
+        <div className="px-3.5 pb-3.5">
+          <dl className="grid grid-cols-4 gap-px overflow-hidden rounded-md border border-line bg-line text-center">
+            <Stat k="Average" v={sum.n ? sum.avg.toFixed(2) : "-"} />
+            <Stat k="Per 90" v={sum.n ? per90.toFixed(2) : "-"} />
+            <Stat k="Avg v line" v={sum.n ? signed(sum.avg - line, 2) : "-"} tone={!sum.n ? "" : good(sum.avg - line) ? "text-pos" : "text-neg"} />
+            <Stat k="Streak" v={sum.streak ? `${sum.streak.count} ${sum.streak.side === "over" ? "over" : "under"}${sum.streak.count === 1 ? "" : "s"}` : "-"} tone={!sum.streak ? "" : sum.streak.side === side ? "text-pos" : "text-neg"} />
+          </dl>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/** Over/under switch, shared with the rest of the app. */
+function SideSwitch() {
+  const v = useSv();
+  return (
+    <div role="radiogroup" aria-label="Side" className="inline-flex rounded-full border border-line-2 bg-card p-0.5">
+      {(["over", "under"] as const).map((s) => (
+        <button
+          key={s}
+          role="radio"
+          aria-checked={v.side === s}
+          onClick={() => v.setSide(s)}
+          className={cn("h-8 rounded-full px-3.5 text-xs transition-colors duration-150", v.side === s ? (s === "over" ? "bg-pos text-bg" : "bg-neg text-bg") : "text-ink-3 hover:text-ink")}
+        >
+          {s === "over" ? "Over" : "Under"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** The model's fair price for the side on screen, in his next match. */
+function PriceTag() {
+  const v = useSv();
+  const fmt = useSettings((s) => s.oddsFormat);
+  if (v.pOver == null) return <span className="text-right text-[11px] leading-tight text-ink-3">No price:<br />not expected to play</span>;
+  const p = v.side === "over" ? v.pOver : 1 - v.pOver;
+  return (
+    <div className="text-right leading-tight">
+      <div className={cn("text-base", v.side === "over" ? "text-pos" : "text-neg")}><Num>{p > 0.001 ? formatOdds(1 / p, fmt) : "-"}</Num></div>
+      <div className="text-[10px] text-ink-3"><Num>{`fair · ${Math.round(p * 100)}%`}</Num></div>
+    </div>
+  );
+}
+
+function LineStepper() {
+  const v = useSv();
+  const changed = v.line !== v.defaultLine;
+  return (
+    <div className="flex items-center gap-1" aria-label="Line">
+      <button onClick={() => v.setLine(v.line - 1)} disabled={v.line <= 0.5} aria-label="Lower line" className="flex h-9 w-9 items-center justify-center rounded-[6px] border border-line-2 text-ink hover:border-accent disabled:opacity-30">
+        <Minus size={14} />
+      </button>
+      <span className={cn("w-12 text-center text-lg", changed ? "text-accent" : "text-ink")}><Num>{formatLine(v.line)}</Num></span>
+      <button onClick={() => v.setLine(v.line + 1)} disabled={v.line >= v.stat.max} aria-label="Raise line" className="flex h-9 w-9 items-center justify-center rounded-[6px] border border-line-2 text-ink hover:border-accent disabled:opacity-30">
+        <Plus size={14} />
+      </button>
+      <button onClick={() => v.setLine(v.defaultLine)} disabled={!changed} aria-label="Back to the usual line" title="Back to the usual line" className="ml-0.5 flex h-9 w-8 items-center justify-center rounded-[6px] text-ink-3 hover:text-ink disabled:opacity-30">
+        <RotateCcw size={14} />
+      </button>
+    </div>
+  );
+}
+
+/** Next match, and how the opponent defends this stat against his position in that competition. */
+function MatchupStrip() {
+  const v = useSv();
+  const tz = useTimeZone();
+  const f = v.next;
+  if (!f || v.nextOpp == null) return <p className="mt-3 rounded-lg bg-card-2 px-3 py-2.5 text-xs text-ink-3">No match for his club in the next week.</p>;
+  const opp = v.asTeam(v.nextOpp);
+  const d = v.def(v.nextOpp, f.l);
+  const posName = POSITIONS.find((p) => p.key === v.pos)?.plural ?? "players";
+  const tier = d ? tierOf(d.rank, d.n) : "middle";
+  const helps = v.side === "over" ? tier === "soft" : tier === "tough";
+  const hurts = v.side === "over" ? tier === "tough" : tier === "soft";
+  const verdict = helps ? `Good spot for the ${v.side}` : hurts ? `Works against the ${v.side}` : "Neutral matchup";
+  const vs = d ? Math.round(d.vsLeague * 100) : null;
+  const home = f.h === v.team;
+  return (
+    <div className="mt-3 rounded-lg bg-card-2 px-3 py-2.5">
+      <Link to={`/soccer/match/${f.id}?tab=players&stat=${v.stat.key}&line=${v.line}`} className="flex items-center gap-2 hover:text-accent">
+        <TeamLogo team={opp} size={18} />
+        <span className="min-w-0 flex-1 truncate text-sm text-ink">{home ? "v" : "@"} {opp.name}</span>
+        <span className="shrink-0 text-[11px] text-ink-3">{tipOff(new Date(f.t * 1000).toISOString(), tz)}</span>
+        {d && (
+          <span className={cn("inline-flex h-6 shrink-0 items-center rounded-[5px] px-2 text-[10px] tracking-[0.08em]", tier === "tough" ? "bg-neg-soft text-neg" : tier === "soft" ? "bg-pos-soft text-pos" : "bg-card-3 text-ink-2")}>
+            {tier.toUpperCase()}
+          </span>
+        )}
+      </Link>
+      <p className="mt-1.5 text-xs text-ink-2">
+        {d ? <>Allows <Num>{d.allowed.toFixed(2)}</Num> {v.stat.label.toLowerCase()} to {posName} a game{vs ? <>, <span className={vs > 0 ? "text-pos" : "text-neg"}><Num>{`${Math.abs(vs)}%`}</Num> {vs > 0 ? "more" : "less"}</span> than average</> : null}. <span className="text-ink-3">{rankWords(d.rank, d.n)}.</span>{" "}</> : <span className="text-ink-3">Not enough games in this competition to rank them. </span>}
+        <span className={helps ? "text-pos" : hurts ? "text-neg" : "text-ink-2"}>{verdict}.</span>
+      </p>
+      {v.prop && <p className="mt-1 text-[11px] text-ink-3">Model: about <Num>{`${Math.round(v.prop.expMin)}'`}</Num> and <Num>{v.prop.mean.toFixed(2)}</Num> {v.stat.short.toLowerCase()} expected.</p>}
+    </div>
+  );
+}
+
+function GameDetail({ g, onClose }: { g: Game; onClose: () => void }) {
+  const v = useSv();
+  const tz = useTimeZone();
+  const value = g.stats[v.stat.key];
+  const sd = value > v.line ? "over" : "under";
+  const d = v.def(g.opp, g.league);
+  const lg = v.w.league.get(g.league);
+  return (
+    <div className="anim-fade mt-3 rounded-md bg-card-2 px-3 py-2.5">
+      <div className="flex items-center gap-2">
+        <TeamLogo team={v.asTeam(g.opp)} size={20} />
+        <span className="min-w-0 truncate text-sm text-ink">{g.home ? "v" : "@"} {v.asTeam(g.opp).name} · {shortDate(new Date(g.t * 1000).toISOString(), tz)}</span>
+        <span className={cn("shrink-0 rounded-[4px] px-1.5 text-[10px] leading-5", g.result === "W" ? "bg-pos-soft text-pos" : g.result === "L" ? "bg-neg-soft text-neg" : "bg-card-3 text-ink-2")}>{g.result} <Num>{`${g.gf}-${g.gaa}`}</Num></span>
+        <button onClick={onClose} aria-label="Close" className="ml-auto text-ink-3 hover:text-ink"><X size={14} /></button>
+      </div>
+      <div className="mt-2 grid grid-cols-4 gap-y-1.5 text-xs sm:grid-cols-8">
+        <Cell k={v.stat.short} val={formatLine(value)} tone={TEXT[sd]} />
+        <Cell k="Min" val={`${g.min}'`} />
+        <Cell k="Role" val={g.started ? "Start" : "Bench"} />
+        <Cell k="Shots" val={`${g.stats.shots} (${g.stats.sot})`} />
+        <Cell k="xG" val={g.stats.xg.toFixed(2)} />
+        <Cell k="Opp rank" val={d ? `${d.rank}/${d.n}` : "-"} />
+        <Cell k="Rest" val={g.rest == null ? "-" : `${g.rest}d`} />
+        <Cell k="Kick-off" val={g.hour >= NIGHT_FROM ? "Night" : "Day"} />
+      </div>
+      <p className="mt-1.5 text-[10px] text-ink-3">{lg?.name}{EUROPE.has(g.league) ? "" : ""}</p>
+    </div>
+  );
+}
+
+function Stat({ k, v, tone }: { k: string; v: string; tone?: string }) {
+  return (
+    <div className="bg-card px-1 py-2">
+      <dt className="text-[10px] text-ink-3">{k}</dt>
+      <dd className={cn("mt-0.5 text-sm", tone || "text-ink")}><Num>{v}</Num></dd>
+    </div>
+  );
+}
+
+function Cell({ k, val, tone }: { k: string; val: string; tone?: string }) {
+  return (
+    <div>
+      <div className="text-[10px] text-ink-3">{k}</div>
+      <div className={tone ?? "text-ink"}><Num>{val}</Num></div>
+    </div>
+  );
+}
+
+/** How often each count happened, with the line between. */
+function Distribution({ values }: { values: number[] }) {
+  const v = useSv();
+  const hi = Math.max(Math.ceil(v.line), ...values);
+  const buckets = Array.from({ length: hi + 1 }, (_, k) => ({ k, n: values.filter((x) => x === k).length }));
+  const top = Math.max(1, ...buckets.map((b) => b.n));
+  const linePos = ((v.line + 0.5) / buckets.length) * 100;
+  return (
+    <div>
+      <div className="relative flex items-end gap-[3px]" style={{ height: PLOT_H }}>
+        {buckets.map((b) => {
+          const s = b.k > v.line ? "over" : "under";
+          return (
+            <div key={b.k} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end">
+              {b.n > 0 && <span className={cn("mb-0.5 text-[10px] leading-3", TEXT[s])}><Num>{String(b.n)}</Num></span>}
+              <span className={cn("w-full rounded-[2px]", b.n ? (s === "over" ? "bg-pos" : "bg-neg") : "bg-card-2")} style={{ height: `${Math.max(1.5, (b.n / top) * 88)}%` }} />
+            </div>
+          );
+        })}
+        <div className="pointer-events-none absolute inset-y-0 z-10 border-l border-dashed border-accent" style={{ left: `${linePos}%` }}>
+          <span className="absolute -top-1 left-1 bg-card px-1 text-[10px] leading-4 text-accent"><Num>{formatLine(v.line)}</Num></span>
+        </div>
+      </div>
+      <div className="mt-1.5 flex gap-[3px]">
+        {buckets.map((b) => <div key={b.k} className="min-w-0 flex-1 text-center text-[9px] text-ink-3"><Num>{String(b.k)}</Num></div>)}
+      </div>
+    </div>
+  );
+}
