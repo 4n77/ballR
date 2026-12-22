@@ -13,9 +13,10 @@ import { Overview } from "./match/Overview";
 import { Markets } from "./match/Markets";
 import { Players } from "./match/Players";
 import { LiveDot, LiveTab } from "./match/Live";
+import { Lineups } from "./match/Lineups";
 import { AWAY_C, HOME_C, pctS } from "./match/parts";
 
-type Tab = "overview" | "markets" | "players" | "live";
+type Tab = "overview" | "markets" | "players" | "lineups" | "live";
 type TableRow = [number, number, number, number, number, number, number, number, number, number, number, string];
 
 export function MatchPage() {
@@ -73,15 +74,15 @@ export function MatchPage() {
       <WinBar w={w} f={f} m={m} />
 
       <div className="no-scrollbar mx-3 mb-3 flex gap-1.5 overflow-x-auto">
-        {(["overview", "markets", "players", "live"] as Tab[]).map((t) => (
+        {(["overview", "markets", "players", "lineups", "live"] as Tab[]).map((t) => (
           <button key={t} onClick={() => set({ tab: t })} aria-pressed={tab === t}
             className={cn(
-              "inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg border px-2 text-sm whitespace-nowrap transition-colors",
+              "inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg border px-1.5 text-xs whitespace-nowrap transition-colors sm:px-2 sm:text-sm",
               tab === t ? (t === "live" ? "border-neg bg-neg-soft text-neg" : "border-accent bg-accent-soft text-accent") : t === "live" && isLive ? "border-neg/60 bg-card text-neg" : "border-line bg-card text-ink-2 hover:border-line-2",
             )}>
             {t === "live" && isLive && <LiveDot />}
-            <span className="sm:hidden">{{ overview: "Overview", markets: "Markets", players: "Props", live: "Live" }[t]}</span>
-            <span className="hidden sm:inline">{{ overview: "Overview", markets: "Match markets", players: "Player props", live: "Live" }[t]}</span>
+            <span className="sm:hidden">{{ overview: "Overview", markets: "Markets", players: "Props", lineups: "Lineups", live: "Live" }[t]}</span>
+            <span className="hidden sm:inline">{{ overview: "Overview", markets: "Match markets", players: "Player props", lineups: "Lineups", live: "Live" }[t]}</span>
           </button>
         ))}
       </div>
@@ -89,6 +90,7 @@ export function MatchPage() {
       {tab === "overview" && <Overview w={w} f={f} m={m} />}
       {tab === "markets" && <Markets w={w} f={f} m={m} group={q.get("m") === "all" ? null : ((q.get("m") as MarketGroup) ?? "Result")} onGroup={(g) => set({ m: g ?? "all" })} />}
       {tab === "players" && <Players w={w} f={f} stat={(q.get("stat") as PlayerStatKey) ?? "goals"} line={q.get("line") ? Number(q.get("line")) : null} onPick={(s, l) => set({ stat: s, line: l == null ? null : String(l) })} />}
+      {tab === "lineups" && <Lineups w={w} f={f} />}
       {tab === "live" && <LiveTab w={w} f={f} m={m} />}
     </div>
   );

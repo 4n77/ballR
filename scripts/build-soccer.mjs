@@ -282,6 +282,7 @@ const out = await pool(fixtures, 6, async ({ e, l }) => {
     st: lu.lineup_status,
     h: (lu.lineups.home?.players ?? []).map((p) => p.id),
     a: (lu.lineups.away?.players ?? []).map((p) => p.id),
+    fm: [lu.lineups.home?.formation ?? null, lu.lineups.away?.formation ?? null],
     out: (lu.unavailable_players ? [...(lu.unavailable_players.home ?? []), ...(lu.unavailable_players.away ?? [])] : []).map((p) => p.id ?? p.player_id).filter(Boolean),
   } : null;
   return {

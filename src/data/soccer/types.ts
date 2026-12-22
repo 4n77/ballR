@@ -36,7 +36,8 @@ export interface RawFixture {
   pred: { p: [number, number, number]; xg: [number, number] } | null;
   /** market -> outcome key ("HOME", "over@2.5") -> [best price, best bookmaker, median price, books] */
   odds: Record<string, Record<string, [number, string, number, number]>>;
-  lineup: { st: string; h: number[]; a: number[]; out: number[] } | null;
+  /** Lineups from the feed inside three days of kick-off; fm is each side's formation. */
+  lineup: { st: string; h: number[]; a: number[]; out: number[]; fm?: [string | null, string | null] } | null;
   /** Head to head, oriented to this fixture's home side: wins [home, draws, away], goals, recent [t, home, away, hs, as]. */
   h2h?: { n: number; w: [number, number, number]; g: [number, number]; recent: [number, number, number, number, number][] } | null;
 }
