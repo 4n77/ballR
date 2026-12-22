@@ -14,7 +14,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode; resetKey: st
       <div className="mx-auto max-w-md px-4 py-16 text-center">
         <div className="text-3xl">⚠️</div>
         <h1 className="mt-2 text-lg text-ink">This page hit a problem</h1>
-        <p className="mt-1 text-sm text-ink-3">The rest of ballR still works. Go back or pick another page.</p>
+        <p className="mt-1 text-sm text-ink-3">The rest of runthestats still works. Go back or pick another page.</p>
         <button onClick={() => history.back()} className="mt-4 h-10 rounded-lg border border-line bg-card px-4 text-sm text-ink hover:border-line-2">Go back</button>
       </div>
     );

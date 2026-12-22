@@ -102,7 +102,7 @@ export function Settings() {
       </Group>
 
       <p className="px-1 text-sm text-ink-3">
-        ballR is a research tool. It does not take bets. If gambling stops being fun, contact Gambling Help Online on 1800 858 858.
+        runthestats is a research tool. It does not take bets. If gambling stops being fun, contact Gambling Help Online on 1800 858 858.
       </p>
     </div>
   );

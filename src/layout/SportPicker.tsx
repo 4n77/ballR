@@ -18,7 +18,7 @@ export function SportPicker() {
   const setSport = useSettings((s) => s.setSport);
   const nav = useNavigate();
   return (
-    <Sheet open={open} onClose={close} title="Choose a sport" subtitle="More sports are on the way.">
+    <Sheet open={open} onClose={close} title="Choose a sport" subtitle="More sports are on the way." size="lg">
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {ORDERED.map((s) => {
           if (s.status === "external" && s.href) return <ExternalSport key={s.id} s={s} onGo={close} />;
@@ -38,7 +38,7 @@ export function SportPicker() {
                 !live && !s.starts && "opacity-45",
               )}
             >
-              <span className="flex items-center justify-between gap-2"><span className={cn("min-w-0 truncate text-ink", s.short.length > 8 ? "text-sm tracking-tight" : "text-lg")}>{s.short}</span><span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center overflow-hidden"><SportLogo sport={s} size={26} /></span></span>
+              <span className="flex items-center justify-between gap-2"><span className={cn("min-w-0 truncate text-ink", s.short.length > 8 ? "text-sm tracking-tight sm:text-lg sm:tracking-normal" : "text-lg")}>{s.short}</span><span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center overflow-hidden"><SportLogo sport={s} size={26} /></span></span>
               <span className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-1">
                 <span className="text-[11px] leading-tight text-ink-3">{s.name}</span>
                 {live && s.beta ? (
@@ -65,7 +65,7 @@ export function SportPicker() {
 
 /**
  * A sport that lives on a sister site with its own subscription. Styled as a way out, not a tab:
- * its brand, the arrow, and "Take me to" make clear it leaves ballR.
+ * its brand, the arrow, and "Take me to" make clear it leaves runthestats.
  */
 function ExternalSport({ s, onGo }: { s: (typeof SPORTS)[number]; onGo: () => void }) {
   return (

@@ -16,7 +16,7 @@ const BASKET_WEB: Record<string, string[]> = {
   F: ["pts", "reb", "ast", "fg3m", "stl", "blk"],
   C: ["pts", "reb", "ast", "blk", "fgm", "ftm"],
 };
-const LONG: Record<string, string> = {
+export const LONG: Record<string, string> = {
   pts: "Points", reb: "Rebounds", ast: "Assists", fg3m: "Threes", stl: "Steals", blk: "Blocks", tov: "Turnovers", ftm: "Free throws", fgm: "Field goals", pf: "Fouls",
   fpts: "Fantasy pts", pyd: "Pass yards", ptd: "Pass TDs", cmp: "Completions", att: "Attempts", int: "INT", sk: "Sacks", ryd: "Rush yards", car: "Carries",
   tgt: "Targets", rec: "Receptions", recyd: "Rec yards", td: "TDs", dsk: "Sacks", qbh: "QB hits",

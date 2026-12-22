@@ -10,6 +10,9 @@ import { useAdapter, useAsync, useSlate } from "@/data/hooks";
 import { cn } from "@/lib/cn";
 import { ordinal } from "@/lib/format";
 import type { DvpGroupBy, DvpTeamRow } from "@/data/types";
+import { DvpWeb } from "./DvpWeb";
+import { DvpGamesSheet } from "./DvpGamesSheet";
+import { LONG } from "@/features/player/sections/Defense";
 
 type Window = "szn" | "l10" | "l5";
 
@@ -46,7 +49,10 @@ export function DvpPage() {
   }, [rows.data, sort, onlyTonight, tonight, slate]);
 
   const [radarTeam, setRadarTeam] = useState<string | null>(null);
-  const [radarStats, setRadarStats] = useState<string[]>(() => (nfl ? adapter.radarStats : ["pts", "reb", "ast", ...adapter.radarStats]).filter((k, i, a) => a.indexOf(k) === i).slice(0, 6));
+  // The games behind a row, in a popup: which team, and the column tapped.
+  const [sheet, setSheet] = useState<{ team: string; focus: string | null } | null>(null);
+  const sheetGames = useAsync(() => (sheet && adapter.getDvpGames ? adapter.getDvpGames(by, g, sheet.team, win) : Promise.resolve(null)), [sheet?.team, by, g, win, adapter.sport]);
+  const openSheet = (team: string, focus: string | null) => { setRadarTeam(team); setSheet({ team, focus }); };
   const rt = radarTeam && rows.data?.some((r) => r.teamId === radarTeam) ? radarTeam : sorted[0]?.teamId;
   const radarRow = rows.data?.find((r) => r.teamId === rt);
   const label = groups.find((x) => x.key === g)?.label ?? g;
@@ -121,7 +127,7 @@ export function DvpPage() {
                 {sorted.map((r) => {
                   const t = slate?.teams[r.teamId];
                   return (
-                    <tr key={r.teamId} onClick={() => setRadarTeam(r.teamId)} className={cn("cursor-pointer border-b border-line hover:bg-card", rt === r.teamId && "bg-card")}>
+                    <tr key={r.teamId} onClick={() => openSheet(r.teamId, null)} className={cn("cursor-pointer border-b border-line hover:bg-card", rt === r.teamId && "bg-card")}>
                       <td className="sticky left-0 z-10 bg-bg py-2 pr-2 pl-4">
                         <span className="flex items-center gap-2">
                           <TeamLogo team={t} size={20} />
@@ -134,7 +140,7 @@ export function DvpPage() {
                       {cols.map((s) => {
                         const c = r.stats[s.key];
                         return (
-                          <td key={s.key} className="px-1 py-1 text-right">
+                          <td key={s.key} className="px-1 py-1 text-right" onClick={(e) => { e.stopPropagation(); openSheet(r.teamId, s.key); }}>
                             <span className="block rounded-[4px] px-1.5 py-1 text-ink" style={heat(c.rank)} title={`${ordinal(c.rank)} of ${leagueTeams}`}>
                               <Num>{c.allowed.toFixed(1)}</Num>
                             </span>
@@ -147,74 +153,45 @@ export function DvpPage() {
               </tbody>
             </table>
           </div>
-          <p className="px-4 pt-2 text-xs text-ink-3">Pace: estimated possessions per game over the last 20 games, 1st is fastest. Positions come as G, F or C in this data; there is no PG/SG/SF/PF split.</p>
+          <p className="px-4 pt-2 text-xs text-ink-3">{nfl ? "PA/G: points the defence allows a game, 1st allows the most." : "Pace: estimated possessions per game over the last 20 games, 1st is fastest. Positions come as G, F or C in this data; there is no PG/SG/SF/PF split."} Tap a row or number for the games behind it.</p>
 
           {radarRow && (
-            <section className="mt-8 border-t border-line px-4 pt-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="flex items-center gap-2 text-lg text-ink">
-                  <TeamLogo team={slate?.teams[radarRow.teamId]} size={24} /> {slate?.teams[radarRow.teamId]?.abbr} v {label.toLowerCase()}
-                </h2>
-                <select
-                  aria-label="Team"
-                  value={radarRow.teamId}
-                  onChange={(e) => setRadarTeam(e.target.value)}
-                  className="h-8 rounded-[6px] border border-line-2 bg-card px-2 text-xs text-ink outline-none"
-                >
-                  {(rows.data ?? []).map((r) => <option key={r.teamId} value={r.teamId}>{slate?.teams[r.teamId]?.abbr}</option>)}
-                </select>
-              </div>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {adapter.dvpStats.map((s) => {
-                  const on = radarStats.includes(s.key);
-                  return (
-                    <button
-                      key={s.key}
-                      onClick={() => setRadarStats(on ? (radarStats.length > 3 ? radarStats.filter((k) => k !== s.key) : radarStats) : [...radarStats, s.key])}
-                      aria-pressed={on}
-                      className={cn("h-7 rounded-[6px] border px-2 text-[11px]", on ? "border-line-2 bg-card-3 text-ink" : "border-line text-ink-3 hover:text-ink-2")}
-                    >
-                      {s.label}
-                    </button>
-                  );
-                })}
-              </div>
-              <Radar row={radarRow} stats={radarStats} labels={Object.fromEntries(adapter.dvpStats.map((s) => [s.key, s.label]))} />
-              <p className="text-center text-xs text-ink-3">Further out allows more. The ring is the league middle. Pick 3 or more stats.</p>
-            </section>
+            <DvpWeb
+              title={<><TeamLogo team={slate?.teams[radarRow.teamId]} size={24} /> {slate?.teams[radarRow.teamId]?.abbr} v {label.toLowerCase()}</>}
+              rows={(rows.data ?? []).map((r) => ({ team: r.teamId, stats: r.stats }))}
+              team={radarRow.teamId} onTeam={setRadarTeam}
+              teams={(rows.data ?? []).map((r) => ({ id: r.teamId, label: slate?.teams[r.teamId]?.abbr ?? r.teamId })).sort((a, b) => a.label.localeCompare(b.label))}
+              stats={cols.map((s) => ({ key: s.key, label: s.label, long: LONG[s.key] }))}
+              defaults={cols.slice(0, 6).map((s) => s.key)}
+            />
           )}
+          {sheet && (() => {
+            const row = rows.data?.find((r) => r.teamId === sheet.team);
+            const t = slate?.teams[sheet.team];
+            return (
+              <DvpGamesSheet
+                open onClose={() => setSheet(null)}
+                title={<span className="flex items-center gap-2"><TeamLogo team={t} size={22} /> {t?.abbr} v {label.toLowerCase()}</span>}
+                subtitle={`Every game behind the averages, ${win === "szn" ? "this season" : `last ${win === "l10" ? 10 : 5}`}: the group's total, then each player.`}
+                cols={cols.map((c) => ({ key: c.key, label: c.label }))} focus={sheet.focus}
+                avg={Object.fromEntries(cols.map((c) => [c.key, row?.stats[c.key]?.allowed]))}
+                loading={sheetGames.loading}
+                games={sheetGames.data?.map((x) => {
+                  const o = slate?.teams[x.oppId];
+                  return {
+                    key: x.gameId, date: new Date(x.date).toLocaleDateString("en-AU", { day: "numeric", month: "short" }),
+                    opp: <><span className="text-ink-3">{x.home ? "v" : "@"}</span><TeamLogo team={o} size={16} /><span>{o?.abbr}</span></>, score: x.score,
+                    total: x.total, players: x.players.map((p) => ({ id: p.id, name: p.name, href: `/${adapter.sport}/player/${p.slug ?? p.id}`, stats: p.stats })),
+                  };
+                }) ?? null}
+              />
+            );
+          })()}
           <div className="px-4 pt-6 text-sm">
             <Link to="/props" className="text-accent hover:underline">Back to props</Link>
           </div>
         </>
       )}
     </div>
-  );
-}
-
-function Radar({ row, stats, labels }: { row: DvpTeamRow; stats: string[]; labels: Record<string, string> }) {
-  const size = 340, c = size / 2, R = 110;
-  const pt = (i: number, r: number) => {
-    const a = (Math.PI * 2 * i) / stats.length - Math.PI / 2;
-    return [c + Math.cos(a) * r, c + Math.sin(a) * r];
-  };
-  const val = (k: string) => 0.1 + 0.9 * ((row.stats[k]?.rank ?? 15) - 1) / 29;
-  const poly = stats.map((k, i) => pt(i, val(k) * R).join(",")).join(" ");
-  return (
-    <svg viewBox={`0 0 ${size} ${size}`} className="mx-auto my-2 block w-full max-w-[360px]" role="img" aria-label="Defence radar">
-      {[0.25, 0.5, 0.75, 1].map((f) => (
-        <polygon key={f} points={stats.map((_, i) => pt(i, f * R).join(",")).join(" ")} fill="none" style={{ stroke: "var(--line-2)" }} strokeDasharray={f === 0.5 ? "3 3" : undefined} />
-      ))}
-      {stats.map((_, i) => <line key={i} x1={c} y1={c} x2={pt(i, R)[0]} y2={pt(i, R)[1]} style={{ stroke: "var(--line)" }} />)}
-      <polygon points={poly} style={{ fill: "color-mix(in srgb, var(--accent) 22%, transparent)", stroke: "var(--accent)" }} strokeWidth="1.5" />
-      {stats.map((k, i) => {
-        const [x, y] = pt(i, R + 20);
-        return (
-          <text key={k} x={x} y={y} textAnchor="middle" dominantBaseline="middle" fontSize="10" style={{ fill: "var(--text-2)" }}>
-            {labels[k]} {ordinal(row.stats[k]?.rank ?? 0)}
-          </text>
-        );
-      })}
-    </svg>
   );
 }

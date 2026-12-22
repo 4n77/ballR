@@ -327,6 +327,14 @@ export interface DvpTeamRow {
   stats: Record<string, { allowed: number; rank: number; vsLeague: number }>;
 }
 
+/** One game behind a DvP average: who faced the defence from that group and what each did. */
+export interface DvpGameRow {
+  gameId: string; date: string; oppId: string; home: boolean; score: string;
+  /** The group's totals that game, as summed into the average. */
+  total: Record<string, number>;
+  players: { id: string; name: string; slug?: string; stats: Record<string, number> }[];
+}
+
 export interface Defender {
   playerId: string;
   minutes: number; // per game this season

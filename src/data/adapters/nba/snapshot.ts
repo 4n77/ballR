@@ -10,7 +10,7 @@ import { bySeason, side, verdict, type Impact, type ImpactGame, type MateShift }
  * - Shot locations, play types, tracking data and quarter splits: not shown.
  * - Positions come as G, F or C only.
  */
-import type { StatWebData, WebAxis,
+import type { StatWebData, WebAxis, DvpGameRow,
   Absence, BoxLine, BoxMissing, Defender, GameBox, InjuryHistory, InjuryStint, DepthChart, DepthPlayer, DepthPos, DvpGroupBy, DvpRow, DvpTeamRow, Game, GameLogEntry, MatchupMetric, MatchupStat, GameOdds, Grade, Movement, Player,
   PlayerDetail, Prop, RankingRow, SimilarRow, Slate, StatLine, Team, TeamContext, Trait,
 } from "../../types";
@@ -1350,4 +1350,25 @@ export async function getStatWeb(playerId: string, oppId: string): Promise<StatW
     };
   });
   return { pos, axes, pool: pool.length, teams: teams.length };
+}
+
+/** The games behind one team's DvP row, newest first, in the same window: each opposing player from the group and his line. */
+export async function getDvpGames(by: DvpGroupBy, group: string, teamId: string, window: Window): Promise<DvpGameRow[]> {
+  const w = await world();
+  const n = window === "l10" ? 10 : window === "l5" ? 5 : Infinity;
+  const out: DvpGameRow[] = [];
+  for (const g of w.teamGamesNow[teamId] ?? []) {
+    if (out.length >= n) break;
+    const rows = w.rowsByGame.get(g.gi);
+    if (!rows?.length) continue;
+    const mine = rows.filter((r) => r.team !== teamId && (by === "pos" ? (w.players[r.pid]?.position ?? "F") === group : (w.style[r.pid] ?? "wing") === group));
+    const total: Record<string, number> = {};
+    for (const r of mine) for (const [k, v] of Object.entries(r.stats)) if (typeof v === "number") total[k] = (total[k] ?? 0) + v;
+    out.push({
+      gameId: g.id, date: g.date, oppId: g.opp, home: g.home, score: `${g.ts_}-${g.os}`, total,
+      players: mine.map((r) => ({ id: r.pid, name: w.players[r.pid]?.name ?? r.pid, slug: w.players[r.pid]?.slug, stats: r.stats as Record<string, number> }))
+        .sort((a, b) => (b.stats.min ?? 0) - (a.stats.min ?? 0)),
+    });
+  }
+  return out;
 }

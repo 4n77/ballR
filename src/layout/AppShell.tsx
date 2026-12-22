@@ -120,7 +120,7 @@ export function AppShell() {
           <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4">
             <SportPill />
             <div className="flex flex-1 justify-center md:justify-start md:pl-4">
-              <NavLink to="/" aria-label="ballR home"><Logo /></NavLink>
+              <NavLink to="/" aria-label="runthestats home"><Logo /></NavLink>
             </div>
             <nav className="hidden items-center gap-1 md:flex">
               {nav.map((n) => (

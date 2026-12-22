@@ -42,6 +42,7 @@ function basketball(league: BasketLeague): SportAdapter {
     getDefenseVsPosition: L(data.getDvp),
     getDefenseWindow: L(data.getDvpWindow),
     getDvpTable: L(data.getDvpTable),
+    getDvpGames: L(data.getDvpGames),
     getMatchupStats: async (opp, pos, marketId, pid) => statsFromTable(opp, await table(pos, marketId, pid)),
     getMatchupTable: table,
     getDefenders: L(data.getDefenders),

@@ -4,11 +4,14 @@ import { ArrowDown, ArrowUp } from "lucide-react";
 import { Empty, Num, Segmented, Skeleton } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { ordinal } from "@/lib/format";
-import { DVP_STATS, POSITIONS, dvpTable, type PosKey } from "@/data/nhl/analysis";
+import { DVP_STATS, POSITIONS, dvpGames, dvpTable, type PosKey } from "@/data/nhl/analysis";
+import { DvpGamesSheet } from "@/features/dvp/DvpGamesSheet";
 import { heatN } from "@/features/soccer/SoccerDvp";
 import { Crest, nick, useNhl } from "./common";
+import { DvpWeb } from "@/features/dvp/DvpWeb";
 
 type Win = "szn" | "10" | "5";
+const NHL_LONG: Record<string, string> = { goals: "Goals", assists: "Assists", points: "Points", sog: "Shots on goal", hits: "Hits", blocks: "Blocked shots", ppp: "PP points", fow: "Faceoffs won", ppg: "PP goals", pim: "Penalty mins", saves: "Saves", ga: "Goals against", so: "Shutouts" };
 const SHORT: Record<string, string> = { goals: "G", assists: "A", points: "P", sog: "SOG", hits: "HIT", blocks: "BLK", ppp: "PPP", fow: "FOW", ppg: "PPG", pim: "PIM", saves: "SV", ga: "GA", so: "SO" };
 
 /** What each team allows opposing centres, wingers, defence and goalies, or as a team, per game. */
@@ -18,6 +21,10 @@ export function NhlDvp() {
   const [win, setWin] = useState<Win>("szn");
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 }>({ key: "points", dir: -1 });
   const [onlyNext, setOnlyNext] = useState(false);
+  const [webTeam, setWebTeam] = useState<number | null>(null);
+  const [sheet, setSheet] = useState<{ team: number; focus: string | null } | null>(null);
+  const sheetGames = useMemo(() => (w && sheet ? dvpGames(w, pos, sheet.team, win === "szn" ? null : Number(win)) : null), [w, sheet, pos, win]);
+  const openSheet = (team: number, focus: string | null) => { setWebTeam(team); setSheet({ team, focus }); };
   const stats = DVP_STATS.filter((s) => s.pos.includes(pos));
   const rows = useMemo(() => (w ? dvpTable(w, pos, win === "szn" ? null : Number(win)) : []), [w, pos, win]);
   // Teams with a game in the next two days, and who they play.
@@ -40,6 +47,7 @@ export function NhlDvp() {
   if (error) return <Empty title="Couldn't load the NHL" body={error.message} />;
   if (loading || !w) return <div className="space-y-3 p-4"><Skeleton className="h-10" /><Skeleton className="h-96" /></div>;
   const n = rows.length;
+  const wt = webTeam != null && rows.some((r) => r.team === webTeam) ? webTeam : sorted[0]?.team;
   const posLabel = POSITIONS.find((p) => p.key === pos)!;
   const head = (key: string, text: string) => (
     <th key={key} className="px-1.5 py-2.5 text-right font-normal whitespace-nowrap">
@@ -83,7 +91,7 @@ export function NhlDvp() {
                 {sorted.map((r) => {
                   const nx = playing.get(r.team);
                   return (
-                    <tr key={r.team} className="border-b border-line hover:bg-card">
+                    <tr key={r.team} onClick={() => openSheet(r.team, null)} className={cn("cursor-pointer border-b border-line hover:bg-card", wt === r.team && "bg-card")}>
                       <td className="sticky left-0 z-10 bg-bg py-1.5 pr-2 pl-4">
                         <span className="flex items-center gap-2"><Crest w={w} id={r.team} size={22} /><span className="max-w-[110px] truncate text-sm text-ink sm:max-w-none">{nick(w, r.team)}</span></span>
                       </td>
@@ -92,7 +100,7 @@ export function NhlDvp() {
                       {stats.map((s) => {
                         const c = r.stats[s.key];
                         return (
-                          <td key={s.key} className="px-1 py-1 text-right">
+                          <td key={s.key} className="px-1 py-1 text-right" onClick={(e) => { e.stopPropagation(); openSheet(r.team, s.key); }}>
                             <span className="block rounded-[4px] px-1.5 py-1 text-ink" style={c ? heatN(c.rank, n) : undefined} title={c ? `${ordinal(c.rank)} of ${n}` : ""}>
                               <Num>{c ? c.allowed.toFixed(c.allowed < 10 ? 2 : 1) : "-"}</Num>
                             </span>
@@ -106,8 +114,32 @@ export function NhlDvp() {
             </table>
           </div>
           <p className="px-4 pt-2 pb-6 text-xs text-ink-3">
-            G goals, A assists, P points, SOG shots on goal, HIT hits, BLK blocked shots, PPP power-play points, FOW faceoffs won, PPG power-play goals, PIM penalty minutes, SV saves, GA goals against, SO shutouts, all by the opponents. Wingers are left and right wings together. Regular season only.
+            G goals, A assists, P points, SOG shots on goal, HIT hits, BLK blocked shots, PPP power-play points, FOW faceoffs won, PPG power-play goals, PIM penalty minutes, SV saves, GA goals against, SO shutouts, all by the opponents. Wingers are left and right wings together. Regular season only. Tap a row or number for the games behind it.
           </p>
+          {sheet && (
+            <DvpGamesSheet
+              open onClose={() => setSheet(null)}
+              title={<span className="flex items-center gap-2"><Crest w={w} id={sheet.team} size={22} /> {nick(w, sheet.team)} v {pos === "T" ? "opponents" : posLabel.plural}</span>}
+              subtitle={`Every game behind the averages, ${win === "szn" ? "this season" : `last ${win}`}: the total, then each player.`}
+              cols={stats.map((s) => ({ key: s.key, label: SHORT[s.key] ?? s.key }))} focus={sheet.focus}
+              avg={Object.fromEntries(stats.map((s) => [s.key, rows.find((r) => r.team === sheet.team)?.stats[s.key]?.allowed]))}
+              games={(sheetGames ?? []).map((x) => ({
+                key: String(x.id), date: new Date(x.t * 1000).toLocaleDateString("en-AU", { day: "numeric", month: "short" }),
+                opp: <><span className="text-ink-3">{x.home ? "v" : "@"}</span><Crest w={w} id={x.opp} size={16} /><span>{w.teams.get(x.opp)?.abbr}</span></>, score: x.score,
+                total: x.total, players: x.players.map((p) => ({ id: String(p.id), name: p.name, href: `/nhl/player/${p.id}`, stats: p.stats })),
+              }))}
+            />
+          )}
+          {wt != null && (
+            <DvpWeb
+              title={<><Crest w={w} id={wt} size={24} /> {nick(w, wt)} v {pos === "T" ? "opponents" : posLabel.plural}</>}
+              rows={rows.map((r) => ({ team: String(r.team), stats: r.stats }))}
+              team={String(wt)} onTeam={(id) => setWebTeam(Number(id))}
+              teams={rows.map((r) => ({ id: String(r.team), label: nick(w, r.team) })).sort((a, b) => a.label.localeCompare(b.label))}
+              stats={stats.map((s) => ({ key: s.key, label: SHORT[s.key] ?? s.key, long: NHL_LONG[s.key] }))}
+              defaults={stats.slice(0, 6).map((s) => s.key)}
+            />
+          )}
         </>
       )}
     </div>

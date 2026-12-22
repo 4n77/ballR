@@ -9,7 +9,7 @@
  * - "Minutes" are offensive snap share in per cent.
  */
 import type {
-  Absence, BoxLine, BoxMissing, Defender, DepthChart, DepthPlayer, DepthPos, DvpGroupBy, DvpRow, DvpTeamRow, Game, GameBox, GameLogEntry, GameOdds, MatchupMetric, MatchupStat,
+  Absence, BoxLine, BoxMissing, Defender, DepthChart, DepthPlayer, DepthPos, DvpGameRow, DvpGroupBy, DvpRow, DvpTeamRow, Game, GameBox, GameLogEntry, GameOdds, MatchupMetric, MatchupStat,
   InjuryReport, InjuryStatus, Player, PlayerDetail, Prop, RankingRow, SimilarRow, Slate, StatLine, StatWebData, Team, WebAxis, TeamContext, Trait,
 } from "../../types";
 import { statsFromTable } from "../../types";
@@ -84,6 +84,8 @@ interface World {
   week: number | null;
   report: InjuryReport | null;
   allowed: Record<DvpGroupBy, Record<string, Record<string, StatLine[]>>>;
+  /** Role within his team: rb1, wr1, te1 and so on. */
+  style: Record<string, string>;
   props: Prop[];
 }
 
@@ -276,7 +278,7 @@ function build(raw: Raw): World {
 
   const w: World = {
     now, generatedAt: raw.generatedAt, season: raw.season, teams, venues, players, status, bySlug, raw, records, logs, teamGamesNow, playedIn, rowsByGame, gameIx,
-    standings, games, week, report, allowed, props: [],
+    standings, games, week, report, allowed, style, props: [],
   };
   w.props = buildProps(w);
   return w;
@@ -1257,4 +1259,25 @@ export async function getStatWeb(pid: string, oppId: string): Promise<StatWebDat
     };
   });
   return { pos: pos!, axes: out, pool: pool.length, teams: Object.keys(defs).filter((t) => w.teams[t]).length };
+}
+
+/** The games behind one team's DvP row, newest first, in the same window: each opposing player from the group and his line. */
+export async function getDvpGames(by: DvpGroupBy, group: string, teamId: string, window: Window): Promise<DvpGameRow[]> {
+  const w = await world();
+  const n = window === "l10" ? 10 : window === "l5" ? 5 : Infinity;
+  const out: DvpGameRow[] = [];
+  for (const g of w.teamGamesNow[teamId] ?? []) {
+    if (out.length >= n) break;
+    const rows = w.rowsByGame.get(g.gi);
+    if (!rows?.length) continue;
+    const mine = rows.filter((r) => r.team !== teamId && (by === "pos" ? (w.players[r.pid]?.position ?? "WR") === group : w.style[r.pid] === group));
+    const total: Record<string, number> = {};
+    for (const r of mine) for (const [k, v] of Object.entries(r.stats)) if (typeof v === "number") total[k] = (total[k] ?? 0) + v;
+    out.push({
+      gameId: g.id, date: g.date, oppId: g.opp, home: g.home, score: `${g.ts_}-${g.os}`, total,
+      players: mine.map((r) => ({ id: r.pid, name: w.players[r.pid]?.name ?? r.pid, slug: w.players[r.pid]?.slug, stats: r.stats as Record<string, number> }))
+        .sort((a, b) => (b.stats.min ?? 0) - (a.stats.min ?? 0)),
+    });
+  }
+  return out;
 }

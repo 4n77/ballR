@@ -84,6 +84,30 @@ export function dvpTable(w: NhlWorld, pos: PosKey, last: number | null = null): 
   return rows;
 }
 
+/** The games behind one team's DvP row, newest first: the opponents' total and each player from the position. */
+export function dvpGames(w: NhlWorld, pos: PosKey, team: number, last: number | null = null) {
+  const stats = DVP_STATS.filter((s) => s.pos.includes(pos)).map((s) => s.key);
+  const games = (w.byTeam.get(team) ?? []).filter((g) => !g.po).slice(0, last ?? undefined);
+  const ids = new Set(games.map((g) => g.id));
+  const people = new Map<number, { id: number; stats: Record<string, number> }[]>();
+  const add = (gid: number, id: number, st: Record<string, number>) => { if (!people.has(gid)) people.set(gid, []); people.get(gid)!.push({ id, stats: st }); };
+  if (pos === "G") {
+    for (const [pid, list] of w.goalieGames) for (const x of list) if (x.opp === team && ids.has(x.game)) add(x.game, pid, { saves: x.saves, ga: x.ga, so: x.started && x.ga === 0 && x.toi >= 58 ? 1 : 0, toi: x.toi });
+  } else if (pos !== "T") {
+    for (const [pid, list] of w.skates) for (const x of list) if (x.opp === team && ids.has(x.game) && posKey(x.pos) === pos) add(x.game, pid, { ...Object.fromEntries(stats.map((k) => [k, x[k as keyof Skate] as number])), toi: x.toi });
+  }
+  return games.map((g) => {
+    const home = g.h === team;
+    const ps = (people.get(g.id) ?? []).sort((a, b) => (b.stats.toi ?? 0) - (a.stats.toi ?? 0));
+    let total: Record<string, number>;
+    if (pos === "T") {
+      const s = home ? 1 : 0; const [rh, ra] = reg(g);
+      total = { goals: home ? ra : rh, sog: g.st[s][0], hits: g.st[s][1], blocks: g.st[s][2], pim: g.st[s][3], ppg: g.st[s][4] };
+    } else total = Object.fromEntries(stats.map((k) => [k, ps.reduce((a, p) => a + (p.stats[k] ?? 0), 0)]));
+    return { id: g.id, t: g.t, opp: home ? g.a : g.h, home, score: home ? `${g.s[0]}-${g.s[1]}` : `${g.s[1]}-${g.s[0]}`, total, players: ps.map((p) => ({ id: p.id, name: w.players.get(p.id)?.name ?? String(p.id), stats: p.stats })) };
+  });
+}
+
 /* ------------------------------------------------------------------ player games and filters */
 
 export interface Game extends Skate {
