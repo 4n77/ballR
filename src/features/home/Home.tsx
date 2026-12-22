@@ -78,9 +78,29 @@ function useSoftRows(games: Slate["games"]) {
 
 const softest = (rank: number) => (rank === 30 ? "Softest" : `${31 - rank}${["", "st", "nd", "rd"][31 - rank] ?? "th"} softest`);
 
+/** Tonight's best overs or unders: the model and recent form agree. Injured players left out. */
+function usePickRows(slate: Slate | null, gameIds: Set<string>) {
+  const { byId, visible } = useMarkets();
+  const injuries = useInjuries();
+  return useMemo(() => {
+    if (!slate) return { over: [] as Prop[], under: [] as Prop[] };
+    const vis = new Set(visible.map((m) => m.id));
+    const hurt = (id: string) => ["Out", "Doubtful"].includes(injuries?.players[id]?.status ?? "");
+    const pool = slate.props.filter((p) => gameIds.has(p.gameId) && vis.has(p.marketId) && byId[p.marketId]?.kind === "ou" && !hurt(p.playerId));
+    const top = (list: Prop[]) => {
+      const seen = new Set<string>();
+      return list.filter((p) => (seen.has(p.playerId) ? false : (seen.add(p.playerId), true))).slice(0, 5);
+    };
+    return {
+      over: top(pool.filter((p) => p.lean === "over" && p.hits >= 6).sort((a, b) => b.pOver - a.pOver)),
+      under: top(pool.filter((p) => p.lean === "under" && p.hits <= 4).sort((a, b) => a.pOver - b.pOver)),
+    };
+  }, [slate, gameIds, byId, visible, injuries]);
+}
+
 /* ---------------------------------------------------------------- page */
 
-/** Tonight at a glance: the games, then four tiles that open the detail. The props themselves live on Props. */
+/** Tonight at a glance: the games, then cards that show their top rows and open the full list. */
 export function Home() {
   const { data: slate, loading, error } = useSlate();
   const open = useUi((s) => s.open);
@@ -89,21 +109,19 @@ export function Home() {
   const inj = useInjuryRows(slate, teamIds);
   const streaks = useStreakRows(slate, sched.gameIds);
   const soft = useSoftRows(sched.games);
-  const { byId } = useMarkets();
+  const picks = usePickRows(slate, sched.gameIds);
+  const [side, setSide] = useState<"over" | "under">("over");
   const [pane, setPane] = useState<Pane>(null);
 
   if (error) return <Empty title="Couldn't load the slate" body={error.message} />;
   if (loading || !slate) {
     return (
       <div className="space-y-3 p-3">
-        <Skeleton className="h-28" />
-        <div className="grid grid-cols-2 gap-3"><Skeleton className="aspect-square" /><Skeleton className="aspect-square" /><Skeleton className="aspect-square" /><Skeleton className="aspect-square" /></div>
+        <Skeleton className="h-24" />
+        <div className="grid gap-3 md:grid-cols-2"><Skeleton className="h-64" /><Skeleton className="h-64" /></div>
       </div>
     );
   }
-
-  const topStreak = streaks[0];
-  const topSoft = soft[0];
 
   return (
     <div className="space-y-3 px-3 pt-3 pb-6">
@@ -116,49 +134,34 @@ export function Home() {
 
       <Games slate={slate} games={sched.games} />
 
-      <div className="grid grid-cols-2 gap-3">
-        <Tile icon={<span className="flex h-8 w-8 items-center justify-center rounded-lg bg-neg-soft"><InjuryCross status="Out" size={14} /></span>} title="Injuries" onClick={() => setPane("injuries")}>
-          {inj.rows.length ? (
-            <div className="space-y-1.5">
-              {inj.rows.slice(0, 3).map((r) => (
-                <div key={r.id} className="flex items-center gap-1.5">
-                  <InjuryCross status={r.inj.status} size={11} />
-                  <span className="min-w-0 truncate text-xs text-ink-2">{shortName(r.p.name)}</span>
-                </div>
+      <div className="grid items-start gap-3 md:grid-cols-2">
+        <Card
+          icon={<Zap size={15} />} tone="accent" title="Best picks" onMore={() => open("cheatsheet")}
+          extra={
+            <div className="flex rounded-md border border-line p-0.5 text-xs">
+              {(["over", "under"] as const).map((k) => (
+                <button key={k} onClick={() => setSide(k)} aria-pressed={side === k}
+                  className={cn("h-6 rounded-[4px] px-2 capitalize transition-colors", side === k ? (k === "over" ? "bg-pos-soft text-pos" : "bg-neg-soft text-neg") : "text-ink-3 hover:text-ink")}>
+                  {k}s
+                </button>
               ))}
             </div>
-          ) : <span className="text-xs text-ink-3">{inj.report ? "Nobody listed" : "No report yet"}</span>}
-        </Tile>
+          }
+        >
+          <PickList slate={slate} rows={picks[side]} />
+        </Card>
 
-        <Tile icon={<span className="flex h-8 w-8 items-center justify-center rounded-lg bg-warn-soft text-warn"><Flame size={16} /></span>} title="On a run" onClick={() => setPane("streaks")}>
-          {topStreak ? (
-            <div className="flex items-end justify-between gap-2">
-              <div className="min-w-0">
-                <PlayerFace player={slate.players[topStreak.playerId]} team={slate.teams[slate.players[topStreak.playerId].teamId]} size={34} />
-                <div className="mt-1.5 truncate text-xs text-ink-2">{shortName(slate.players[topStreak.playerId].name)}</div>
-                <div className="truncate text-[11px] text-ink-3">O <Num>{formatLine(topStreak.line)}</Num> {byId[topStreak.marketId]?.short}</div>
-              </div>
-              <span className="text-3xl leading-none text-pos"><Num>{String(topStreak.streak)}</Num></span>
-            </div>
-          ) : <span className="text-xs text-ink-3">No long runs</span>}
-        </Tile>
+        <Card icon={<Flame size={15} />} tone="warn" title="On a run" onMore={streaks.length > 4 ? () => setPane("streaks") : undefined}>
+          <StreakList slate={slate} rows={streaks.slice(0, 5)} />
+        </Card>
 
-        <Tile icon={<span className="flex h-8 w-8 items-center justify-center rounded-lg bg-pos-soft text-pos"><Shield size={16} /></span>} title="Soft spots" onClick={() => setPane("soft")}>
-          {topSoft ? (
-            <div className="flex items-end justify-between gap-2">
-              <div className="min-w-0">
-                <TeamLogo team={slate.teams[topSoft.def]} size={34} />
-                <div className="mt-1.5 truncate text-xs text-ink-2">v {POS[topSoft.pos]}</div>
-                <div className="truncate text-[11px] text-ink-3">{topSoft.stat}</div>
-              </div>
-              <span className="shrink-0 text-xl leading-none text-pos"><Num>{`+${Math.round(topSoft.vs * 100)}%`}</Num></span>
-            </div>
-          ) : <span className="text-xs text-ink-3">Nothing stands out</span>}
-        </Tile>
+        <Card icon={<Shield size={15} />} tone="pos" title="Soft spots" onMore={soft.length > 4 ? () => setPane("soft") : undefined}>
+          <SoftList slate={slate} rows={soft.slice(0, 5)} />
+        </Card>
 
-        <Tile icon={<span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent"><Zap size={16} /></span>} title="Cheat sheet" onClick={() => open("cheatsheet")}>
-          <span className="text-xs text-ink-3">Best picks by stat</span>
-        </Tile>
+        <Card icon={<InjuryCross status="Out" size={13} />} tone="neg" title="Injuries" sub={inj.report ?? undefined} onMore={inj.rows.length > 5 ? () => setPane("injuries") : undefined}>
+          <InjuryList slate={slate} rows={inj.rows.slice(0, 5)} empty={inj.report ? "Nobody listed for these games" : "No report yet"} />
+        </Card>
       </div>
 
       <section className={cn(PANEL, "flex items-center gap-3 px-3.5 py-3")}>
@@ -173,10 +176,10 @@ export function Home() {
       </section>
 
       <Sheet open={pane === "injuries"} onClose={() => setPane(null)} title="Injury report" subtitle={inj.report ? `NBA official · ${inj.report}` : "NBA official"}>
-        <InjuryList slate={slate} rows={inj.rows} onPick={() => setPane(null)} />
+        <div className="-mx-4"><InjuryList slate={slate} rows={inj.rows} onPick={() => setPane(null)} empty="Nobody listed for these games yet." /></div>
       </Sheet>
       <Sheet open={pane === "streaks"} onClose={() => setPane(null)} title="On a run" subtitle="Straight games over the line">
-        <StreakList slate={slate} rows={streaks} onPick={() => setPane(null)} />
+        <div className="-mx-4"><StreakList slate={slate} rows={streaks} onPick={() => setPane(null)} /></div>
       </Sheet>
       <Sheet
         open={pane === "soft"}
@@ -185,7 +188,7 @@ export function Home() {
         subtitle="Defences that give up the most, this season"
         footer={<Link to={`/${slate.sport}/dvp`} onClick={() => setPane(null)} className="flex h-10 items-center justify-center gap-1 rounded-md border border-line-2 text-sm text-ink hover:border-accent">Full DvP table <ArrowRight size={14} /></Link>}
       >
-        <SoftList slate={slate} rows={soft} />
+        <div className="-mx-4"><SoftList slate={slate} rows={soft} /></div>
       </Sheet>
       <CheatSheet slate={slate} />
       <GamesSheet slate={slate} />
@@ -193,19 +196,29 @@ export function Home() {
   );
 }
 
-/** Square tile: icon and title on top, a small preview below. */
-function Tile({ icon, title, onClick, children }: { icon: ReactNode; title: string; onClick: () => void; children: ReactNode }) {
+const TONE = { accent: "bg-accent-soft text-accent", warn: "bg-warn-soft text-warn", pos: "bg-pos-soft text-pos", neg: "bg-neg-soft text-neg" };
+
+/** A card with its top rows inline. "All" opens the full list. */
+function Card({ icon, tone, title, sub, extra, onMore, children }: {
+  icon: ReactNode; tone: keyof typeof TONE; title: string; sub?: string; extra?: ReactNode; onMore?: () => void; children: ReactNode;
+}) {
   return (
-    <button onClick={onClick} className={cn(PANEL, "flex aspect-square flex-col justify-between p-3.5 text-left transition-colors hover:border-accent")}>
-      <span className="flex items-center justify-between gap-2">
-        {icon}
-        <ArrowRight size={14} className="text-ink-3" />
-      </span>
-      <span className="block min-w-0">
-        <span className="mb-2 block text-base text-ink">{title}</span>
-        {children}
-      </span>
-    </button>
+    <section className={PANEL}>
+      <header className="flex items-center gap-2.5 border-b border-line px-3.5 py-2.5">
+        <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-lg", TONE[tone])}>{icon}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm text-ink">{title}</span>
+          {sub && <span className="block truncate text-[11px] text-ink-3">{sub}</span>}
+        </span>
+        {extra}
+        {onMore && (
+          <button onClick={onMore} className="inline-flex h-7 items-center gap-0.5 rounded-md px-1.5 text-xs text-ink-3 hover:text-ink">
+            All <ArrowRight size={12} />
+          </button>
+        )}
+      </header>
+      {children}
+    </section>
   );
 }
 
@@ -244,11 +257,11 @@ function Games({ slate, games }: { slate: Slate; games: Slate["games"] }) {
 
 /* ---------------------------------------------------------------- sheet lists */
 
-function InjuryList({ slate, rows, onPick }: { slate: Slate; rows: InjRow[]; onPick: () => void }) {
+function InjuryList({ slate, rows, onPick, empty }: { slate: Slate; rows: InjRow[]; onPick?: () => void; empty: string }) {
   const adapter = useAdapter();
-  if (!rows.length) return <p className="py-4 text-sm text-ink-3">Nobody listed for these games yet.</p>;
+  if (!rows.length) return <p className="px-4 py-4 text-sm text-ink-3">{empty}</p>;
   return (
-    <ul className="-mx-4">
+    <ul>
       {rows.map(({ id, inj, p }) => (
         <li key={id} className="border-b border-line last:border-b-0">
           <Link to={playerHref(adapter.sport, p)} onClick={onPick} className="flex items-center gap-3 px-4 py-2.5 hover:bg-card-2">
@@ -265,12 +278,12 @@ function InjuryList({ slate, rows, onPick }: { slate: Slate; rows: InjRow[]; onP
   );
 }
 
-function StreakList({ slate, rows, onPick }: { slate: Slate; rows: Prop[]; onPick: () => void }) {
+function StreakList({ slate, rows, onPick }: { slate: Slate; rows: Prop[]; onPick?: () => void }) {
   const { byId } = useMarkets();
   const adapter = useAdapter();
-  if (!rows.length) return <p className="py-4 text-sm text-ink-3">No player is on a run of four or more.</p>;
+  if (!rows.length) return <p className="px-4 py-4 text-sm text-ink-3">No player is on a run of four or more.</p>;
   return (
-    <ul className="-mx-4">
+    <ul>
       {rows.map((p) => {
         const pl = slate.players[p.playerId];
         return (
@@ -300,9 +313,9 @@ function StreakList({ slate, rows, onPick }: { slate: Slate; rows: Prop[]; onPic
 }
 
 function SoftList({ slate, rows }: { slate: Slate; rows: SoftRow[] }) {
-  if (!rows.length) return <p className="py-4 text-sm text-ink-3">No defence ranks in the softest six for these games.</p>;
+  if (!rows.length) return <p className="px-4 py-4 text-sm text-ink-3">No defence ranks in the softest six for these games.</p>;
   return (
-    <ul className="-mx-4">
+    <ul>
       {rows.map((r) => (
         <li key={`${r.def}-${r.pos}-${r.stat}`} className="flex items-center gap-3 border-b border-line px-4 py-2.5 last:border-b-0">
           <TeamLogo team={slate.teams[r.def]} size={28} />
@@ -316,6 +329,34 @@ function SoftList({ slate, rows }: { slate: Slate; rows: SoftRow[] }) {
           </span>
         </li>
       ))}
+    </ul>
+  );
+}
+
+function PickList({ slate, rows }: { slate: Slate; rows: Prop[] }) {
+  const { byId } = useMarkets();
+  const adapter = useAdapter();
+  if (!rows.length) return <p className="px-4 py-4 text-sm text-ink-3">Nothing qualifies right now.</p>;
+  return (
+    <ul>
+      {rows.map((p) => {
+        const pl = slate.players[p.playerId];
+        const over = p.lean === "over";
+        return (
+          <li key={p.id} className="border-b border-line last:border-b-0">
+            <Link to={playerHref(adapter.sport, pl, { market: p.marketId, line: p.line, game: p.gameId })} className="flex items-center gap-3 px-4 py-2.5 hover:bg-card-2">
+              <PlayerFace player={pl} team={slate.teams[pl.teamId]} size={32} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm text-ink">{shortName(pl.name)}</span>
+                <span className="block text-xs text-ink-3">{over ? "O" : "U"} <Num>{formatLine(p.line)}</Num> {byId[p.marketId]?.short} · <Num>{`${p.hits}/10`}</Num></span>
+              </span>
+              <span className={cn("text-right text-base", over ? "text-pos" : "text-neg")}>
+                <Num>{`${Math.round((over ? p.pOver : 1 - p.pOver) * 100)}%`}</Num>
+              </span>
+            </Link>
+          </li>
+        );
+      })}
     </ul>
   );
 }
