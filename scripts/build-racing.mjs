@@ -141,7 +141,7 @@ const horses = {};
 horsesRaw.forEach((h) => {
   if (!h) return;
   const runs = (h.runs ?? []).filter(settled).sort((a, b) => (b.race?.start_time ?? "").localeCompare(a.race?.start_time ?? ""));
-  horses[h.id] = { n: h.name, sex: h.sex ?? "", foaled: h.foaled ?? null, form: h.form_summary ?? "", cc: homeOf(h.runs ?? []), runs: runs.slice(0, 15).map(pastRun) };
+  horses[h.id] = { n: h.name, sex: h.sex ?? "", foaled: h.foaled ?? null, form: h.form_summary ?? "", cc: homeOf(h.runs ?? []), runs: runs.slice(0, 30).map(pastRun) };
 });
 /** Wins, places and rides in the last 14 and 30 days, from settled runs with a result. */
 function personForm(p) {
