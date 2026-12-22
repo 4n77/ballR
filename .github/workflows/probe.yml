@@ -7,15 +7,21 @@ jobs:
       - env:
           K: ${{ secrets.BZZ_API_KEY }}
         run: |
-          for id in 209690 209600 205000; do
-            curl -s -H "Authorization: Token $K" "https://sports.bzzoiro.com/api/v2/events/$id/incidents/" | python3 -c "
+          ids=$(curl -s -H "Authorization: Token $K" "https://sports.bzzoiro.com/api/v2/events/?league_id=1&status=finished&page_size=40" | python3 -c "import json,sys; d=json.load(sys.stdin); print(' '.join(str(e['id']) for e in (d.get('results') or d.get('events') or [])[:40]))")
+          echo "ids: $ids"
+          for id in $ids; do curl -s -H "Authorization: Token $K" "https://sports.bzzoiro.com/api/v2/events/$id/incidents/"; echo; done | python3 -c "
           import json,sys
-          d=json.load(sys.stdin); inc=d.get('incidents',[])
-          seen=set()
-          for i in inc:
-              k=(i.get('type'), i.get('card_type') or i.get('incident_class') or '')
-              if k in seen: continue
-              seen.add(k); print(json.dumps(i)[:600])
-          print('---', len(inc))
+          keys={}; ex={}
+          for line in sys.stdin:
+              line=line.strip()
+              if not line: continue
+              try: d=json.loads(line)
+              except Exception: continue
+              for i in d.get('incidents',[]):
+                  t=i.get('type'); ks=tuple(sorted(i.keys()))
+                  keys.setdefault(t,set()).add(ks)
+                  for k in i:
+                      if k in ('injury','reason','incident_class','is_injury','substitution_type'): ex.setdefault((t,k),set()).add(str(i[k])[:40])
+          for t,v in keys.items(): print(t, [list(x) for x in v][:4])
+          for k,v in ex.items(): print(k, list(v)[:15])
           "
-          done
