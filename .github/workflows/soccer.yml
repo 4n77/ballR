@@ -1,0 +1,52 @@
+name: Soccer data
+# Builds data/soccer.json from the Bzzoiro Football API every 2 hours and publishes it on
+# gh-pages. Finished matches are cached between runs. The full site build copies it across.
+on:
+  push:
+    branches: [claude/epic-brahmagupta-mzyfw6]
+    paths: [scripts/build-soccer.mjs, .github/workflows/soccer.yml]
+  schedule:
+    - cron: "41 */2 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: soccer
+  cancel-in-progress: false
+jobs:
+  soccer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Restore match cache
+        uses: actions/cache@v4
+        with:
+          path: .cache/soccer
+          key: soccer-${{ github.run_id }}
+          restore-keys: soccer-
+      - name: Fetch football data
+        run: node scripts/build-soccer.mjs
+        env:
+          BZZ_API_KEY: ${{ secrets.BZZ_API_KEY }}
+      - name: Publish
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          for i in 1 2 3 4 5; do
+            rm -rf site; git worktree prune
+            git fetch --depth 1 origin gh-pages
+            git worktree add -f site FETCH_HEAD
+            mkdir -p site/data
+            cp public/data/soccer.json site/data/soccer.json
+            cd site
+            git add data/soccer.json
+            git commit -q -m "Soccer data $(date -u +%FT%RZ)" || { echo "No change"; exit 0; }
+            if git push origin HEAD:gh-pages; then exit 0; fi
+            cd ..
+            sleep $((i * 10))
+          done
+          exit 1
