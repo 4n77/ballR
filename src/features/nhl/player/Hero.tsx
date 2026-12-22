@@ -1,5 +1,8 @@
 import { BookmarkButton } from "@/features/common/BookmarkButton";
 import { useMemo, useState } from "react";
+import { CardCell, NextCard, type DefRow } from "@/features/common/NextCard";
+import { dvpTable } from "@/data/nhl/analysis";
+import { modelFor } from "../common";
 import { Link } from "react-router-dom";
 import { BarChart3, BedDouble, Layers, MapPin, Swords, Timer, Trophy, LineChart, Minus, Plus, RotateCcw, Shield, SlidersHorizontal, Sigma, X } from "lucide-react";
 import { Num, PANEL, Segmented } from "@/components/ui";
@@ -252,6 +255,7 @@ export function Hero({ onOpenFilters }: { onOpenFilters: () => void }) {
               avg={sum.avg}
               selected={sel}
               onSelect={setSel}
+              next={v.next && v.nextOpp != null ? { opp: v.asTeam(v.nextOpp), home: v.next.h === v.team, date: new Date(v.next.t * 1000).toISOString(), card: <NextGameCard /> } : undefined}
               layers={overlayOn || defOn ? () => [
                 ...(defOn ? [
                   <polyline
@@ -508,5 +512,44 @@ function Distribution({ values }: { values: number[] }) {
         {buckets.map((b) => <div key={b.k} className="min-w-0 flex-1 text-center text-[9px] text-ink-3"><Num>{String(b.k)}</Num></div>)}
       </div>
     </div>
+  );
+}
+
+/** The coming game: the pick, the model's goals and how the opponent defends every stat against his position. */
+function NextGameCard() {
+  const v = useSv();
+  const tz = useTimeZone();
+  const f = v.next!;
+  const opp = v.nextOpp!;
+  const home = f.h === v.team;
+  const rows = useMemo(() => { try { return dvpTable(v.w, v.pos); } catch { return []; } }, [v.w, v.pos]);
+  const mine = rows.find((r) => r.team === opp);
+  const m = useMemo(() => { try { return modelFor(v.w, f); } catch { return null; } }, [v.w, f]);
+  const label = (k: string) => v.stats.find((s) => s.key === k)?.label ?? ({ xg: "xG", xa: "xA", sot: "Shots on target", ppp: "Power-play points", pim: "Penalty minutes" } as Record<string, string>)[k] ?? k;
+  const def: DefRow[] = mine ? Object.entries(mine.stats).map(([k, c]) => ({ key: k, label: label(k), allowed: c.allowed, rank: c.rank, focus: k === v.stat.key }))
+    .sort((a, b) => Number(b.focus) - Number(a.focus)) : [];
+  const vals = v.pool.slice(0, 10).map((g) => g.stats[v.stat.key]);
+  const l10 = summarise(vals, v.line);
+  const vsOpp = v.all.filter((g) => g.opp === opp).map((g) => g.stats[v.stat.key]);
+  const p = v.pOver == null ? null : v.side === "over" ? v.pOver : 1 - v.pOver;
+  const posName = POSITIONS.find((x) => x.key === v.pos)?.plural ?? "players";
+  const [gf, ga] = m ? (home ? [m.lh, m.la] : [m.la, m.lh]) : [null, null];
+  return (
+    <NextCard opp={v.asTeam(opp)} home={home} when={shortDate(new Date(f.t * 1000).toISOString(), tz)}
+      title={`${v.player?.short ?? "Player"} · ${v.stat.label}`}
+      pick={<>
+        <CardCell k={`${v.side === "over" ? "Over" : "Under"} ${formatLine(v.line)}`} v={p == null ? "-" : `${Math.round(p * 100)}%`} tone={p == null ? undefined : p >= 0.55 ? "text-pos" : p <= 0.45 ? "text-neg" : "text-ink"} />
+        <CardCell k="Fair odds" v={p ? (1 / p).toFixed(2) : "-"} />
+        <CardCell k="Last 10" v={`${v.side === "over" ? l10.hits : l10.n - l10.hits}/${l10.n}`} />
+        <CardCell k="Avg" v={v.pool.length ? (v.pool.reduce((a, g) => a + g.stats[v.stat.key], 0) / v.pool.length).toFixed(2) : "-"} />
+        <CardCell k={`v ${v.asTeam(opp).abbr}`} v={vsOpp.length ? (vsOpp.reduce((a, b) => a + b, 0) / vsOpp.length).toFixed(2) : "-"} sub={vsOpp.length ? `${vsOpp.length} gm` : "none"} />
+        <CardCell k="TOI" v={v.pool.length ? (v.pool.slice(0, 5).reduce((a, g) => a + g.toi, 0) / Math.min(5, v.pool.length)).toFixed(1) : "-"} sub="last 5" />
+      </>}
+      game={m ? <>
+        <CardCell k="Model goals" v={`${gf!.toFixed(1)} - ${ga!.toFixed(1)}`} sub="for-against" />
+        <CardCell k="Model total" v={(m.lh + m.la).toFixed(1)} sub="regulation" />
+      </> : undefined}
+      defTitle={`${v.asTeam(opp).abbr} v ${posName}`} rows={def} n={rows.length}
+      note={`A game to ${posName} this season. The highlighted row is the stat on screen.`} />
   );
 }

@@ -7,6 +7,14 @@ import { dayMonth, formatLine } from "@/lib/format";
 import { useTimeZone } from "@/store/settings";
 import type { Team } from "@/data/types";
 
+/** The game coming up: a dashed column after the bars, with a card of details on hover or tap. */
+export interface NextBar {
+  opp?: Team;
+  home?: boolean;
+  date: string;
+  card: ReactNode;
+}
+
 export interface ChartBar {
   key: string;
   value: number;
@@ -51,8 +59,9 @@ function axis(top: number) {
  * so the line sits exactly at its value. Green hit the side picked (over by default), red missed, grey landed on it.
  */
 export function BarChart({
-  bars, line, onLine, maxLine = Infinity, type = "bar", height = 200, avg, selected, onSelect, layers, compact, pick = "over",
+  bars, line, onLine, maxLine = Infinity, type = "bar", height = 200, avg, selected, onSelect, layers, compact, pick = "over", next,
 }: {
+  next?: NextBar;
   bars: ChartBar[]; // oldest first
   line: number;
   onLine?: (n: number) => void;
@@ -90,7 +99,9 @@ export function BarChart({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const col = width && n ? width / n : 40;
+  const col = width && n ? width / (n + (next ? 1 : 0)) : 40;
+  const nextW = Math.min(64, Math.max(compact ? 14 : 22, col));
+  const [nextOpen, setNextOpen] = useState(false);
   const valueSize = compact ? (col >= 14 ? 9 : 0) : col >= 24 ? 13 : col >= 15 ? 10 : 0;
   const every = Math.max(1, Math.ceil((compact ? 22 : 40) / col));
   const labelled = (i: number) => (n - 1 - i) % every === 0;
@@ -154,8 +165,8 @@ export function BarChart({
           </div>
         )}
 
-        <div ref={scroll} className="min-w-0 flex-1">
-          <div>
+        <div ref={scroll} className="flex min-w-0 flex-1">
+          <div className="min-w-0 flex-1">
             <div
               ref={plot}
               className="relative rounded-[4px]"
@@ -293,11 +304,33 @@ export function BarChart({
               ))}
             </div>
           </div>
+          {next && (
+            <div className="group/next relative shrink-0" style={{ width: nextW }} onMouseEnter={() => setNextOpen(true)} onMouseLeave={() => setNextOpen(false)}>
+              <button type="button" aria-label="Next game details" aria-expanded={nextOpen} onClick={() => setNextOpen((o) => !o)} className="relative block w-full" style={{ height }}>
+                <span
+                  className={cn("absolute bottom-0 left-1/2 flex -translate-x-1/2 items-start justify-center rounded-t-[5px] border-2 border-b-0 border-dashed border-ink-3 transition-colors group-hover/next:border-accent", compact ? "w-[calc(100%-4px)]" : "w-[calc(100%-6px)]", nextOpen && "border-accent")}
+                  style={{ height: `${Math.max(pct(line), 12)}%` }}
+                >
+                  <span className={cn("mt-1 leading-none text-ink-2", compact ? "text-[10px]" : "text-sm")}>?</span>
+                </span>
+              </button>
+              <div className="mt-1.5 flex flex-col items-center gap-0.5 text-center leading-none">
+                {next.opp && <TeamLogo team={next.opp} size={compact ? 12 : 16} />}
+                <span className={cn("whitespace-nowrap text-accent", compact ? "text-[8px]" : "text-[9px]")}>{next.home === false ? "@" : ""}{next.opp?.abbr ?? ""}</span>
+                <span className={cn("whitespace-nowrap text-ink-3", compact ? "text-[8px]" : "text-[9px]")}><Num>{dayMonth(next.date, tz)}</Num></span>
+              </div>
+              {nextOpen && (
+                <div className="anim-fade absolute top-0 right-full z-40 mr-1.5 max-h-[min(460px,80vh)] w-[min(280px,calc(100vw-48px))] overflow-y-auto rounded-lg border border-line-2 bg-card shadow-xl" onClick={(e) => e.stopPropagation()}>
+                  {next.card}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
       {/* The line, kept in view while the bars scroll underneath. */}
-      <div className="pointer-events-none absolute top-0 right-0 z-20" style={{ left: yAxisW, height }}>
+      <div className="pointer-events-none absolute top-0 z-20" style={{ left: yAxisW, right: next ? nextW : 0, height }}>
         <div className="absolute inset-x-0 border-t-2 border-accent" style={{ bottom: `${pct(line)}%`, marginBottom: -1 }}>
           {onLine ? (
             <LineHandle line={line} max={max} ceiling={maxLine} onLine={onLine} dragging={dragging} setDragging={setDragging} stepFrom={stepFrom} hits={hits} n={n} compact={compact} />

@@ -19,6 +19,7 @@ import { RANGES, activeChips, applyFilter, summarise, type GameRecord, type Rest
 import { BarChart, SideToggle, STEP_PX } from "./BarChart";
 import { useView } from "./view";
 import { PlayerGameSheet } from "./GameSheet";
+import { NextGameCard } from "./NextGameCard";
 import { ChoiceButton, MinutesButton, OpponentButton, type OppTeam } from "./FilterBar";
 
 const PLOT_H = 280;
@@ -312,6 +313,7 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
               avg={yes ? undefined : sum.avg}
               selected={sel}
               onSelect={setSel}
+              next={Date.parse(v.data.game.startsAt) > Date.now() - 4 * 3600e3 ? { opp: v.data.opponent, home: v.data.game.homeId === v.data.team.id, date: v.data.game.startsAt, card: <NextGameCard /> } : undefined}
               layers={overlayOn || defOn ? () => [...(defOn && def ? [
                 <polyline
                   key="def"
