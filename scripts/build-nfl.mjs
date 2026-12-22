@@ -3,13 +3,15 @@
 // This season and last, so the player pages have two seasons of games. No key needed.
 //
 // File shape (compact; see src/data/adapters/nfl/world.ts):
-//   teams    [abbr, full name, nickname, conference, division, colour, logo]
-//   players  gsis id -> [name, position, team, headshot, jersey, roster status]
+//   teams    [abbr, full name, nickname, conference, division, colour, logo, logo fallback]
+//   players  gsis id -> [name, position, team, headshot, jersey, roster status, height in, weight lb]
 //   games    [id, season, week, type, kickoff unix s, home, away, home score, away score, spread (home), total,
-//             home ml, away ml, roof, surface, temp, wind, stadium, home qb, away qb, home rest, away rest]
+//             home ml, away ml, roof, surface, temp, wind, stadium, home qb, away qb, home rest, away rest,
+//             home spread price, away spread price, over price, under price] (American odds)
 //   rowKeys  stat names for each row's stat columns
 //   rows     [game index, player gsis id, team, starter 1/0, ...stats]
-//   injuries gsis id -> [status, injury, practice status, week]
+//   injuries gsis id -> [status, injury, practice status, week], the latest week's report
+//   injWeeks week -> gsis id -> [status, injury], every week this season
 import { mkdirSync, writeFileSync } from "node:fs";
 
 const REL = "https://github.com/nflverse/nflverse-data/releases/download";
@@ -83,7 +85,7 @@ console.log("stat rows", stats.length, "snap rows", snaps.length, "roster rows",
 
 // Teams: current franchises only (the file also lists old names such as OAK and STL).
 const LIVE = new Set(sched.filter((g) => Number(g.season) === SEASON).flatMap((g) => [g.home_team, g.away_team]));
-const teams = teamsRaw.filter((t) => LIVE.has(t.team_abbr)).map((t) => [t.team_abbr, t.team_name, t.team_nick, t.team_conf, t.team_division, t.team_color, t.team_logo_espn]);
+const teams = teamsRaw.filter((t) => LIVE.has(t.team_abbr)).map((t) => [t.team_abbr, t.team_name, t.team_nick, t.team_conf, t.team_division, t.team_color, t.team_logo_espn, t.team_logo_wikipedia]);
 
 // Games: both seasons, results and upcoming.
 const gameRows = sched.filter((g) => SEASONS.includes(Number(g.season)));
@@ -92,6 +94,7 @@ const games = gameRows.map((g) => [
   num(g.home_score), num(g.away_score), num(g.spread_line) == null ? null : -num(g.spread_line), num(g.total_line),
   num(g.home_moneyline), num(g.away_moneyline), g.roof || null, g.surface || null, num(g.temp), num(g.wind), g.stadium || null,
   g.home_qb_name || null, g.away_qb_name || null, num(g.home_rest), num(g.away_rest),
+  num(g.home_spread_odds), num(g.away_spread_odds), num(g.over_odds), num(g.under_odds),
 ]);
 const gameIx = new Map(games.map((g, i) => [g[0], i]));
 
@@ -144,7 +147,7 @@ for (const [k, list] of byGameTeamPos) {
 for (const r of rosters.filter((x) => Number(x.season) === SEASON)) {
   if (!SKILL.has(r.position)) continue;
   const p = (players[r.gsis_id] ??= [r.full_name, r.position, r.team, r.headshot_url || null, null, null]);
-  p[2] = r.team; p[4] = num(r.jersey_number); p[5] = r.status || null;
+  p[2] = r.team; p[4] = num(r.jersey_number); p[5] = r.status || null; p[6] = num(r.height); p[7] = num(r.weight);
   if (!p[3] && r.headshot_url) p[3] = r.headshot_url;
 }
 
@@ -157,11 +160,18 @@ for (const r of injuries) {
   inj[r.gsis_id] = [r.report_status || "", r.report_primary_injury || r.practice_primary_injury || "", r.practice_status || "", w];
 }
 
+// Each week's report, for who missed a past game and why: [status, injury].
+const injWeeks = {};
+for (const r of injuries) {
+  if (!SKILL.has(r.position) || Number(r.season) !== SEASON || !r.report_status) continue;
+  (injWeeks[r.week] ??= {})[r.gsis_id] = [r.report_status, r.report_primary_injury || ""];
+}
+
 // Only the latest week's report counts: earlier entries are injuries he has come back from.
 const lastWeek = Math.max(0, ...Object.values(inj).map((x) => x[3]));
 for (const [k, x] of Object.entries(inj)) if (x[3] < lastWeek) delete inj[k];
 
-const out = { v: 1, generatedAt: new Date().toISOString(), source: "nflverse", season: SEASON, teams, players, games, rowKeys: KEYS, rows, injuries: inj };
+const out = { v: 1, generatedAt: new Date().toISOString(), source: "nflverse", season: SEASON, teams, players, games, rowKeys: KEYS, rows, injuries: inj, injWeeks };
 mkdirSync("public/data", { recursive: true });
 const json = JSON.stringify(out);
 writeFileSync("public/data/nfl.json", json);

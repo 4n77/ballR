@@ -1,0 +1,92 @@
+import type { MarketDef, StatLine } from "../../types";
+
+const g = (s: StatLine, k: string) => s[k] ?? 0;
+/** Rushing and receiving touchdowns: what an anytime touchdown bet pays on. Passing touchdowns don't count. */
+export const scrimmageTds = (s: StatLine) => g(s, "rtd") + g(s, "rectd");
+
+/** NFL player props the weekly box scores can settle, most common first. */
+export const NFL_MARKETS: MarketDef[] = [
+  { id: "pyd", label: "Passing Yards", short: "Pass Yds", kind: "ou", locked: true, primaryStat: "pyd", max: 500, value: (s) => g(s, "pyd") },
+  { id: "ptd", label: "Passing TDs", short: "Pass TD", kind: "ou", primaryStat: "ptd", max: 5.5, value: (s) => g(s, "ptd") },
+  { id: "cmp", label: "Completions", short: "Comp", kind: "ou", primaryStat: "cmp", max: 45, value: (s) => g(s, "cmp") },
+  { id: "att", label: "Pass Attempts", short: "Pass Att", kind: "ou", primaryStat: "att", max: 60, value: (s) => g(s, "att") },
+  { id: "int", label: "Interceptions", short: "INT", kind: "ou", primaryStat: "int", max: 3.5, value: (s) => g(s, "int") },
+  { id: "ryd", label: "Rushing Yards", short: "Rush Yds", kind: "ou", primaryStat: "ryd", max: 220, value: (s) => g(s, "ryd") },
+  { id: "car", label: "Rush Attempts", short: "Carries", kind: "ou", primaryStat: "car", max: 35, value: (s) => g(s, "car") },
+  { id: "rec", label: "Receptions", short: "Rec", kind: "ou", primaryStat: "rec", max: 16, value: (s) => g(s, "rec") },
+  { id: "recyd", label: "Receiving Yards", short: "Rec Yds", kind: "ou", primaryStat: "recyd", max: 220, value: (s) => g(s, "recyd") },
+  { id: "rry", label: "Rush+Rec Yards", short: "R+R Yds", kind: "ou", primaryStat: "ryd", max: 260, value: (s) => g(s, "ryd") + g(s, "recyd") },
+  { id: "pry", label: "Pass+Rush Yards", short: "P+R Yds", kind: "ou", primaryStat: "pyd", max: 550, value: (s) => g(s, "pyd") + g(s, "ryd") },
+  { id: "atd", label: "Anytime TD", short: "ATTD", kind: "yesno", primaryStat: "td", max: 0.5, value: (s) => (scrimmageTds(s) >= 1 ? 1 : 0) },
+  { id: "td2", label: "2+ TDs", short: "2+ TD", kind: "yesno", primaryStat: "td", max: 0.5, value: (s) => (scrimmageTds(s) >= 2 ? 1 : 0) },
+  { id: "fpts", label: "Fantasy Score (PPR)", short: "Fantasy", kind: "ou", primaryStat: "fpts", max: 60, value: (s) => g(s, "fpts") },
+  { id: "tgt", label: "Targets", short: "Tgt", kind: "ou", primaryStat: "tgt", max: 18, noValue: true, value: (s) => g(s, "tgt") },
+  { id: "sk", label: "Sacks Taken", short: "Sacked", kind: "ou", primaryStat: "sk", max: 8, noValue: true, value: (s) => g(s, "sk") },
+];
+export const NFL_MARKET_MAP = Object.fromEntries(NFL_MARKETS.map((m) => [m.id, m]));
+
+/** Which markets suit each position, given his averages. */
+export function nflEligible(marketId: string, pos: string, s: StatLine): boolean {
+  const qb = pos === "QB";
+  switch (marketId) {
+    case "pyd": case "ptd": case "cmp": case "att": case "int": case "pry": case "sk": return qb && s.att >= 15;
+    case "ryd": case "car": return qb ? s.car >= 3 : s.car >= 1.5;
+    case "rec": case "recyd": case "tgt": return !qb && s.tgt >= 1.5;
+    case "rry": return pos === "RB" && s.car + s.rec >= 4;
+    case "atd": return !qb ? s.car + s.tgt >= 2.5 : s.car >= 3;
+    case "td2": return !qb && s.td >= 0.4;
+    case "fpts": return s.fpts >= 4;
+    default: return false;
+  }
+}
+
+export const NFL_STATS: { key: string; label: string; long: string }[] = [
+  { key: "pyd", label: "Pass Yds", long: "Passing yards" },
+  { key: "ptd", label: "Pass TD", long: "Passing touchdowns" },
+  { key: "cmp", label: "Comp", long: "Completions" },
+  { key: "att", label: "Att", long: "Pass attempts" },
+  { key: "int", label: "INT", long: "Interceptions" },
+  { key: "car", label: "Car", long: "Carries" },
+  { key: "ryd", label: "Rush Yds", long: "Rushing yards" },
+  { key: "rtd", label: "Rush TD", long: "Rushing touchdowns" },
+  { key: "tgt", label: "Tgt", long: "Targets" },
+  { key: "rec", label: "Rec", long: "Receptions" },
+  { key: "recyd", label: "Rec Yds", long: "Receiving yards" },
+  { key: "rectd", label: "Rec TD", long: "Receiving touchdowns" },
+  { key: "fpts", label: "Fantasy", long: "Fantasy points (PPR)" },
+  { key: "min", label: "Snap %", long: "Snap share" },
+];
+/** The stats that matter for each position, for averages and rankings. */
+export const POS_STATS: Record<string, string[]> = {
+  QB: ["pyd", "ptd", "cmp", "att", "int", "car", "ryd", "rtd", "fpts", "min"],
+  RB: ["car", "ryd", "rtd", "tgt", "rec", "recyd", "rectd", "fpts", "min"],
+  WR: ["tgt", "rec", "recyd", "rectd", "tshare", "airyd", "fpts", "min"],
+  TE: ["tgt", "rec", "recyd", "rectd", "tshare", "fpts", "min"],
+};
+
+export const NFL_DVP_STATS: { key: string; label: string }[] = [
+  { key: "fpts", label: "FPTS" },
+  { key: "pyd", label: "PASS YD" },
+  { key: "ptd", label: "PASS TD" },
+  { key: "cmp", label: "COMP" },
+  { key: "int", label: "INT" },
+  { key: "ryd", label: "RUSH YD" },
+  { key: "car", label: "CAR" },
+  { key: "tgt", label: "TGT" },
+  { key: "rec", label: "REC" },
+  { key: "recyd", label: "REC YD" },
+  { key: "td", label: "TD" },
+];
+/** DvP columns worth showing for each group (QBs catch nothing; receivers rarely throw). */
+export const DVP_FOR: Record<string, string[]> = {
+  QB: ["fpts", "pyd", "ptd", "cmp", "int", "ryd", "car", "td"],
+  RB: ["fpts", "ryd", "car", "tgt", "rec", "recyd", "td"],
+  WR: ["fpts", "tgt", "rec", "recyd", "td"],
+  TE: ["fpts", "tgt", "rec", "recyd", "td"],
+  rb1: ["fpts", "ryd", "car", "tgt", "rec", "recyd", "td"],
+  rb2: ["fpts", "ryd", "car", "tgt", "rec", "recyd", "td"],
+  wr1: ["fpts", "tgt", "rec", "recyd", "td"],
+  wr2: ["fpts", "tgt", "rec", "recyd", "td"],
+  te1: ["fpts", "tgt", "rec", "recyd", "td"],
+};
+export const NFL_RADAR_STATS = ["fpts", "ryd", "recyd", "rec", "td"];

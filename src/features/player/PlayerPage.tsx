@@ -33,6 +33,7 @@ import { SplitsSection } from "./sections/Splits";
 import { GameLogSection } from "./sections/GameLog";
 import { TeammatesSection } from "./sections/Teammates";
 import { AveragesCarousel } from "./AveragesCarousel";
+import { sportUi } from "@/data/sportUi";
 import type { MarketDef, PlayerDetail, Prop } from "@/data/types";
 
 const ICON = 18;
@@ -121,9 +122,10 @@ function Report({ data }: { data: PlayerDetail }) {
   const home = game.homeId === team.id;
 
   // URL state: tab, market and line.
-  const tab = TABS.some((t) => t.value === params.get("tab")) ? params.get("tab")! : "matchup";
+  const tabs = useMemo(() => TABS.filter((t) => !sportUi(adapter.sport).hiddenTabs.includes(t.value)), [adapter.sport]);
+  const tab = tabs.some((t) => t.value === params.get("tab")) ? params.get("tab")! : "matchup";
   const propsByMarket = useMemo(() => Object.fromEntries(data.props.map((p) => [p.marketId, p])), [data.props]);
-  const marketId = byId[params.get("market") ?? ""] ? params.get("market")! : data.props[0]?.marketId ?? "pts";
+  const marketId = byId[params.get("market") ?? ""] ? params.get("market")! : data.props[0]?.marketId ?? adapter.markets[0].id;
   const market: MarketDef = byId[marketId];
   const prop: Prop | null = propsByMarket[marketId] ?? null;
   const defaultLine = useMemo(() => {
@@ -174,7 +176,7 @@ function Report({ data }: { data: PlayerDetail }) {
   const teams = useMemo(() => slate?.teams ?? {}, [slate]);
   const players = useMemo(() => slate?.players ?? {}, [slate]);
   const statLabel = useCallback(
-    (k: string) => adapter.stats.find((s) => s.key === k)?.label ?? ({ usg: "USG%", fga: "FGA", fg3a: "3PA" } as Record<string, string>)[k] ?? k.toUpperCase(),
+    (k: string) => adapter.stats.find((s) => s.key === k)?.label ?? ({ usg: "USG%", fga: "FGA", fg3a: "3PA", tshare: "Tgt %", airyd: "Air Yds", td: "TD" } as Record<string, string>)[k] ?? k.toUpperCase(),
     [adapter],
   );
 
@@ -270,11 +272,11 @@ function Report({ data }: { data: PlayerDetail }) {
         <FilterSheet open={filtersOpen} onClose={() => setFiltersOpen(false)} />
 
         <div ref={tabsRef}>
-          <IconTabs value={tab} onChange={selectTab} items={TABS} />
+          <IconTabs value={tab} onChange={selectTab} items={tabs} />
         </div>
 
         <div className="min-h-[70vh] pt-3 pb-1">
-          {TABS.filter((t) => visited.includes(t.value) || t.value === tab).map((t) => (
+          {tabs.filter((t) => visited.includes(t.value) || t.value === tab).map((t) => (
             <div key={t.value} hidden={t.value !== tab} role="tabpanel">
               {t.value === "matchup" && <><div className="mx-3 mb-3 md:hidden">{summary}</div><VsOpponentSection /><MatchupSection data={data} /><AveragesCarousel data={data} market={market} /></>}
               {t.value === "splits" && <Card><SplitsSection /></Card>}

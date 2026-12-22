@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, ArrowUpRight, ChevronDown, Flame, Shield, Zap } from "lucide-react";
-import { Empty, InjuryCross, InjuryTag, Num, PANEL, Skeleton } from "@/components/ui";
+import { Empty, InjuryCross, InjuryTag, Num, PANEL, Skeleton, leagueTeams } from "@/components/ui";
 import { PlayerFace, TeamLogo } from "@/components/media";
 import { SportLogo } from "@/components/SportLogo";
 import { Sheet } from "@/components/Sheet";
@@ -17,10 +17,16 @@ import { CheatSheet, GamesSheet } from "../feed/FeedSheets";
 import { useSchedule } from "../feed/useSchedule";
 import type { DvpTeamRow, Injury, InjuryStatus, Player, Prop, Slate } from "@/data/types";
 
-const POS: Record<string, string> = { G: "guards", F: "forwards", C: "centres" };
 const STATS: { key: string; label: string }[] = [
   { key: "pts", label: "Points" }, { key: "reb", label: "Rebounds" }, { key: "ast", label: "Assists" }, { key: "fg3m", label: "Threes" },
 ];
+/** NFL soft spots: the stat that pays for each position. */
+const NFL_STATS: Record<string, { key: string; label: string }[]> = {
+  QB: [{ key: "pyd", label: "Passing yards" }, { key: "ptd", label: "Passing TDs" }],
+  RB: [{ key: "ryd", label: "Rushing yards" }, { key: "td", label: "Touchdowns" }],
+  WR: [{ key: "recyd", label: "Receiving yards" }, { key: "rec", label: "Receptions" }],
+  TE: [{ key: "recyd", label: "Receiving yards" }, { key: "rec", label: "Receptions" }],
+};
 const STATUS_ORDER: InjuryStatus[] = ["Out", "Doubtful", "Questionable", "Probable"];
 type Pane = "injuries" | "streaks" | "soft" | null;
 
@@ -57,26 +63,29 @@ function useStreakRows(slate: Slate | null, gameIds: Set<string>) {
 /** Tonight's defences that give up the most to a position, by stat. */
 function useSoftRows(games: Slate["games"]) {
   const adapter = useAdapter();
-  const tables = useAsync(() => Promise.all(["G", "F", "C"].map((g) => adapter.getDvpTable("pos", g, "szn"))), [adapter.sport]);
+  const positions = adapter.positions;
+  const tables = useAsync(() => Promise.all(positions.map((g) => adapter.getDvpTable("pos", g, "szn"))), [adapter.sport]);
   return useMemo<SoftRow[]>(() => {
-    if (!tables.data) return [];
+    // The tables can still be the last sport's for a moment after switching.
+    if (!tables.data || tables.data.length !== positions.length) return [];
     const out: SoftRow[] = [];
     for (const g of games) {
       for (const [def, att] of [[g.homeId, g.awayId], [g.awayId, g.homeId]]) {
-        ["G", "F", "C"].forEach((pos, i) => {
+        positions.forEach((pos, i) => {
           const row: DvpTeamRow | undefined = tables.data![i].find((r) => r.teamId === def);
-          for (const s of STATS) {
+          const n = tables.data![i].length;
+          for (const s of adapter.sport === "nfl" ? NFL_STATS[pos] ?? [] : STATS) {
             const v = row?.stats[s.key];
-            if (v && v.rank >= 25) out.push({ def, att, pos, stat: s.label, rank: v.rank, vs: v.vsLeague });
+            if (v && v.rank >= n - 5) out.push({ def, att, pos, stat: s.label, rank: v.rank, vs: v.vsLeague });
           }
         });
       }
     }
     return out.sort((a, b) => b.rank - a.rank || b.vs - a.vs).slice(0, 10);
-  }, [tables.data, games]);
+  }, [tables.data, games, positions, adapter.sport]);
 }
 
-const softest = (rank: number) => (rank === 30 ? "Softest" : `${31 - rank}${["", "st", "nd", "rd"][31 - rank] ?? "th"} softest`);
+const softest = (rank: number) => (rank === leagueTeams ? "Softest" : `${leagueTeams + 1 - rank}${["", "st", "nd", "rd"][leagueTeams + 1 - rank] ?? "th"} softest`);
 
 /** Tonight's best overs or unders: the model and recent form agree. Injured players left out. */
 function usePickRows(slate: Slate | null, gameIds: Set<string>) {
@@ -108,6 +117,7 @@ export function Home() {
   const teamIds = useMemo(() => new Set(sched.games.flatMap((g) => [g.homeId, g.awayId])), [sched.games]);
   const inj = useInjuryRows(slate, teamIds);
   const streaks = useStreakRows(slate, sched.gameIds);
+  const adapter = useAdapter();
   const soft = useSoftRows(sched.games);
   const picks = usePickRows(slate, sched.gameIds);
   const [side, setSide] = useState<"over" | "under">("over");
@@ -187,7 +197,7 @@ export function Home() {
         </a>
       ))}
 
-      <Sheet open={pane === "injuries"} onClose={() => setPane(null)} title="Injury report" subtitle={inj.report ? `NBA official · ${inj.report}` : "NBA official"}>
+      <Sheet open={pane === "injuries"} onClose={() => setPane(null)} title="Injury report" subtitle={`${adapter.sport === "nfl" ? "NFL" : "NBA"} official${inj.report ? ` · ${inj.report}` : ""}`}>
         <div className="-mx-4"><InjuryList slate={slate} rows={inj.rows} onPick={() => setPane(null)} empty="Nobody listed for these games yet." /></div>
       </Sheet>
       <Sheet open={pane === "streaks"} onClose={() => setPane(null)} title="On a run" subtitle="Straight games over the line">
@@ -325,6 +335,7 @@ function StreakList({ slate, rows, onPick }: { slate: Slate; rows: Prop[]; onPic
 }
 
 function SoftList({ slate, rows }: { slate: Slate; rows: SoftRow[] }) {
+  const POS = useAdapter().positionNames;
   if (!rows.length) return <p className="px-4 py-4 text-sm text-ink-3">No defence ranks in the softest six for these games.</p>;
   return (
     <ul>

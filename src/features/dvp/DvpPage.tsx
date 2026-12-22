@@ -4,6 +4,8 @@ import { Link } from "react-router-dom";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { Empty, Num, Segmented, Skeleton } from "@/components/ui";
 import { TeamLogo } from "@/components/media";
+import { sportUi } from "@/data/sportUi";
+import { DVP_FOR } from "@/data/adapters/nfl/markets";
 import { useAdapter, useAsync, useSlate } from "@/data/hooks";
 import { cn } from "@/lib/cn";
 import { ordinal } from "@/lib/format";
@@ -28,7 +30,10 @@ export function DvpPage() {
   const [group, setGroup] = useState(groups[0].key);
   const g = groups.some((x) => x.key === group) ? group : groups[0].key;
   const [win, setWin] = useState<Window>("szn");
-  const [sort, setSort] = useState<{ key: string; dir: 1 | -1 }>({ key: "pts", dir: -1 });
+  const nfl = adapter.sport === "nfl";
+  const ui = sportUi(adapter.sport);
+  const cols = nfl ? adapter.dvpStats.filter((s) => DVP_FOR[g]?.includes(s.key)) : adapter.dvpStats;
+  const [sort, setSort] = useState<{ key: string; dir: 1 | -1 }>({ key: adapter.dvpStats[0].key === "fpts" ? "fpts" : "pts", dir: -1 });
   const rows = useAsync(() => adapter.getDvpTable(by, g, win), [by, g, win, adapter.sport]);
   const tonight = useMemo(() => new Set(slate?.games.flatMap((x) => [x.homeId, x.awayId]) ?? []), [slate]);
   const [onlyTonight, setOnlyTonight] = useState(false);
@@ -41,7 +46,7 @@ export function DvpPage() {
   }, [rows.data, sort, onlyTonight, tonight, slate]);
 
   const [radarTeam, setRadarTeam] = useState<string | null>(null);
-  const [radarStats, setRadarStats] = useState<string[]>(() => ["pts", "reb", "ast", ...adapter.radarStats].filter((k, i, a) => a.indexOf(k) === i).slice(0, 6));
+  const [radarStats, setRadarStats] = useState<string[]>(() => (nfl ? adapter.radarStats : ["pts", "reb", "ast", ...adapter.radarStats]).filter((k, i, a) => a.indexOf(k) === i).slice(0, 6));
   const rt = radarTeam && rows.data?.some((r) => r.teamId === radarTeam) ? radarTeam : sorted[0]?.teamId;
   const radarRow = rows.data?.find((r) => r.teamId === rt);
   const label = groups.find((x) => x.key === g)?.label ?? g;
@@ -63,13 +68,13 @@ export function DvpPage() {
       <header className="px-4 pt-6 pb-3">
         <h1 className="text-3xl text-ink">Defence vs position</h1>
         <p className="mt-1.5 max-w-xl text-sm text-ink-3">
-          What each team allows per game to opposing {label.toLowerCase()}, from every box score this season. Rank 1 allows the least. Green is soft, red is tough. Tap a column to sort.
+          What each team allows per game to opposing {label.toLowerCase()}, from every box score this season.{nfl ? " PA/G is points allowed a game." : ""} Rank 1 allows the least. Green is soft, red is tough. Tap a column to sort.
         </p>
       </header>
 
       <div className="space-y-2.5 px-4 pb-4">
         <div className="flex flex-wrap items-center gap-2">
-          <Segmented size="sm" value={by} onChange={(v: DvpGroupBy) => { setBy(v); setGroup(adapter.dvpGroups[v][0].key); }} options={[{ value: "pos", label: "Position" }, { value: "style", label: "Play style" }]} />
+          <Segmented size="sm" value={by} onChange={(v: DvpGroupBy) => { setBy(v); setGroup(adapter.dvpGroups[v][0].key); }} options={[{ value: "pos", label: "Position" }, { value: "style", label: nfl ? "Role" : "Play style" }]} />
           <Segmented size="sm" value={win} onChange={setWin} options={[{ value: "szn", label: "Season" }, { value: "l10", label: "L10" }, { value: "l5", label: "L5" }]} />
           <button
             onClick={() => setOnlyTonight(!onlyTonight)}
@@ -90,7 +95,10 @@ export function DvpPage() {
             </button>
           ))}
         </div>
-        {by === "style" && (
+        {by === "style" && nfl && (
+          <p className="text-xs text-ink-3">Roles come from this season's usage within each team: the lead back by carries, the WR1 by targets, the lead tight end by snaps. Fantasy points are PPR.</p>
+        )}
+        {by === "style" && !nfl && (
           <p className="text-xs text-ink-3">Play styles come from this season's averages: high-usage guards use 24%+ of possessions; stretch bigs are forwards or centres with 6+ rebounds who take 3+ threes.</p>
         )}
       </div>
@@ -105,8 +113,8 @@ export function DvpPage() {
                     <button onClick={() => setSort({ key: "team", dir: sort.key === "team" ? (-sort.dir as 1 | -1) : -1 })} className={sort.key === "team" ? "text-ink" : ""}>TEAM</button>
                   </th>
                   <th className="px-2 text-right font-normal">GP</th>
-                  {head("pace", "PACE")}
-                  {adapter.dvpStats.map((s) => <Fragment key={s.key}>{head(s.key, s.label)}</Fragment>)}
+                  {head("pace", ui.dvpPace.head)}
+                  {cols.map((s) => <Fragment key={s.key}>{head(s.key, s.label)}</Fragment>)}
                 </tr>
               </thead>
               <tbody>
@@ -123,7 +131,7 @@ export function DvpPage() {
                       </td>
                       <td className="px-2 text-right text-ink-3"><Num>{String(r.games)}</Num></td>
                       <td className="px-2 text-right whitespace-nowrap text-ink-2"><Num>{r.pace.toFixed(1)}</Num> <span className="text-[10px] text-ink-3">{ordinal(r.paceRank)}</span></td>
-                      {adapter.dvpStats.map((s) => {
+                      {cols.map((s) => {
                         const c = r.stats[s.key];
                         return (
                           <td key={s.key} className="px-1 py-1 text-right">

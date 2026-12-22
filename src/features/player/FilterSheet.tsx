@@ -8,6 +8,8 @@ import { applyFilter, RANGES, type GameFilter, type RestKey, type Tier } from "@
 import { VENUES } from "@/data/adapters/nba/teams";
 import { useAdapter } from "@/data/hooks";
 import { useView } from "./view";
+import { sportUi } from "@/data/sportUi";
+import { nflVenues } from "@/data/adapters/nfl/snapshot";
 
 /** Every game filter in one sheet, with a live count of the games that match. */
 export function FilterSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -15,6 +17,8 @@ export function FilterSheet({ open, onClose }: { open: boolean; onClose: () => v
   const adapter = useAdapter();
   const f = v.filter;
   const set = v.patch;
+  const ui = sportUi(v.sport);
+  const nfl = v.sport === "nfl";
   const count = useMemo(() => applyFilter(v.data.games, f, v), [v, f]);
   // Arenas he has played in, tonight's first, then most games.
   const venues = useMemo(() => {
@@ -23,7 +27,7 @@ export function FilterSheet({ open, onClose }: { open: boolean; onClose: () => v
     return [...n].map(([id, c]) => ({ id, n: c }))
       .sort((a, b) => Number(b.id === v.data.game.homeId) - Number(a.id === v.data.game.homeId) || b.n - a.n);
   }, [v.data.games, v.data.game.homeId]);
-  const venueName = (id: string) => VENUES[id] ?? `${v.teams[id]?.abbr ?? id} arena`;
+  const venueName = (id: string) => (nfl ? nflVenues[id] : VENUES[id]) ?? `${v.teams[id]?.abbr ?? id} ${ui.venue}`;
   const teamIds = Object.keys(v.teams).sort((a, b) => v.teams[a].abbr.localeCompare(v.teams[b].abbr));
   const mates = v.data.teammates.filter((id) => v.players[id]?.teamId === v.data.player.teamId).slice(0, 14);
   const others = v.data.teammates.filter((id) => v.players[id] && v.players[id].teamId !== v.data.player.teamId).slice(0, 6);
@@ -92,21 +96,21 @@ export function FilterSheet({ open, onClose }: { open: boolean; onClose: () => v
         <Row label="Home / away">
           <Chips value={[f.location ?? "any"]} options={[{ value: "any", label: "Any" }, { value: "home", label: "Home" }, { value: "away", label: "Away" }]} onPick={(x) => set({ location: x === "any" ? null : (x as "home" | "away") })} />
         </Row>
-        <Row label="Rest">
-          <Chips multi value={f.rest} options={[{ value: "b2b", label: "Back-to-back" }, { value: "1", label: "1 day" }, { value: "2", label: "2 days" }, { value: "3+", label: "3+ days" }]} onPick={(x) => set({ rest: toggle(f.rest, x as RestKey) })} />
+        <Row label={nfl ? "Week" : "Rest"}>
+          <Chips multi value={f.rest} options={ui.rest.map((r) => ({ value: r.key, label: r.label }))} onPick={(x) => set({ rest: toggle(f.rest, x as RestKey) })} />
         </Row>
-        <Row label="Tip-off">
-          <Chips value={[f.tip ?? "any"]} options={[{ value: "any", label: "Any" }, { value: "day", label: "Day (before 5pm)" }, { value: "night", label: "Night" }]} onPick={(x) => set({ tip: x === "any" ? null : (x as "day" | "night") })} />
+        <Row label={ui.start}>
+          <Chips value={[f.tip ?? "any"]} options={[{ value: "any", label: "Any" }, { value: "day", label: nfl ? "Day (before 5pm ET)" : "Day (before 5pm)" }, { value: "night", label: ui.night }]} onPick={(x) => set({ tip: x === "any" ? null : (x as "day" | "night") })} />
         </Row>
-        <Row label="Arena">
+        <Row label={nfl ? "Stadium" : "Arena"}>
           <select
             value={f.venue ?? ""}
             onChange={(e) => set({ venue: e.target.value || null })}
             className="h-9 w-full max-w-xs rounded-[6px] border border-line-2 bg-card px-2.5 text-sm text-ink"
           >
-            <option value="">Any arena</option>
+            <option value="">Any {ui.venue}</option>
             {venues.map(({ id, n }) => (
-              <option key={id} value={id}>{venueName(id)}{id === v.data.game.homeId ? " (tonight)" : ""} · {n} g</option>
+              <option key={id} value={id}>{venueName(id)}{id === v.data.game.homeId ? (nfl ? " (this week)" : " (tonight)") : ""} · {n} g</option>
             ))}
           </select>
         </Row>
@@ -134,12 +138,12 @@ export function FilterSheet({ open, onClose }: { open: boolean; onClose: () => v
         <Row label="Started">
           <Chips value={[f.role ?? "any"]} options={[{ value: "any", label: "Any" }, { value: "starter", label: "Starter" }, { value: "bench", label: "Bench" }]} onPick={(x) => set({ role: x === "any" ? null : (x as "starter" | "bench") })} />
         </Row>
-        <Row label="Minutes">
-          <MinMax min={f.minutes?.[0] ?? null} max={f.minutes?.[1] ?? null} onChange={(a, b) => set({ minutes: a === null && b === null ? null : [a ?? 0, b ?? 99] })} />
+        <Row label={nfl ? "Snap share %" : "Minutes"}>
+          <MinMax min={f.minutes?.[0] ?? null} max={f.minutes?.[1] ?? null} onChange={(a, b) => set({ minutes: a === null && b === null ? null : [a ?? 0, b ?? (nfl ? 100 : 99)] })} />
         </Row>
-        <Row label="Usage %">
+        {!nfl && <Row label="Usage %">
           <MinMax min={f.usage?.[0] ?? null} max={f.usage?.[1] ?? null} onChange={(a, b) => set({ usage: a === null && b === null ? null : [a ?? 0, b ?? 100] })} />
-        </Row>
+        </Row>}
       </Group>
 
       <Group title="Stat thresholds" note="Games where he reached these numbers.">
@@ -264,7 +268,7 @@ function Thresholds() {
   const adapter = useAdapter();
   const f = v.filter;
   const [stat, setStat] = useState(v.market.primaryStat);
-  const keys = [...adapter.stats.map((s) => s.key), "fga", "fg3a", "usg"].filter((k, i, a) => a.indexOf(k) === i);
+  const keys = [...adapter.stats.map((s) => s.key), ...sportUi(v.sport).thresholdKeys].filter((k, i, a) => a.indexOf(k) === i);
   const update = (i: number, p: Partial<GameFilter["thresholds"][number]>) =>
     v.patch({ thresholds: f.thresholds.map((t, j) => (j === i ? { ...t, ...p } : t)) });
   return (

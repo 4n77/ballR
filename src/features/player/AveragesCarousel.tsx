@@ -3,6 +3,7 @@ import { Num, PANEL, Segmented } from "@/components/ui";
 import { useAdapter } from "@/data/hooks";
 import { cn } from "@/lib/cn";
 import type { MarketDef, PlayerDetail } from "@/data/types";
+import { POS_STATS } from "@/data/adapters/nfl/markets";
 
 export function AveragesCarousel({ data, market }: { data: PlayerDetail; market: MarketDef }) {
   const adapter = useAdapter();
@@ -14,8 +15,14 @@ export function AveragesCarousel({ data, market }: { data: PlayerDetail; market:
       : market.id === "pr" ? ["pts", "reb"]
       : market.id === "ra" ? ["reb", "ast"]
       : market.id === "sb" ? ["stl", "blk"]
+      : market.id === "rry" ? ["ryd", "recyd"]
+      : market.id === "pry" ? ["pyd", "ryd"]
+      : market.id === "atd" || market.id === "td2" ? ["rtd", "rectd"]
       : [market.primaryStat],
   );
+  // NFL: only the stats that matter for his position.
+  const keep = adapter.sport === "nfl" ? POS_STATS[data.player.position] : null;
+  const stats = keep ? adapter.stats.filter((s) => keep.includes(s.key)) : adapter.stats;
   return (
     <section className={cn(PANEL, "mx-3 mb-6 pt-3")}>
       <div className="flex items-center justify-between px-3.5">
@@ -26,7 +33,7 @@ export function AveragesCarousel({ data, market }: { data: PlayerDetail; market:
         <Segmented size="sm" value={season} onChange={setSeason} options={[{ value: "szn", label: "Season" }, { value: "l10", label: "Last 10" }]} />
       </div>
       <div className="no-scrollbar mt-3 flex snap-x overflow-x-auto border-t border-line">
-        {adapter.stats.map((s) => {
+        {stats.map((s) => {
           const v = avg.stats[s.key];
           const on = highlight.has(s.key);
           return (

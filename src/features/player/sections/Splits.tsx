@@ -19,6 +19,7 @@ export function rateBg(rate: number, n: number) {
 export function SplitsSection() {
   const v = useView();
   const { market, line, filter } = v;
+  const nfl = v.sport === "nfl";
   const totals = v.data.games.map((g) => g.total).filter((t): t is number => t !== null).sort((a, b) => a - b);
   const midTotal = totals.length ? Math.round(totals[Math.floor(totals.length / 2)] * 2) / 2 : null;
 
@@ -26,9 +27,14 @@ export function SplitsSection() {
     { title: "Venue", rows: [{ label: "Home", patch: { location: "home" } }, { label: "Away", patch: { location: "away" } }] },
     { title: "Result", rows: [{ label: "Wins", patch: { result: "W" } }, { label: "Losses", patch: { result: "L" } }] },
     { title: "Margin", rows: [{ label: "Within 10", patch: { margin: "close" } }, { label: "Blowout 15+", patch: { margin: "blowout" } }] },
-    { title: "Rest", rows: [{ label: "Back-to-back", patch: { rest: ["b2b"] } }, { label: "1 day", patch: { rest: ["1"] } }, { label: "2+ days", patch: { rest: ["2+"] } }] },
-    { title: "Role", rows: [{ label: "Started", patch: { role: "starter" } }, { label: "Off the bench", patch: { role: "bench" } }] },
-    { title: "Minutes", rows: [{ label: "30+ minutes", patch: { minutes: [30, 99] } }, { label: "Under 30", patch: { minutes: [0, 29.99] } }] },
+    ...(nfl ? [
+      { title: "Week", rows: [{ label: "Short week", patch: { rest: ["short"] } }, { label: "Normal week", patch: { rest: ["normal"] } }, { label: "Off a bye", patch: { rest: ["bye"] } }] },
+      { title: "Snap share", rows: [{ label: "70%+ of snaps", patch: { minutes: [70, 100] } }, { label: "Under 70%", patch: { minutes: [0, 69.99] } }] },
+    ] as { title: string; rows: Split[] }[] : [
+      { title: "Rest", rows: [{ label: "Back-to-back", patch: { rest: ["b2b"] } }, { label: "1 day", patch: { rest: ["1"] } }, { label: "2+ days", patch: { rest: ["2+"] } }] },
+      { title: "Role", rows: [{ label: "Started", patch: { role: "starter" } }, { label: "Off the bench", patch: { role: "bench" } }] },
+      { title: "Minutes", rows: [{ label: "30+ minutes", patch: { minutes: [30, 99] } }, { label: "Under 30", patch: { minutes: [0, 29.99] } }] },
+    ] as { title: string; rows: Split[] }[]),
     { title: "Team line", rows: [{ label: "Favoured", patch: { fav: "fav" } }, { label: "Underdog", patch: { fav: "dog" } }] },
     ...(midTotal !== null ? [{ title: "Game total", rows: [{ label: `${formatLine(midTotal)}+`, patch: { totalMin: midTotal } }, { label: `Under ${formatLine(midTotal)}`, patch: { totalMax: midTotal - 0.5 } }] }] : []),
     { title: `Opponent defence v ${v.data.player.position}`, rows: [{ label: "Tough (1-10)", patch: { tiers: ["tough"] } }, { label: "Middle (11-20)", patch: { tiers: ["solid"] } }, { label: "Soft (21-30)", patch: { tiers: ["soft"] } }] },

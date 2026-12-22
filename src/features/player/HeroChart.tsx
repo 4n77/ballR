@@ -13,7 +13,9 @@ import { Sheet } from "@/components/Sheet";
 import { cn } from "@/lib/cn";
 import { formatLine, formatOdds, shortDate, signed } from "@/lib/format";
 import { useSettings, useTimeZone } from "@/store/settings";
-import { OVERLAYS, useChartPrefs, type ChartType, type Overlay } from "@/store/player";
+import { useChartPrefs, type ChartType, type Overlay } from "@/store/player";
+import { sportUi } from "@/data/sportUi";
+import { nflVenues } from "@/data/adapters/nfl/snapshot";
 import { useFavourites, pickKey } from "@/store/favourites";
 import { useUi } from "@/store/ui";
 import { RANGES, activeChips, applyFilter, summarise, type GameRecord, type RestKey } from "@/stats/engine";
@@ -34,6 +36,8 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
   const v = useView();
   const tz = useTimeZone();
   const prefs = useChartPrefs();
+  const ui = sportUi(v.sport);
+  const OVERLAYS = ui.overlays;
   const { market, line, games, pool, filter, side } = v;
   const yes = market.kind === "yesno";
   const values = games.map((g) => market.value(g.stats));
@@ -42,7 +46,8 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
   const rate = sum.n ? sideHits / sum.n : 0;
   const chips = activeChips(filter, {
     team: (id) => v.teams[id]?.abbr ?? id,
-    venue: (id) => `${v.teams[id]?.abbr ?? id} arena`,
+    venue: (id) => nflVenues[id] ?? `${v.teams[id]?.abbr ?? id} ${ui.venue}`,
+    minUnit: ui.min.unit,
     player: (id) => v.players[id]?.name.split(" ").slice(-1)[0] ?? id,
     stat: (k) => v.statLabel(k),
   });
@@ -74,7 +79,8 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
   const chronological = useMemo(() => games.slice().reverse(), [games]);
   const selected = sel !== null && sel < chronological.length ? chronological[sel] : null;
 
-  const overlayOn = prefs.type !== "dist" && prefs.overlays.length > 0;
+  const overlays = prefs.overlays.filter((o) => OVERLAYS.some((x) => x.key === o));
+  const overlayOn = prefs.type !== "dist" && overlays.length > 0;
 
   // Defence line: what each opponent allows this stat to his position group, scaled to his own
   // season average so it sits on the bars' scale. Above his average = a softer defence than usual.
@@ -207,20 +213,20 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
             hasTable={false}
             onChange={({ ids, band }) => v.patch({ opps: ids, band, opp: null, tiers: [] })}
           />
-          <MinutesButton label="Mins" icon={<Timer size={15} />} value={filter.mins} onChange={(mins) => v.patch({ mins, minutes: null })}
-            maxMin={48} avg={avgMin} games={pool.map((g) => g.minutes)} />
+          <MinutesButton label={ui.min.short === "Min" ? "Mins" : ui.min.short} icon={<Timer size={15} />} value={filter.mins} onChange={(mins) => v.patch({ mins, minutes: null })}
+            maxMin={ui.min.max} avg={avgMin} games={pool.map((g) => g.minutes)} />
           <ChoiceButton icon={<MapPin size={15} />} label="Venue" empty="Anywhere" onClear={() => v.patch({ location: null, venue: null, tip: null })} groups={[
             { title: "Where", options: [
               { key: "h", label: "Home", on: filter.location === "home", toggle: () => v.patch({ location: filter.location === "home" ? null : "home" }) },
               { key: "a", label: "Away", on: filter.location === "away", toggle: () => v.patch({ location: filter.location === "away" ? null : "away" }) },
               { key: "arena", label: `At ${v.teams[tonight]?.abbr ?? ""}`, on: filter.venue === tonight, toggle: () => v.patch({ venue: filter.venue === tonight ? null : tonight }) },
             ] },
-            { title: "Tip-off", options: [
+            { title: ui.start, options: [
               { key: "d", label: "Day", on: filter.tip === "day", toggle: () => v.patch({ tip: filter.tip === "day" ? null : "day" }) },
-              { key: "n", label: "Night", on: filter.tip === "night", toggle: () => v.patch({ tip: filter.tip === "night" ? null : "night" }) },
+              { key: "n", label: ui.night, on: filter.tip === "night", toggle: () => v.patch({ tip: filter.tip === "night" ? null : "night" }) },
             ] },
           ]} />
-          <ChoiceButton icon={<BedDouble size={15} />} label="Rest" empty="Any" onClear={() => v.patch({ rest: [] })} groups={[{ title: "Days off before", options: ([["b2b", "Back-to-back"], ["1", "1 day"], ["2", "2 days"], ["3+", "3+ days"]] as [RestKey, string][]).map(([k, l]) => ({
+          <ChoiceButton icon={<BedDouble size={15} />} label="Rest" empty="Any" onClear={() => v.patch({ rest: [] })} groups={[{ title: v.sport === "nfl" ? "Week" : "Days off before", options: (ui.rest.map((r) => [r.key, r.label]) as [RestKey, string][]).map(([k, l]) => ({
             key: k, label: l, on: filter.rest.includes(k), toggle: () => v.patch({ rest: filter.rest.includes(k) ? filter.rest.filter((x) => x !== k) : [...filter.rest, k] }),
           })) }]} />
           <ChoiceButton icon={<Trophy size={15} />} label="Game" empty="Any" onClear={() => v.patch({ result: null, margin: null, role: null })} groups={[
@@ -247,7 +253,7 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
               <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
                 <span className="w-14 shrink-0 text-[11px] text-ink-3">Overlay</span>
                 {OVERLAYS.map((o, i) => {
-                  const on = prefs.overlays.includes(o.key);
+                  const on = overlays.includes(o.key);
                   return (
                     <button
                       key={o.key}
@@ -296,7 +302,7 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
                 const val = market.value(g.stats);
                 return {
                   key: g.id, value: val, date: g.date, opp: v.teams[g.opp], home: g.home, outline: g.opp === v.data.opponent.id,
-                  title: `${shortDate(g.date, tz)} ${g.home ? "v" : "@"} ${v.teams[g.opp]?.abbr ?? ""}: ${val} ${market.short} in ${g.minutes} min`,
+                  title: `${shortDate(g.date, tz)} ${g.home ? "v" : "@"} ${v.teams[g.opp]?.abbr ?? ""}: ${val} ${market.short} in ${g.minutes}${ui.min.unit}${ui.min.unit === "%" ? " of snaps" : ""}`,
                 };
               })}
               line={line}
@@ -317,7 +323,7 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
                   vectorEffect="non-scaling-stroke"
                   points={chronological.map((g, i) => `${i + 0.5},${97 - (def.byTeam.get(g.opp)?.y ?? 0.5) * 94}`).join(" ")}
                 />,
-              ] : []), ...(overlayOn ? prefs.overlays.map((o) => {
+              ] : []), ...(overlayOn ? overlays.map((o) => {
                 const ov = chronological.map((g) => overlayValue(o, g, v.oppRank));
                 const top = o === "dvp" ? 30 : Math.max(1, ...ov) * 1.1;
                 return (
@@ -510,6 +516,8 @@ function GameDetail({ g, tz, onClose }: { g: GameRecord; tz: string; onClose: ()
   const s = g.stats;
   const sd = value > v.line ? "over" : value < v.line ? "under" : "push";
   const me = v.data.player.id;
+  const ui = sportUi(v.sport);
+  const nfl = v.sport === "nfl";
   const sideIds = box ? [box.awayId, box.homeId] : [];
   const cur = box?.sides[side] ?? (box ? box.sides[sideIds[0]] : undefined);
   const team = (id: string) => v.teams[id];
@@ -540,12 +548,9 @@ function GameDetail({ g, tz, onClose }: { g: GameRecord; tz: string; onClose: ()
           <div className="mb-1.5 text-[10px] text-ink-3 uppercase">{v.data.player.name}</div>
           <div className="grid grid-cols-4 gap-y-1.5 text-xs sm:grid-cols-8">
             <Cell k={v.market.short} val={formatLine(value)} tone={TEXT[sd]} />
-            <Cell k="Min" val={String(g.minutes)} />
-            <Cell k="Usage" val={`${(s.usg ?? 0).toFixed(0)}%`} />
-            <Cell k="FG" val={`${s.fgm ?? 0}/${s.fga ?? 0}`} />
-            <Cell k="3P" val={`${s.fg3m ?? 0}/${s.fg3a ?? 0}`} />
+            {ui.cells(s, g).map(([k, val]) => <Cell key={k} k={k} val={val} />)}
             <Cell k="Opp DvP" val={`#${v.oppRank(g.opp)}`} />
-            <Cell k="Rest" val={g.rest === null ? "-" : g.rest === 0 ? "B2B" : `${g.rest}d`} />
+            <Cell k="Rest" val={g.rest === null ? "-" : !nfl && g.rest === 0 ? "B2B" : nfl && g.rest >= 10 ? "Bye" : `${g.rest}d`} />
             <Cell k="Role" val={g.starter ? "Start" : "Bench"} />
           </div>
         </div>
@@ -572,7 +577,7 @@ function GameDetail({ g, tz, onClose }: { g: GameRecord; tz: string; onClose: ()
                               <span className={cn("rounded-[3px] px-1 text-[9px] leading-4", m.status === "DNP" ? "bg-card-3 text-ink-2" : "bg-neg-soft text-neg")}>{m.status}</span>
                               <span className="min-w-0 flex-1 truncate text-ink">{m.name}</span>
                               <span className="shrink-0 truncate text-[10px] text-ink-3">{m.reason ?? ""}</span>
-                              <Num className="w-14 shrink-0 text-right text-[10px] text-ink-3">{`${m.mpg} mpg`}</Num>
+                              <Num className="w-14 shrink-0 text-right text-[10px] text-ink-3">{nfl ? `${Math.round(m.mpg)}% snaps` : `${m.mpg} mpg`}</Num>
                             </li>
                           ))}
                         </ul>
@@ -594,7 +599,7 @@ function GameDetail({ g, tz, onClose }: { g: GameRecord; tz: string; onClose: ()
                   <thead>
                     <tr className="border-b border-line text-[10px] text-ink-3">
                       <th className="py-1.5 pl-1 text-left font-normal">Player</th>
-                      {["MIN", "PTS", "REB", "AST", "FG", "3P", "FT", "STL", "BLK", "TO", "PF", "+/-"].map((h) => <th key={h} className="px-1 text-right font-normal">{h}</th>)}
+                      {[...ui.box.map((b) => b.label), ...(nfl ? [] : ["+/-"])].map((h) => <th key={h} className="px-1 text-right font-normal">{h}</th>)}
                     </tr>
                   </thead>
                   <tbody>
@@ -610,19 +615,19 @@ function GameDetail({ g, tz, onClose }: { g: GameRecord; tz: string; onClose: ()
                                 <PlayerFace player={pl} team={team(pl.teamId)} size={20} badge={false} /> <span className="max-w-32 truncate">{p.name}</span>
                               </Link>
                             ) : <span className="text-ink">{p.name}</span>}
-                            {p.starter && <span className="text-[9px] text-ink-3">{p.position}</span>}
+                            {(p.starter || nfl) && <span className="text-[9px] text-ink-3">{p.position}</span>}
                           </span></td>
-                          {[Math.round(st.min ?? 0), st.pts, st.reb, st.ast, `${st.fgm ?? 0}-${st.fga ?? 0}`, `${st.fg3m ?? 0}-${st.fg3a ?? 0}`, `${st.ftm ?? 0}-${st.fta ?? 0}`, st.stl, st.blk, st.tov, st.pf].map((x, k) => (
+                          {ui.box.map((b) => b.get(st)).map((x, k) => (
                             <td key={k} className={cn("px-1 text-right tabular-nums", k === 1 ? "text-ink" : "text-ink-2")}><Num>{String(x ?? 0)}</Num></td>
                           ))}
-                          <td className={cn("px-1 text-right tabular-nums", (st.pm ?? 0) > 0 ? "text-pos" : (st.pm ?? 0) < 0 ? "text-neg" : "text-ink-3")}><Num>{signed(Math.round(st.pm ?? 0), 0)}</Num></td>
+                          {!nfl && <td className={cn("px-1 text-right tabular-nums", (st.pm ?? 0) > 0 ? "text-pos" : (st.pm ?? 0) < 0 ? "text-neg" : "text-ink-3")}><Num>{signed(Math.round(st.pm ?? 0), 0)}</Num></td>}
                         </tr>
                       );
                     })}
                   </tbody>
                 </table>
               </div>
-              <p className="mt-1.5 text-[10px] text-ink-3">Starters first, then the bench by minutes. Tap a name to open that player.</p>
+              <p className="mt-1.5 text-[10px] text-ink-3">{nfl ? "Quarterbacks, backs, receivers and tight ends, most snaps first." : "Starters first, then the bench by minutes."} Tap a name to open that player.</p>
             </div>
           </>
         )}

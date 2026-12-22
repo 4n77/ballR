@@ -3,7 +3,8 @@ import { persist } from "zustand/middleware";
 import { EMPTY_FILTER, type GameFilter, type Range } from "@/stats/engine";
 
 export type ChartType = "bar" | "line" | "dist";
-export type Overlay = "min" | "usg" | "fga" | "fg3a" | "dvp";
+/** Basketball: min, usg, fga, fg3a; NFL: min, tgt, car, att; both: dvp. See sportUi. */
+export type Overlay = string;
 
 export const OVERLAYS: { key: Overlay; label: string }[] = [
   { key: "min", label: "Minutes" },

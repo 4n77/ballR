@@ -73,7 +73,7 @@ export function SimilarSection({ data, market }: { data: PlayerDetail; market: M
                     </div>
                   </div>
                 </div>
-                <div className="text-right text-sm text-ink-2"><Num>{`${r.minutes}m`}</Num></div>
+                <div className="text-right text-sm text-ink-2"><Num>{adapter.sport === "nfl" ? `${r.minutes}%` : `${r.minutes}m`}</Num></div>
                 <div className="flex flex-col items-end">
                   <span className={cn("text-base", r.line === null ? "text-ink" : over ? "text-pos" : "text-neg")}>
                     <Num>{formatLine(r.value)}</Num> <span className="text-[10px] text-ink-3">{market.short}</span>

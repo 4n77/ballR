@@ -8,6 +8,7 @@ import { PlayerFace } from "@/components/media";
 import { ImpactCard } from "@/features/common/ImpactCard";
 import type { Injury, Team } from "@/data/types";
 import { useView } from "../view";
+import { sportUi } from "@/data/sportUi";
 import { PlayerInjuryHistory, TeamInjuryHistory } from "./InjuryHistory";
 
 /**
@@ -67,7 +68,7 @@ export function InjuriesSection({ data }: { data: PlayerDetail }) {
         <TeamInjuryHistory key={`h-${team.id}`} team={team} history={history?.[idx] ?? null} players={slate?.players} current={data.player.id} />
       ))}
       <p className="px-4 pb-2.5 text-xs text-ink-3">
-        Missing from recent box scores, and what it did to teammates' usage.
+        Missing from recent box scores, and what it did to teammates' {sportUi(adapter.sport).usage}.
       </p>
       {[data.team, data.opponent].map((team, idx) => (
         <Card key={team.id}>
@@ -95,7 +96,7 @@ export function InjuriesSection({ data }: { data: PlayerDetail }) {
                           <span className="text-xs text-ink-3">{p?.position}</span>
                         </div>
                         <div className="text-sm text-ink-3">
-                          <Num>{a.minutes.toFixed(1)}</Num> min a game{a.lastPlayed ? <> · last played {shortDate(a.lastPlayed, tz)}</> : null}
+                          <Num>{adapter.sport === "nfl" ? `${Math.round(a.minutes)}%` : a.minutes.toFixed(1)}</Num>{adapter.sport === "nfl" ? " of snaps" : " min a game"}{a.lastPlayed ? <> · last played {shortDate(a.lastPlayed, tz)}</> : null}
                         </div>
                       </div>
                       {injuries?.players[a.playerId] ? <InjuryTag injury={injuries.players[a.playerId]} /> : <AbsentTag missed={a.missed} />}
@@ -110,7 +111,7 @@ export function InjuriesSection({ data }: { data: PlayerDetail }) {
                     )}
                     {a.usageImpact.length > 0 && (
                       <div className="mt-2.5 rounded-md bg-card-2 px-3 py-2">
-                        <div className="label mb-1.5">Usage in games he missed</div>
+                        <div className="label mb-1.5">{adapter.sport === "nfl" ? "Target share" : "Usage"} in games he missed</div>
                         <div className="flex flex-wrap gap-x-4 gap-y-1">
                           {a.usageImpact.map((u) => (
                             <span key={u.playerId} className={cn("text-sm", u.playerId === data.player.id ? "text-accent" : "text-ink-2")}>

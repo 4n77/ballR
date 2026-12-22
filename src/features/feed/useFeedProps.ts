@@ -18,7 +18,7 @@ export const SORTS: { value: SortKey; label: string; short: string; hint: string
   { value: "diff", label: "L10 avg v line", short: "Avg v line", hint: "Biggest gap between recent average and the line", group: "Model" },
   { value: "streak", label: "Streak", short: "Streak", hint: "Longest current run on your side", group: "Model" },
   { value: "odds", label: "Odds", short: "Odds", hint: "Longest fair price on your side first", group: "Other" },
-  { value: "time", label: "Tip-off", short: "Tip-off", hint: "Earliest game first", group: "Other" },
+  { value: "time", label: "Start time", short: "Start", hint: "Earliest game first", group: "Other" },
   { value: "name", label: "Player name", short: "Name", hint: "A to Z", group: "Other" },
 ];
 

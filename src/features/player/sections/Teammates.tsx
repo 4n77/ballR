@@ -47,10 +47,10 @@ export function TeammatesSection() {
           Over <Num>{formatLine(line)}</Num> {market.short} · <Num>{String(rows.n)}</Num> games · tap to chart without
         </p>
         <div className="flex items-center gap-1.5 text-xs text-ink-3">
-          Min. minutes
+          {v.sport === "nfl" ? "Min. snap %" : "Min. minutes"}
           <button onClick={() => setPrefs({ teammateMinutes: Math.max(0, minMinutes - 5) })} aria-label="Fewer minutes" className="flex h-7 w-7 items-center justify-center rounded-[6px] border border-line-2 text-ink"><Minus size={12} /></button>
           <span className="w-6 text-center text-ink"><Num>{String(minMinutes)}</Num></span>
-          <button onClick={() => setPrefs({ teammateMinutes: Math.min(40, minMinutes + 5) })} aria-label="More minutes" className="flex h-7 w-7 items-center justify-center rounded-[6px] border border-line-2 text-ink"><Plus size={12} /></button>
+          <button onClick={() => setPrefs({ teammateMinutes: Math.min(v.sport === "nfl" ? 95 : 40, minMinutes + 5) })} aria-label="More minutes" className="flex h-7 w-7 items-center justify-center rounded-[6px] border border-line-2 text-ink"><Plus size={12} /></button>
         </div>
       </div>
       {absences.loading ? <Skeleton className="mx-4 h-40" /> : rows.list.length === 0 ? (

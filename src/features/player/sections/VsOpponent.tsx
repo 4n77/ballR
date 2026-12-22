@@ -6,6 +6,7 @@ import { useAdapter, useAsync } from "@/data/hooks";
 import { useTimeZone } from "@/store/settings";
 import { summarise } from "@/stats/engine";
 import { useView } from "../view";
+import { sportUi } from "@/data/sportUi";
 
 const inches = (cm: number) => `${Math.floor(Math.round(cm / 2.54) / 12)}'${Math.round(cm / 2.54) % 12}"`;
 
@@ -46,7 +47,7 @@ export function VsOpponentSection() {
                     <span className="w-6 text-ink-3">{g.home ? "v" : "@"}</span>
                     <span className={cn("inline-flex h-4 w-4 items-center justify-center rounded-[3px] text-[10px]", g.win ? "bg-pos-soft text-pos" : "bg-neg-soft text-neg")}>{g.win ? "W" : "L"}</span>
                     <Num className="text-ink-3">{`${g.teamScore}-${g.oppScore}`}</Num>
-                    <span className="ml-auto text-xs text-ink-3"><Num>{`${g.minutes} min`}</Num></span>
+                    <span className="ml-auto text-xs text-ink-3"><Num>{`${g.minutes}${sportUi(v.sport).min.unit}`}</Num></span>
                     <span className={cn("w-10 text-right", side)}><Num>{String(vals[i])}</Num></span>
                   </li>
                 );

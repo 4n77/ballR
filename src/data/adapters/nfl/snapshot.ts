@@ -1,0 +1,810 @@
+/*
+ * NFL data from public/data/nfl.json, built every hour by scripts/build-nfl.mjs from nflverse:
+ * weekly box scores for skill players (QB, RB, WR, TE), snap shares, the schedule with its
+ * consensus lines, rosters and the official injury report.
+ *
+ * What the source does not have, and how it is handled:
+ * - Player prop lines: model lines with the model's fair odds, labelled, as for basketball.
+ * - Defenders and tracking data: not shown.
+ * - "Minutes" are offensive snap share in per cent.
+ */
+import type {
+  Absence, BoxLine, BoxMissing, Defender, DepthChart, DepthPlayer, DepthPos, DvpGroupBy, DvpRow, DvpTeamRow, Game, GameBox, GameLogEntry, GameOdds,
+  InjuryReport, InjuryStatus, Player, PlayerDetail, Prop, RankingRow, SimilarRow, Slate, StatLine, Team, TeamContext, Trait,
+} from "../../types";
+import { fairOdds, lineProbs, modelLine, summarise, type GameRecord } from "@/stats/engine";
+import { bySeason, side, verdict, type Impact, type ImpactGame, type MateShift } from "@/stats/impact";
+import { hitRates } from "../../derive";
+import { gradeFromRank, slugify } from "../nba/snapshot";
+import { DVP_FOR, NFL_DVP_STATS, NFL_MARKETS, NFL_MARKET_MAP, NFL_STATS, POS_STATS, nflEligible, scrimmageTds } from "./markets";
+
+/* ---------------------------------------------------------------- file format */
+
+type RawGame = [
+  string, number, number, string, number, string, string, number | null, number | null, number | null, number | null,
+  number | null, number | null, string | null, string | null, number | null, number | null, string | null,
+  string | null, string | null, number | null, number | null, number | null, number | null, number | null, number | null,
+];
+interface Raw {
+  v: number;
+  generatedAt: string;
+  source: string;
+  season: number;
+  teams: [string, string, string, string, string, string, string, string][];
+  players: Record<string, [string, string, string, string | null, number | null, string | null, number | null, number | null]>;
+  games: RawGame[];
+  rowKeys: string[];
+  rows: (string | number | null)[][];
+  injuries: Record<string, [string, string, string, number]>;
+  injWeeks?: Record<string, Record<string, [string, string]>>;
+}
+
+/* ---------------------------------------------------------------- world */
+
+export const NFL_POSITIONS = ["QB", "RB", "WR", "TE"];
+export const NFL_POSITION_GROUPS = [{ key: "QB", label: "Quarterbacks" }, { key: "RB", label: "Running backs" }, { key: "WR", label: "Receivers" }, { key: "TE", label: "Tight ends" }];
+export const NFL_STYLE_GROUPS = [
+  { key: "rb1", label: "Lead backs" }, { key: "rb2", label: "Other backs" },
+  { key: "wr1", label: "WR1s" }, { key: "wr2", label: "Other receivers" }, { key: "te1", label: "Lead tight ends" },
+];
+const DAY = 86400000;
+
+interface BoxRow { pid: string; team: string; stats: StatLine; starter: boolean }
+interface TeamGame {
+  gi: number; id: string; date: string; ts: number; week: number; opp: string; home: boolean; ts_: number; os: number;
+  current: boolean; post: boolean; spread: number | null; total: number | null; rest: number | null;
+}
+interface World {
+  now: number;
+  generatedAt: string;
+  season: number;
+  teams: Record<string, Team>;
+  /** Stadium by home team. */
+  venues: Record<string, string>;
+  players: Record<string, Player>;
+  status: Record<string, string | null>;
+  bySlug: Record<string, string>;
+  raw: Raw;
+  records: Record<string, GameRecord[]>;
+  logs: Record<string, GameLogEntry[]>;
+  teamGamesNow: Record<string, TeamGame[]>;
+  playedIn: Map<number, Set<string>>;
+  rowsByGame: Map<number, BoxRow[]>;
+  gameIx: Map<string, TeamGame[]>;
+  standings: Record<string, { w: number; l: number; t: number; pf: number; pa: number; gp: number }>;
+  games: Game[];
+  week: number | null;
+  report: InjuryReport | null;
+  allowed: Record<DvpGroupBy, Record<string, Record<string, StatLine[]>>>;
+  props: Prop[];
+}
+
+const avg = (n: number[]) => (n.length ? n.reduce((a, b) => a + b, 0) / n.length : 0);
+const sd = (n: number[]) => { const m = avg(n); return Math.sqrt(avg(n.map((x) => (x - m) ** 2))); };
+const round1 = (n: number) => Math.round(n * 10) / 10;
+const posOf = (p: string) => (p === "FB" ? "RB" : NFL_POSITIONS.includes(p) ? p : "WR");
+const height = (inches: number | null) => (inches ? `${Math.floor(inches / 12)}'${inches % 12}"` : "");
+const etHour = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" });
+/** American odds to decimal. */
+const dec = (a: number | null) => (a == null || a === 0 ? null : Math.round((a > 0 ? 1 + a / 100 : 1 + 100 / -a) * 100) / 100);
+const STATUS: Record<string, InjuryStatus> = { Out: "Out", Doubtful: "Doubtful", Questionable: "Questionable" };
+/** Off the active roster: injured reserve, practice squad, cut, retired and so on. */
+const INACTIVE = new Set(["RES", "INA", "CUT", "RET", "DEV", "EXE", "TRC", "TRT"]);
+
+function build(raw: Raw): World {
+  const now = Date.now();
+  const teams: Record<string, Team> = {};
+  for (const [abbr, name, nick, , , , logo, logo2] of raw.teams) {
+    teams[abbr] = { id: abbr, abbr, name: nick, city: name.replace(` ${nick}`, ""), logo, logoAlt: logo2 };
+  }
+  const k = Object.fromEntries(raw.rowKeys.map((key, i) => [key, i + 4]));
+
+  // Schedules, both seasons. Played games only.
+  const teamGames: Record<string, TeamGame[]> = {};
+  const venues: Record<string, string> = {};
+  raw.games.forEach((g, gi) => {
+    const [id, season, week, type, ts, home, away, hs, as, spread, total] = g;
+    if (g[17] && season === raw.season) venues[home] = g[17];
+    if (hs == null || as == null) return;
+    const date = new Date(ts * 1000).toISOString();
+    for (const [team, opp, isHome] of [[home, away, true], [away, home, false]] as const) {
+      (teamGames[team] ??= []).push({
+        gi, id, date, ts, week, opp, home: isHome, ts_: isHome ? hs : as, os: isHome ? as : hs, current: season === raw.season, post: type !== "REG",
+        spread: spread == null ? null : isHome ? spread : -spread, total, rest: null,
+      });
+    }
+  });
+  const tgIndex = new Map<string, TeamGame>();
+  for (const [team, list] of Object.entries(teamGames)) {
+    list.sort((a, b) => b.ts - a.ts);
+    list.forEach((g, i) => {
+      const prev = list[i + 1];
+      const rest = prev ? Math.round((g.ts - prev.ts) / 86400) - 1 : null;
+      g.rest = rest !== null && rest <= 30 ? Math.max(0, rest) : null;
+      tgIndex.set(`${team}|${g.gi}`, g);
+    });
+  }
+  const gameIx: World["gameIx"] = new Map();
+  for (const list of Object.values(teamGames)) for (const g of list) { const a = gameIx.get(g.id) ?? []; a.push(g); gameIx.set(g.id, a); }
+  const teamGamesNow = Object.fromEntries(Object.entries(teamGames).map(([t, l]) => [t, l.filter((g) => g.current)]));
+
+  // Box rows. Snap share stands in for minutes; when the week's snap counts aren't out yet, his usual share does.
+  const rowsByGame: World["rowsByGame"] = new Map();
+  const playedIn: World["playedIn"] = new Map();
+  const snapsOf = new Map<string, number[]>();
+  for (const r of raw.rows) if (r[k.snap] != null) { const a = snapsOf.get(r[1] as string) ?? []; a.push(r[k.snap] as number); snapsOf.set(r[1] as string, a); }
+  for (const r of raw.rows) {
+    const gi = r[0] as number, pid = r[1] as string;
+    const stats: StatLine = {};
+    for (const key of raw.rowKeys) stats[key] = (r[k[key]] as number | null) ?? 0;
+    stats.min = (r[k.snap] as number | null) ?? Math.round(avg(snapsOf.get(pid) ?? [0]));
+    stats.td = scrimmageTds(stats);
+    stats.yds = stats.ryd + stats.recyd;
+    const row = { pid, team: r[2] as string, stats, starter: r[3] === 1 };
+    if (!rowsByGame.has(gi)) rowsByGame.set(gi, []);
+    rowsByGame.get(gi)!.push(row);
+    if (!playedIn.has(gi)) playedIn.set(gi, new Set());
+    playedIn.get(gi)!.add(pid);
+  }
+
+  const records: World["records"] = {};
+  for (const [gi, rows] of rowsByGame) {
+    for (const row of rows) {
+      const tg = tgIndex.get(`${row.team}|${gi}`);
+      if (!tg) continue;
+      (records[row.pid] ??= []).push({
+        id: tg.id, date: tg.date, season: tg.current ? "current" : "last", postseason: tg.post,
+        teamId: row.team, opp: tg.opp, home: tg.home, win: tg.ts_ > tg.os, margin: tg.ts_ - tg.os,
+        teamScore: tg.ts_, oppScore: tg.os, minutes: Math.round(row.stats.min), starter: row.starter, rest: tg.rest,
+        venue: tg.home ? row.team : tg.opp, tipHour: Number(etHour.format(new Date(tg.ts * 1000))) % 24,
+        total: tg.total, spread: tg.spread, stats: row.stats,
+        withIds: rows.filter((x) => x.team === row.team && x.pid !== row.pid).map((x) => x.pid),
+      });
+    }
+  }
+  const logs: World["logs"] = {};
+  for (const [pid, list] of Object.entries(records)) {
+    list.sort((a, b) => b.date.localeCompare(a.date));
+    logs[pid] = list.filter((g) => g.season === "current").map((g) => ({
+      date: g.date, opponentId: g.opp, home: g.home, result: g.win ? "W" : "L", teamScore: g.teamScore, oppScore: g.oppScore, minutes: g.minutes, stats: g.stats,
+    }));
+  }
+
+  const players: Record<string, Player> = {};
+  const status: Record<string, string | null> = {};
+  const bySlug: Record<string, string> = {};
+  for (const [pid, [name, pos, team, head, num, st, ht]] of Object.entries(raw.players)) {
+    const s = (records[pid] ?? []).filter((g) => g.season === "current").slice(0, 4);
+    let slug = slugify(name);
+    if (bySlug[slug]) slug = `${slug}-${pid.replace(/\D/g, "")}`;
+    bySlug[slug] = pid;
+    status[pid] = st;
+    players[pid] = {
+      id: pid, name, teamId: team, position: posOf(pos), height: height(ht), heightCm: ht ? Math.round(ht * 2.54) : null, number: num ?? 0,
+      role: s.length && s.filter((g) => g.starter).length >= s.length / 2 ? "starter" : "bench", slug, photo: head, photoAlt: null,
+    };
+  }
+
+  // Role within his team for the style groups: lead back by carries, WR1 by targets, lead TE by snaps.
+  const style: Record<string, string> = {};
+  const byTeamPos = new Map<string, { id: string; v: number }[]>();
+  for (const p of Object.values(players)) {
+    const log = (logs[p.id] ?? []).filter((g) => records[p.id]?.find((r) => r.date === g.date)?.teamId === p.teamId);
+    if (log.length < 2 || p.position === "QB") continue;
+    const v = avg(log.map((g) => (p.position === "RB" ? g.stats.car : p.position === "WR" ? g.stats.tgt : g.stats.min)));
+    const key = `${p.teamId}|${p.position}`;
+    byTeamPos.set(key, [...(byTeamPos.get(key) ?? []), { id: p.id, v }]);
+  }
+  for (const [key, list] of byTeamPos) {
+    const pos = key.split("|")[1];
+    list.sort((a, b) => b.v - a.v).forEach((x, i) => {
+      style[x.id] = pos === "RB" ? (i === 0 ? "rb1" : "rb2") : pos === "WR" ? (i === 0 ? "wr1" : "wr2") : i === 0 ? "te1" : "te2";
+    });
+  }
+
+  // What each defence allowed per game, by position and by role. This season.
+  const allowed: World["allowed"] = { pos: {}, style: {} };
+  const SUM_KEYS = [...raw.rowKeys, "min", "td", "yds"];
+  for (const [team, list] of Object.entries(teamGamesNow)) {
+    allowed.pos[team] = Object.fromEntries(NFL_POSITIONS.map((p) => [p, [] as StatLine[]]));
+    allowed.style[team] = Object.fromEntries(NFL_STYLE_GROUPS.map((s) => [s.key, [] as StatLine[]]));
+    for (const g of list) {
+      const rows = rowsByGame.get(g.gi);
+      if (!rows?.length) continue;
+      const pos: Record<string, StatLine> = Object.fromEntries(NFL_POSITIONS.map((p) => [p, {}]));
+      const sty: Record<string, StatLine> = Object.fromEntries(NFL_STYLE_GROUPS.map((s) => [s.key, {}]));
+      for (const row of rows) {
+        if (row.team === team) continue;
+        const p = players[row.pid]?.position ?? "WR";
+        const st = style[row.pid];
+        for (const key of SUM_KEYS) {
+          if (key === "min" || key === "snap" || key === "snaps" || key === "tshare") continue;
+          pos[p][key] = (pos[p][key] ?? 0) + row.stats[key];
+          if (st && sty[st]) sty[st][key] = (sty[st][key] ?? 0) + row.stats[key];
+        }
+      }
+      for (const p of NFL_POSITIONS) allowed.pos[team][p].push(pos[p]);
+      for (const s of NFL_STYLE_GROUPS) allowed.style[team][s.key].push(sty[s.key]);
+    }
+  }
+
+  // Standings this season.
+  const standings: World["standings"] = {};
+  for (const [team, list] of Object.entries(teamGamesNow)) {
+    const reg = list.filter((g) => !g.post);
+    standings[team] = {
+      w: reg.filter((g) => g.ts_ > g.os).length, l: reg.filter((g) => g.ts_ < g.os).length, t: reg.filter((g) => g.ts_ === g.os).length,
+      pf: reg.reduce((s, g) => s + g.ts_, 0), pa: reg.reduce((s, g) => s + g.os, 0), gp: reg.length,
+    };
+  }
+
+  // This week's games still to play (or under way), earliest week first.
+  const ahead = raw.games.filter((g) => g[1] === raw.season && g[7] == null && g[4] * 1000 > now - 5 * 3600000);
+  const week = ahead.length ? Math.min(...ahead.map((g) => g[2])) : null;
+  const games: Game[] = ahead.filter((g) => g[2] === week).sort((a, b) => a[4] - b[4]).map((g) => ({
+    id: g[0], sport: "nfl", startsAt: new Date(g[4] * 1000).toISOString(), homeId: g[5], awayId: g[6], venue: g[17] ?? "",
+  }));
+
+  // The official report, when it is this week's.
+  const repWeek = Math.max(0, ...Object.values(raw.injuries).map((x) => x[3]));
+  let report: InjuryReport | null = null;
+  if (week != null && repWeek === week) {
+    const list: InjuryReport["players"] = {};
+    const filed = new Set<string>();
+    for (const [pid, [st, inj]] of Object.entries(raw.injuries)) {
+      const s = STATUS[st];
+      if (!s || !players[pid]) continue;
+      list[pid] = { status: s, reason: inj || "Not listed", short: inj || s };
+      filed.add(players[pid].teamId);
+    }
+    report = { report: `Week ${week}`, players: list, teams: [...filed] };
+  }
+
+  const w: World = {
+    now, generatedAt: raw.generatedAt, season: raw.season, teams, venues, players, status, bySlug, raw, records, logs, teamGamesNow, playedIn, rowsByGame, gameIx,
+    standings, games, week, report, allowed, props: [],
+  };
+  w.props = buildProps(w);
+  return w;
+}
+
+/* ---------------------------------------------------------------- defence */
+
+type Window = "szn" | "l10" | "l5";
+function allowedAvg(w: World, by: DvpGroupBy, team: string, group: string, stat: string, window: Window) {
+  const list = w.allowed[by][team]?.[group] ?? [];
+  const n = window === "l10" ? 10 : window === "l5" ? 5 : list.length;
+  return avg(list.slice(0, n).map((s) => s[stat] ?? 0));
+}
+const rankCache = new WeakMap<World, Map<string, Map<string, number>>>();
+/** Rank 1 allows the least (toughest). */
+function dvpRank(w: World, team: string, group: string, stat: string, window: Window = "szn", by: DvpGroupBy = "pos") {
+  let cache = rankCache.get(w);
+  if (!cache) { cache = new Map(); rankCache.set(w, cache); }
+  const ck = `${by}|${group}|${stat}|${window}`;
+  let ranks = cache.get(ck);
+  if (!ranks) {
+    const vals = Object.keys(w.allowed[by]).map((t) => [t, allowedAvg(w, by, t, group, stat, window)] as const);
+    ranks = new Map(vals.map(([t, v]) => [t, vals.filter(([, x]) => x < v).length + 1]));
+    cache.set(ck, ranks);
+  }
+  return ranks.get(team) ?? 16;
+}
+function leagueAllowed(w: World, by: DvpGroupBy, group: string, stat: string, window: Window) {
+  return avg(Object.keys(w.allowed[by]).map((t) => allowedAvg(w, by, t, group, stat, window)));
+}
+
+/* ---------------------------------------------------------------- props */
+
+const STAT_KEYS = ["min", "snaps", "cmp", "att", "pyd", "ptd", "int", "sk", "car", "ryd", "rtd", "rec", "tgt", "recyd", "rectd", "fuml", "fpts", "airyd", "tshare", "td", "yds"];
+function averages(list: { stats: StatLine }[]): StatLine {
+  return Object.fromEntries(STAT_KEYS.map((key) => [key, avg(list.map((g) => g.stats[key] ?? 0))]));
+}
+const pts = (w: World, t: string) => { const s = w.standings[t]; return s?.gp ? s.pf / s.gp : 22; };
+
+/** Who can play this week: on the active roster, not ruled out, and part of the team lately. */
+function activeRoster(w: World, team: string) {
+  const recent = (w.teamGamesNow[team] ?? []).slice(0, 3).map((g) => w.playedIn.get(g.gi) ?? new Set<string>());
+  return Object.values(w.players).filter((p) => {
+    if (p.teamId !== team || INACTIVE.has(w.status[p.id] ?? "")) return false;
+    const inj = w.report?.players[p.id];
+    if (inj && (inj.status === "Out" || inj.status === "Doubtful")) return false;
+    const mine = (w.records[p.id] ?? []).filter((g) => g.season === "current" && g.teamId === team);
+    if (mine.length < 2) return false;
+    return recent.length === 0 || recent.some((s) => s.has(p.id)) || !!inj;
+  });
+}
+
+function buildProps(w: World): Prop[] {
+  const props: Prop[] = [];
+  const nTeams = Math.max(1, Object.keys(w.allowed.pos).length);
+  for (const game of w.games) {
+    const raw = w.raw.games.find((g) => g[0] === game.id);
+    const homeSpread = raw?.[9] ?? null, total = raw?.[10] ?? null;
+    for (const [team, opp, home] of [[game.homeId, game.awayId, true], [game.awayId, game.homeId, false]] as const) {
+      // Game script: points the lines expect from this team against what it usually scores.
+      const spread = homeSpread == null ? null : home ? homeSpread : -homeSpread;
+      const implied = total != null && spread != null ? (total - spread) / 2 : null;
+      const script = implied ? Math.max(0.85, Math.min(1.15, implied / pts(w, team))) : 1;
+      for (const pl of activeRoster(w, team)) {
+        const log = w.logs[pl.id];
+        const all = w.records[pl.id] ?? [];
+        const s = averages(log);
+        for (const m of NFL_MARKETS) {
+          if (!nflEligible(m.id, pl.position, s)) continue;
+          const vals = log.map((g) => m.value(g.stats));
+          const yes = m.kind === "yesno";
+          const l10 = avg(vals.slice(0, 10)), l5 = avg(vals.slice(0, 5)), szn = avg(vals);
+          const oppRank = dvpRank(w, opp, pl.position, m.primaryStat);
+          const lg = leagueAllowed(w, "pos", pl.position, m.primaryStat, "szn");
+          const vsLeague = lg ? allowedAvg(w, "pos", opp, pl.position, m.primaryStat, "szn") / lg - 1 : 0;
+          const matchup = 1 + Math.max(-0.15, Math.min(0.15, vsLeague * 0.5));
+          const scr = m.id === "int" || m.id === "sk" ? 1 : yes ? script : Math.sqrt(script);
+          let line = 0.5, projection: number, base = 0.5, pOver: number, push = 0;
+          const spreadSd = Math.max(0.8, sd(vals));
+          if (yes) {
+            // Touchdowns: a Poisson rate from his scoring, blended with how often he has done it.
+            const rate = (0.6 * avg(log.slice(0, 8).map((g) => g.stats.td)) + 0.4 * avg(log.map((g) => g.stats.td))) * matchup * scr;
+            const pPois = m.id === "atd" ? 1 - Math.exp(-rate) : 1 - Math.exp(-rate) * (1 + rate);
+            const emp = (vals.filter((v) => v > 0).length + 1) / (vals.length + 2);
+            pOver = 0.65 * pPois + 0.35 * emp;
+            projection = pOver;
+          } else {
+            line = modelLine(vals);
+            projection = (0.45 * l10 + 0.35 * szn + 0.2 * l5) * matchup * scr * (home ? 1.01 : 0.99);
+            const probs = lineProbs(vals, projection, spreadSd, line);
+            pOver = probs.over; push = probs.push;
+            base = (vals.filter((v) => v > line).length + 1) / (vals.length + 2);
+          }
+          const pUnder = Math.max(0, 1 - pOver - push);
+          const edge = yes || m.noValue ? 0 : pOver - base;
+          const over = fairOdds(pOver, push), under = fairOdds(pUnder, push);
+          const last10 = log.slice(0, 10).reverse().map((g) => {
+            const v = m.value(g.stats);
+            return { value: v, hit: v > line, date: g.date, opp: w.teams[g.opponentId]?.abbr ?? "" };
+          });
+          const h2hVals = all.filter((g) => g.opp === opp).map((g) => m.value(g.stats));
+          const sum = summarise(vals, line);
+          props.push({
+            id: `${game.id}:${pl.id}:${m.id}`, sport: "nfl", playerId: pl.id, gameId: game.id, marketId: m.id,
+            line, book: "model", over, under,
+            prices: [{ book: "model", line, over, under, openLine: line, openOver: over, openUnder: under, openedAt: w.generatedAt, updatedAt: w.generatedAt }],
+            l10: last10, hits: last10.filter((x) => x.hit).length,
+            h2h: { n: h2hVals.length, rate: h2hVals.length ? h2hVals.filter((v) => v > line).length / h2hVals.length : 0 },
+            streak: sum.streak ? (sum.streak.side === "over" ? sum.streak.count : sum.streak.side === "under" ? -sum.streak.count : 0) : 0,
+            diff: round1(l10 - line), rates: hitRates(vals, line), games: vals.length,
+            recent: log.slice(0, 20).reverse().map((g) => ({ value: m.value(g.stats), date: g.date, opp: w.teams[g.opponentId]?.abbr ?? "", home: g.home })),
+            grade: gradeFromRank(Math.round((oppRank * 30) / nTeams)), oppRank,
+            projection: yes ? pOver : round1(projection), sd: spreadSd, pOver, edge,
+            lean: edge > 0.04 ? "over" : edge < -0.04 ? "under" : "none",
+          });
+        }
+      }
+    }
+  }
+  return props;
+}
+
+/* ---------------------------------------------------------------- loading */
+
+/** Stadium names by home team, once the data has loaded. */
+export const nflVenues: Record<string, string> = {};
+let worldP: Promise<World> | null = null;
+function world(): Promise<World> {
+  worldP ??= fetch(`${import.meta.env.BASE_URL}data/nfl.json`, { cache: "no-cache" })
+    .then((res) => {
+      if (!res.ok) throw new Error("No NFL data yet. It refreshes every hour.");
+      return res.json() as Promise<Raw>;
+    })
+    .then((raw) => { const w = build(raw); Object.assign(nflVenues, w.venues); return w; });
+  worldP.catch(() => { worldP = null; });
+  return worldP;
+}
+
+/* ---------------------------------------------------------------- public API */
+
+export async function getSlate(): Promise<Slate> {
+  const w = await world();
+  return { sport: "nfl", games: w.games, teams: w.teams, players: w.players, props: w.props, generatedAt: w.generatedAt, source: "nflverse", season: String(w.season) };
+}
+
+export async function resolvePlayer(slugOrId: string): Promise<string | null> {
+  const w = await world();
+  return w.bySlug[slugOrId] ?? (w.players[slugOrId] ? slugOrId : null);
+}
+
+export async function getPlayerDetail(playerId: string, gameId?: string): Promise<PlayerDetail | null> {
+  const w = await world();
+  const player = w.players[playerId];
+  if (!player) return null;
+  const mine = w.games.filter((g) => g.homeId === player.teamId || g.awayId === player.teamId);
+  // On a bye or after the season: his team's next scheduled game, else the last one, so the page still opens.
+  let game = mine.find((g) => g.id === gameId) ?? mine[0];
+  if (!game) {
+    const next = w.raw.games.filter((g) => (g[5] === player.teamId || g[6] === player.teamId) && g[7] == null).sort((a, b) => a[4] - b[4])[0]
+      ?? w.raw.games.filter((g) => g[5] === player.teamId || g[6] === player.teamId).sort((a, b) => b[4] - a[4])[0];
+    if (!next) return null;
+    game = { id: next[0], sport: "nfl", startsAt: new Date(next[4] * 1000).toISOString(), homeId: next[5], awayId: next[6], venue: next[17] ?? "" };
+  }
+  const oppId = game.homeId === player.teamId ? game.awayId : game.homeId;
+  const log = w.logs[playerId] ?? [];
+  const games = w.records[playerId] ?? [];
+  const together = new Map<string, number>();
+  for (const g of games) for (const id of g.withIds) together.set(id, (together.get(id) ?? 0) + 1);
+  const teammates = [...together.keys()].sort((a, b) =>
+    Number(w.players[b]?.teamId === player.teamId) - Number(w.players[a]?.teamId === player.teamId) || together.get(b)! - together.get(a)!);
+  return {
+    player, team: w.teams[player.teamId], game, opponent: w.teams[oppId],
+    props: w.props.filter((p) => p.playerId === playerId && p.gameId === game.id),
+    averages: { szn: { games: log.length, stats: averages(log) }, l10: { games: Math.min(10, log.length), stats: averages(log.slice(0, 10)) } },
+    log, games, teammates,
+  };
+}
+
+export async function getOppRanks(position: string, stat: string): Promise<Record<string, number>> {
+  const w = await world();
+  return Object.fromEntries(Object.keys(w.allowed.pos).map((t) => [t, dvpRank(w, t, position, stat === "rry" ? "yds" : stat)]));
+}
+
+const DEPTH_ROWS: { pos: string; label: DepthPos; from: number }[] = [
+  { pos: "QB", label: "QB", from: 0 }, { pos: "RB", label: "RB", from: 0 },
+  { pos: "WR", label: "WR", from: 0 }, { pos: "WR", label: "WR", from: 3 }, { pos: "TE", label: "TE", from: 0 },
+];
+/**
+ * Depth chart from the team's last three games: at each position, most snaps first. Projected snap
+ * share is his recent average. Anyone ruled out on this week's report, or missing the last two games
+ * while on it, is listed as out.
+ */
+export async function getDepthChart(teamId: string, gameId?: string): Promise<DepthChart> {
+  const w = await world();
+  const tg = w.teamGamesNow[teamId] ?? [];
+  const last = tg.slice(0, 3);
+  interface Cand { id: string; pos: string; starts: number; played: number; missed: number; snap: number }
+  const cands = new Map<string, Cand>();
+  for (const g of last) {
+    for (const r of (w.rowsByGame.get(g.gi) ?? []).filter((x) => x.team === teamId)) {
+      const p = w.players[r.pid];
+      if (!p || p.teamId !== teamId) continue;
+      const c = cands.get(r.pid) ?? { id: r.pid, pos: p.position, starts: 0, played: 0, missed: 0, snap: 0 };
+      c.played++; c.snap += r.stats.min; if (r.starter) c.starts++;
+      cands.set(r.pid, c);
+    }
+  }
+  for (const c of cands.values()) {
+    c.snap /= Math.max(1, c.played);
+    for (const g of tg) { if (w.playedIn.get(g.gi)?.has(c.id)) break; c.missed++; }
+  }
+  const isOut = (c: Cand) => INACTIVE.has(w.status[c.id] ?? "") || w.report?.players[c.id]?.status === "Out" || (c.missed >= 2 && !w.report?.players[c.id]);
+  const all = [...cands.values()];
+  const out = all.filter((c) => isOut(c) && c.snap >= 25);
+  const view = (c: Cand): DepthPlayer => ({ id: c.id, min: Math.round(c.snap), starts: c.starts, played: c.played, missed: c.missed });
+  const byPos = (pos: string) => all.filter((c) => c.pos === pos && !isOut(c)).sort((a, b) => b.snap - a.snap);
+  const slots = DEPTH_ROWS.map((r) => {
+    const list = byPos(r.pos).slice(r.from, r.from + 3);
+    return list.length ? { position: r.label, starter: view(list[0]), bench: list.slice(1).map(view) } : null;
+  }).filter((x): x is NonNullable<typeof x> => !!x);
+  const g = gameId ? w.raw.games.find((x) => x[0] === gameId) : undefined;
+  const spread = g?.[9] == null ? null : g[5] === teamId ? g[9] : -g[9];
+  return { slots, others: [], out: out.sort((a, b) => b.snap - a.snap).map((c) => ({ ...view(c), min: 0 })), spread, estimated: false, blowout: false };
+}
+
+export async function getInjuryReport(): Promise<InjuryReport | null> {
+  return (await world()).report;
+}
+
+export async function getInjuryImpact(teamId: string, playerId: string): Promise<Impact | null> {
+  const w = await world();
+  const mine = (w.records[playerId] ?? []).filter((g) => g.teamId === teamId && !g.postseason);
+  if (!mine.length) return null;
+  const joined = mine[mine.length - 1].date;
+  const games = new Map<string, ImpactGame>();
+  for (const [team, list] of [[teamId, [...(w.teamGamesNow[teamId] ?? [])]]] as const) {
+    void team;
+    for (const g of list) if (!g.post && g.date >= joined) games.set(g.id, { id: g.id, season: "current", date: g.date, for: g.ts_, against: g.os, win: g.ts_ > g.os, draw: g.ts_ === g.os });
+  }
+  for (const p of Object.values(w.players)) {
+    if (p.teamId !== teamId) continue;
+    for (const g of w.records[p.id] ?? []) {
+      if (g.teamId !== teamId || g.postseason || g.date < joined || games.has(g.id)) continue;
+      games.set(g.id, { id: g.id, season: g.season, date: g.date, for: g.teamScore, against: g.oppScore, win: g.win, draw: g.teamScore === g.oppScore });
+    }
+  }
+  const played = new Map(mine.map((g) => [g.id, g]));
+  const withG = [...games.values()].filter((g) => (played.get(g.id)?.minutes ?? 0) >= 25);
+  const without = [...games.values()].filter((g) => !played.has(g.id));
+  const cur = mine.filter((g) => g.season === "current");
+  const base = cur.length >= 4 ? cur : mine;
+  const a = averages(base);
+  const pos = w.players[playerId]?.position ?? "WR";
+  const line = pos === "QB" ? [["PASS YD", a.pyd], ["PASS TD", a.ptd], ["RUSH YD", a.ryd]] : pos === "RB" ? [["CAR", a.car], ["RUSH YD", a.ryd], ["REC", a.rec]] : [["TGT", a.tgt], ["REC", a.rec], ["REC YD", a.recyd]];
+  const tier = (pos === "QB" && a.att >= 20) || a.min >= 70 || a.fpts >= 14 ? "key" : a.min >= 40 || a.fpts >= 7 ? "rotation" : "minor";
+  const note = tier === "key" ? "Key player: most snaps and a big share of the offence" : tier === "rotation" ? "Regular: a steady share of snaps" : "Few snaps: little effect expected";
+  const outIds = new Set(without.map((g) => g.id)), inIds = new Set(withG.map((g) => g.id));
+  const mates: MateShift[] = [];
+  for (const m of Object.values(w.players)) {
+    if (m.teamId !== teamId || m.id === playerId) continue;
+    const ml = (w.records[m.id] ?? []).filter((g) => g.teamId === teamId && !g.postseason);
+    const on = ml.filter((g) => inIds.has(g.id)), off = ml.filter((g) => outIds.has(g.id));
+    if (on.length < 3 || off.length < 2 || avg(ml.map((g) => g.minutes)) < 30) continue;
+    const v = (gs: GameRecord[]) => avg(gs.map((g) => g.stats.fpts ?? 0));
+    mates.push({ id: m.id, stat: "FPTS", with: round1(v(on)), without: round1(v(off)), delta: round1(v(off) - v(on)), games: off.length });
+  }
+  const sw = side(withG), so = side(without);
+  return {
+    role: { min: round1(a.min), line: [...line.map(([label, value]) => ({ label: label as string, value: round1(value as number) })), { label: "FPTS", value: round1(a.fpts) }], tier, note },
+    with: sw, without: so, bySeason: bySeason(withG, without), mates: mates.sort((x, y) => y.delta - x.delta).slice(0, 4), verdict: verdict(sw, so, "pts"),
+  };
+}
+
+/** A past game's box score for both teams and the regulars who missed it, with the report's reason that week. */
+export async function getGameBox(gameId: string): Promise<GameBox | null> {
+  const w = await world();
+  const both = w.gameIx.get(gameId);
+  if (!both?.length) return null;
+  const g0 = both[0];
+  const rows = w.rowsByGame.get(g0.gi) ?? [];
+  const home = both.find((g) => g.home) ?? g0, away = both.find((g) => !g.home) ?? g0;
+  const when = Date.parse(g0.date);
+  const report = g0.current ? w.raw.injWeeks?.[String(g0.week)] : undefined;
+  const ORDER: Record<string, number> = { QB: 0, RB: 1, WR: 2, TE: 3 };
+  const sides: GameBox["sides"] = {};
+  for (const tg of [home, away]) {
+    const teamId = tg === home ? away.opp : home.opp;
+    const players: BoxLine[] = rows.filter((r) => r.team === teamId)
+      .map((r) => ({ playerId: r.pid, name: w.players[r.pid]?.name ?? "Unknown", position: w.players[r.pid]?.position ?? "", starter: r.starter, stats: r.stats }))
+      .sort((a, b) => (ORDER[a.position] ?? 9) - (ORDER[b.position] ?? 9) || b.stats.min - a.stats.min);
+    const played = new Set(players.map((p) => p.playerId));
+    const missing: BoxMissing[] = [];
+    for (const [pid, recs] of Object.entries(w.records)) {
+      if (played.has(pid)) continue;
+      const season = recs.filter((g) => g.season === (tg.current ? "current" : "last"));
+      const forTeam = season.filter((g) => g.teamId === teamId);
+      if (!forTeam.length || !forTeam.some((g) => Date.parse(g.date) < when)) continue;
+      const later = season.filter((g) => Date.parse(g.date) > when);
+      if (later.length && later[later.length - 1].teamId !== teamId) continue;
+      const snap = avg(forTeam.map((g) => g.minutes));
+      const e = report?.[pid];
+      if (snap < 40 && !(e && e[0] === "Out")) continue;
+      const name = w.players[pid]?.name;
+      if (!name) continue;
+      missing.push({ playerId: pid, name, mpg: round1(snap), status: e?.[0] ?? "Out", reason: e?.[1] || null });
+    }
+    sides[teamId] = { players, missing: missing.sort((a, b) => b.mpg - a.mpg) };
+  }
+  return { id: gameId, date: g0.date, homeId: away.opp, awayId: home.opp, homeScore: home.ts_, awayScore: home.os, sides };
+}
+
+export async function getAbsences(teamId: string): Promise<Absence[]> {
+  const w = await world();
+  const tg = w.teamGamesNow[teamId] ?? [];
+  if (!tg.length) return [];
+  const out: Absence[] = [];
+  for (const p of Object.values(w.players)) {
+    if (p.teamId !== teamId) continue;
+    const log = (w.records[p.id] ?? []).filter((g) => g.season === "current" && g.teamId === teamId);
+    if (log.length < 3) continue;
+    const snap = avg(log.map((g) => g.minutes));
+    if (snap < 40) continue;
+    let missed = 0;
+    for (const g of tg) {
+      if (w.playedIn.get(g.gi)?.has(p.id)) break;
+      if (Date.parse(g.date) < Date.parse(log[log.length - 1].date)) break;
+      missed++;
+    }
+    if (!missed) continue;
+    const played = new Set(log.map((g) => g.id));
+    const impact: Absence["usageImpact"] = [];
+    for (const mate of Object.values(w.players)) {
+      if (mate.teamId !== teamId || mate.id === p.id || mate.position === "QB") continue;
+      const ml = (w.records[mate.id] ?? []).filter((g) => g.season === "current" && g.teamId === teamId);
+      const a = ml.filter((g) => played.has(g.id)), b = ml.filter((g) => !played.has(g.id));
+      if (a.length < 2 || b.length < 1) continue;
+      const delta = avg(b.map((g) => g.stats.tshare)) - avg(a.map((g) => g.stats.tshare));
+      if (delta >= 2) impact.push({ playerId: mate.id, delta: round1(delta), games: b.length });
+    }
+    out.push({ playerId: p.id, missed, lastPlayed: log[0]?.date ?? null, minutes: round1(snap), usageImpact: impact.sort((x, y) => y.delta - x.delta).slice(0, 4) });
+  }
+  return out.sort((a, b) => b.minutes - a.minutes);
+}
+
+export async function getTeamContext(teamId: string, gameStartsAt: string): Promise<TeamContext> {
+  const w = await world();
+  const tg = w.teamGamesNow[teamId] ?? [];
+  const st = w.standings[teamId];
+  const rest = tg[0] ? Math.max(0, Math.round((Date.parse(gameStartsAt) - Date.parse(tg[0].date)) / DAY) - 1) : 6;
+  const per = (t: string, f: "pf" | "pa") => { const s = w.standings[t]; return s?.gp ? s[f] / s.gp : 0; };
+  const rank = (fn: (t: string) => number, highFirst: boolean) => {
+    const mine = fn(teamId);
+    return Object.keys(w.standings).filter((t) => (highFirst ? fn(t) > mine : fn(t) < mine)).length + 1;
+  };
+  return {
+    teamId, record: st ? `${st.w}-${st.l}${st.t ? `-${st.t}` : ""}` : "0-0", restDays: rest, backToBack: rest <= 4,
+    paceRank: rank((t) => per(t, "pf"), true), defRank: rank((t) => per(t, "pa"), false),
+    last: tg.slice(0, 8).map((g) => ({ date: g.date, opponentId: g.opp, home: g.home, result: g.ts_ > g.os ? "W" : "L", score: `${g.ts_}-${g.os}` })),
+  };
+}
+
+const dvpKeys = (group: string) => DVP_FOR[group] ?? NFL_DVP_STATS.map((s) => s.key);
+export async function getDvp(teamId: string, pos: string): Promise<DvpRow[]> {
+  const w = await world();
+  return NFL_DVP_STATS.filter((s) => dvpKeys(pos).includes(s.key)).map(({ key, label }) => {
+    const mine = allowedAvg(w, "pos", teamId, pos, key, "szn");
+    const lg = leagueAllowed(w, "pos", pos, key, "szn");
+    return {
+      stat: key, label, allowed: round1(mine),
+      rank: { szn: dvpRank(w, teamId, pos, key, "szn"), l10: dvpRank(w, teamId, pos, key, "l10"), l5: dvpRank(w, teamId, pos, key, "l5") },
+      vsLeague: lg ? mine / lg - 1 : 0,
+    };
+  });
+}
+
+export async function getDvpWindow(teamId: string, group: string, window: Window, by: DvpGroupBy = "pos") {
+  const w = await world();
+  return Object.fromEntries(NFL_DVP_STATS.map(({ key }) => {
+    const lg = leagueAllowed(w, by, group, key, window);
+    return [key, lg ? allowedAvg(w, by, teamId, group, key, window) / lg - 1 : 0];
+  }));
+}
+
+/** All 32 defences against one position or role. "Pace" here is points allowed a game. */
+export async function getDvpTable(by: DvpGroupBy, group: string, window: Window): Promise<DvpTeamRow[]> {
+  const w = await world();
+  const pa = (t: string) => { const list = (w.teamGamesNow[t] ?? []).slice(0, window === "l10" ? 10 : window === "l5" ? 5 : 99); return avg(list.map((g) => g.os)); };
+  return Object.keys(w.allowed[by]).filter((t) => w.teams[t]).map((t) => ({
+    teamId: t,
+    games: Math.min(w.allowed[by][t][group]?.length ?? 0, window === "l10" ? 10 : window === "l5" ? 5 : Infinity),
+    pace: round1(pa(t)),
+    paceRank: Object.keys(w.allowed[by]).filter((x) => pa(x) > pa(t)).length + 1,
+    stats: Object.fromEntries(NFL_DVP_STATS.map(({ key: stat }) => {
+      const mine = allowedAvg(w, by, t, group, stat, window);
+      const lg = leagueAllowed(w, by, group, stat, window);
+      return [stat, { allowed: round1(mine), rank: dvpRank(w, t, group, stat, window, by), vsLeague: lg ? mine / lg - 1 : 0 }];
+    })),
+  }));
+}
+
+/** The source has no defensive player data. */
+export async function getDefenders(_playerId: string, _oppId: string): Promise<Defender[]> {
+  return [];
+}
+
+export async function getPlayerIndex(): Promise<{ id: string; gp: number; last: boolean; stats: StatLine }[]> {
+  const w = await world();
+  const out = [];
+  for (const p of Object.values(w.players)) {
+    const rec = (w.records[p.id] ?? []).filter((g) => !g.postseason);
+    const cur = rec.filter((g) => g.season === "current");
+    const use = cur.length ? cur : rec.filter((g) => g.season === "last");
+    if (!use.length) continue;
+    const a = averages(use);
+    out.push({ id: p.id, gp: use.length, last: !cur.length, stats: Object.fromEntries(Object.entries(a).map(([key, v]) => [key, round1(v)])) });
+  }
+  return out;
+}
+
+export async function getPlayedGameIds(playerId: string): Promise<Set<string>> {
+  const w = await world();
+  return new Set((w.records[playerId] ?? []).map((g) => g.id));
+}
+
+export async function getSimilar(playerId: string, oppId: string, position: string, marketId: string): Promise<SimilarRow[]> {
+  const w = await world();
+  const m = NFL_MARKET_MAP[marketId];
+  if (!m) return [];
+  const mine = avg((w.logs[playerId] ?? []).map((g) => m.value(g.stats)));
+  const rows: (SimilarRow & { t: number })[] = [];
+  for (const p of Object.values(w.players)) {
+    if (p.id === playerId || p.position !== position || p.teamId === oppId) continue;
+    const log = w.logs[p.id] ?? [];
+    if (log.length < 3) continue;
+    const theirs = avg(log.map((g) => m.value(g.stats)));
+    if (m.kind === "ou" && (theirs < mine * 0.6 || theirs > mine * 1.5 || theirs < 0.5)) continue;
+    log.forEach((g, i) => {
+      if (g.opponentId !== oppId) return;
+      const t = Date.parse(g.date);
+      const daysAgo = Math.max(1, Math.round((w.now - t) / DAY));
+      const before = log.slice(i + 1).map((x) => m.value(x.stats));
+      const line = m.kind === "yesno" ? 0.5 : before.length >= 2 ? Math.max(0.5, Math.floor(avg(before)) + 0.5) : null;
+      rows.push({ t, playerId: p.id, daysAgo, minutes: g.minutes, value: m.value(g.stats), line, book: line === null ? null : "model", result: g.result, home: g.home });
+    });
+  }
+  return rows.sort((a, b) => b.t - a.t).slice(0, 12).map(({ t: _t, ...rest }) => rest);
+}
+
+/** Per game this season, against his own position (4+ games and a regular share of snaps, or 15+ passes for QBs). */
+export async function getRankings(playerId: string): Promise<RankingRow[]> {
+  const w = await world();
+  const me = w.players[playerId];
+  if (!me) return [];
+  const pool = Object.keys(w.logs).filter((id) => {
+    const p = w.players[id], l = w.logs[id];
+    if (p?.position !== me.position || l.length < 4) return false;
+    return me.position === "QB" ? avg(l.map((g) => g.stats.att)) >= 15 : avg(l.map((g) => g.minutes)) >= 35;
+  });
+  if (!pool.includes(playerId)) pool.push(playerId);
+  const avgs = new Map(pool.map((id) => [id, averages(w.logs[id] ?? [])]));
+  const mine = avgs.get(playerId)!;
+  const keys = (POS_STATS[me.position] ?? []).filter((x) => x !== "min");
+  const long = (key: string) => NFL_STATS.find((s) => s.key === key)?.long ?? ({ tshare: "Target share %", airyd: "Air yards" } as Record<string, string>)[key] ?? key;
+  return keys.map((key) => {
+    const higherBetter = key !== "int";
+    const vals = pool.map((id) => avgs.get(id)![key]);
+    const rank = vals.filter((v) => (higherBetter ? v > mine[key] : v < mine[key])).length + 1;
+    return { stat: key, label: long(key), value: round1(mine[key]), rank, of: pool.length };
+  });
+}
+
+/** Strengths and weaknesses from fixed thresholds on this season's games, set per position. At most three of each. */
+export async function getTraits(playerId: string): Promise<Trait[]> {
+  const w = await world();
+  const p = w.players[playerId];
+  const games = (w.records[playerId] ?? []).filter((g) => g.season === "current" && !g.postseason);
+  if (!p || games.length < 4) return [];
+  const a = averages(games);
+  const f1 = (x: number) => x.toFixed(1), f0 = (x: number) => x.toFixed(0);
+  const vals = games.map((g) => g.stats.fpts);
+  const cv = a.fpts ? sd(vals) / a.fpts : 0;
+  const snap3 = avg(games.slice(0, 3).map((g) => g.minutes));
+  const cmpPct = a.att ? (a.cmp / a.att) * 100 : 0;
+  const ypc = a.car ? a.ryd / a.car : 0;
+  const ypt = a.tgt ? a.recyd / a.tgt : 0;
+  const adot = a.tgt ? a.airyd / a.tgt : 0;
+  type Rule = { key: string; label: string; kind: Trait["kind"]; on: boolean; score: number; detail: () => string };
+  const over = (v: number, t: number) => (v - t) / t;
+  const under = (v: number, t: number) => (t - v) / t;
+  const pos = p.position;
+  const rules: Rule[] = pos === "QB" ? [
+    { key: "arm", kind: "strength", label: "Gunslinger", on: a.pyd >= 260, score: over(a.pyd, 260) + 0.3, detail: () => `${f0(a.pyd)} passing yards a game` },
+    { key: "acc", kind: "strength", label: "Accurate", on: a.att >= 20 && cmpPct >= 68, score: over(cmpPct, 68) * 3, detail: () => `${f0(cmpPct)}% of passes completed` },
+    { key: "dual", kind: "strength", label: "Dual threat", on: a.ryd >= 30, score: over(a.ryd, 30) + 0.2, detail: () => `${f1(a.ryd)} rushing yards a game on ${f1(a.car)} carries` },
+    { key: "td", kind: "strength", label: "Red-zone passer", on: a.ptd >= 1.9, score: over(a.ptd, 1.9), detail: () => `${f1(a.ptd)} passing touchdowns a game` },
+    { key: "int", kind: "weakness", label: "Interception prone", on: a.int >= 0.9, score: over(a.int, 0.9) + 0.2, detail: () => `${f1(a.int)} interceptions a game` },
+    { key: "sack", kind: "weakness", label: "Sacked often", on: a.sk >= 3, score: over(a.sk, 3), detail: () => `Sacked ${f1(a.sk)} times a game` },
+    { key: "short", kind: "weakness", label: "Low volume", on: a.att > 0 && a.att < 27, score: under(a.att, 27), detail: () => `${f1(a.att)} passes a game` },
+  ] : pos === "RB" ? [
+    { key: "work", kind: "strength", label: "Workhorse", on: a.car >= 16, score: over(a.car, 16) + 0.3, detail: () => `${f1(a.car)} carries a game on ${f0(a.min)}% of snaps` },
+    { key: "catch", kind: "strength", label: "Pass-catching back", on: a.tgt >= 4.5, score: over(a.tgt, 4.5), detail: () => `${f1(a.tgt)} targets and ${f1(a.rec)} catches a game` },
+    { key: "gl", kind: "strength", label: "Goal-line back", on: a.rtd >= 0.55, score: over(a.rtd, 0.55), detail: () => `${f1(a.rtd)} rushing touchdowns a game` },
+    { key: "eff", kind: "strength", label: "Explosive runner", on: a.car >= 8 && ypc >= 5, score: over(ypc, 5) * 2, detail: () => `${f1(ypc)} yards a carry` },
+    { key: "split", kind: "weakness", label: "Committee back", on: a.min < 55, score: under(a.min, 55), detail: () => `${f0(a.min)}% of snaps a game` },
+    { key: "slow", kind: "weakness", label: "Grinds for yards", on: a.car >= 8 && ypc < 3.8, score: under(ypc, 3.8) * 2, detail: () => `${f1(ypc)} yards a carry` },
+    { key: "fum", kind: "weakness", label: "Fumble issues", on: a.fuml >= 0.2, score: over(a.fuml, 0.2), detail: () => `${f1(a.fuml * games.length)} fumbles lost in ${games.length} games` },
+  ] : [
+    { key: "hog", kind: "strength", label: "Target hog", on: a.tshare >= 24, score: over(a.tshare, 24) + 0.3, detail: () => `${f0(a.tshare)}% of the team's targets, ${f1(a.tgt)} a game` },
+    { key: "deep", kind: "strength", label: "Deep threat", on: a.tgt >= 4 && adot >= 13, score: over(adot, 13), detail: () => `${f1(adot)} air yards a target` },
+    { key: "rz", kind: "strength", label: "Red-zone threat", on: a.rectd >= 0.5, score: over(a.rectd, 0.5), detail: () => `${f1(a.rectd)} receiving touchdowns a game` },
+    { key: "eff", kind: "strength", label: "Efficient", on: a.tgt >= 4 && ypt >= 9.5, score: over(ypt, 9.5), detail: () => `${f1(ypt)} yards a target` },
+    { key: "low", kind: "weakness", label: "Low target share", on: a.tshare > 0 && a.tshare < (pos === "TE" ? 12 : 15), score: under(a.tshare, pos === "TE" ? 12 : 15), detail: () => `${f0(a.tshare)}% of the team's targets` },
+    { key: "snap", kind: "weakness", label: "Part-time role", on: a.min < 60, score: under(a.min, 60), detail: () => `${f0(a.min)}% of snaps a game` },
+  ];
+  rules.push(
+    { key: "steady", kind: "strength", label: "Steady", on: games.length >= 6 && a.fpts >= 10 && cv <= 0.3, score: under(cv, 0.3), detail: () => `His fantasy score moves about ${f1(sd(vals))} either side of his ${f1(a.fpts)} average` },
+    { key: "boom", kind: "weakness", label: "Boom or bust", on: games.length >= 6 && a.fpts >= 6 && cv >= 0.6, score: over(cv, 0.6), detail: () => `His fantasy score swings about ${f1(sd(vals))} either side of his ${f1(a.fpts)} average` },
+    { key: "slip", kind: "weakness", label: "Snaps slipping", on: a.min >= 40 && snap3 <= a.min - 12, score: (a.min - snap3) / a.min, detail: () => `${f0(snap3)}% of snaps over his last 3, ${f0(a.min)}% on the season` },
+  );
+  const pick = (kind: Trait["kind"]) => rules.filter((r) => r.kind === kind && r.on).sort((x, y) => y.score - x.score).slice(0, 3)
+    .map((r) => ({ key: r.key, label: r.label, kind: r.kind, detail: r.detail() }));
+  return [...pick("strength"), ...pick("weakness")];
+}
+
+/** The consensus lines nflverse records: moneyline, spread and total with their prices. */
+export async function getGameOdds(gameId: string): Promise<GameOdds | null> {
+  const w = await world();
+  const g = w.raw.games.find((x) => x[0] === gameId);
+  if (!g) return null;
+  const [, , , , , , , , , spread, total, hml, aml] = g;
+  const at = new Date(w.generatedAt).toISOString();
+  return {
+    moneyline: hml != null && aml != null ? [{ book: "Consensus", home: dec(hml)!, away: dec(aml)!, moveHome: null, moveAway: null, updatedAt: at }] : [],
+    spread: spread != null ? { line: spread, prices: [{ book: "Consensus", home: dec(g[22]), away: dec(g[23]), moveHome: null, moveAway: null }] } : null,
+    total: total != null ? { line: total, prices: [{ book: "Consensus", over: dec(g[24]), under: dec(g[25]), moveOver: null, moveUnder: null }] } : null,
+    prediction: null,
+  };
+}
+
+/** Upcoming and recent games for the home page: kick-off, lines, the week's results. */
+export async function getWeek(): Promise<{ week: number | null; season: number; games: RawGame[]; teams: Record<string, Team>; standings: World["standings"] }> {
+  const w = await world();
+  return { week: w.week, season: w.season, games: w.raw.games.filter((g) => g[1] === w.season), teams: w.teams, standings: w.standings };
+}
+export type { RawGame as NflRawGame };

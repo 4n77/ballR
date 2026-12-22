@@ -21,8 +21,8 @@ import { Crest as NCrest, modelFor as nModel, nick, useNhl } from "@/features/nh
 type Result = "won" | "lost" | "void" | null;
 interface Now { price: number | null; book: string | null; p: number | null; result: Result; score: string | null; started: boolean }
 
-const SPORT_NAME: Record<string, string> = { nba: "NBA", euroleague: "EuroLeague", wnba: "WNBA", soccer: "Soccer", nhl: "NHL", racing: "Racing" };
-const ORDER = ["nba", "euroleague", "wnba", "soccer", "nhl", "racing"];
+const SPORT_NAME: Record<string, string> = { nba: "NBA", euroleague: "EuroLeague", wnba: "WNBA", nfl: "NFL", soccer: "Soccer", nhl: "NHL", racing: "Racing" };
+const ORDER = ["nba", "euroleague", "wnba", "nfl", "soccer", "nhl", "racing"];
 
 /**
  * Every bookmark from every sport in one place: player props, game prices and racing runners.
@@ -64,7 +64,7 @@ export function Saved() {
               })}
             </div>
           )}
-          {(["nba", "euroleague", "wnba"] as SportId[]).filter((x) => show(x)).map((x) => {
+          {(["nba", "euroleague", "wnba", "nfl"] as SportId[]).filter((x) => show(x)).map((x) => {
             const list = picks.filter((p) => (p.sport || "nba") === x);
             return list.length ? <Group key={x} sport={x}><PickList sport={x} picks={list} /></Group> : null;
           })}

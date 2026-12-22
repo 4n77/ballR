@@ -93,19 +93,22 @@ function GameContext({ data }: { data: PlayerDetail }) {
   const adapter = useAdapter();
   const odds = useAsync(() => adapter.getGameOdds(data.game.id), [data.game.id]);
   const o = odds.data;
+  const nfl = adapter.sport === "nfl";
   const atHome = data.game.homeId === data.team.id;
   const spread = o?.spread ? (atHome ? o.spread.line : -o.spread.line) : null;
   const win = o?.prediction ? (atHome ? o.prediction.home : o.prediction.away) : null;
   const tiles = [
-    { k: "Game total", v: o?.total ? formatLine(o.total.line) : "-", sub: o?.total ? (o.total.line >= 232 ? "High scoring" : o.total.line <= 220 ? "Low scoring" : "Average") : "Not posted" },
-    { k: `${data.team.abbr} spread`, v: spread == null ? "-" : `${spread > 0 ? "+" : ""}${formatLine(spread)}`, sub: spread == null ? "Not posted" : Math.abs(spread) >= 10 ? "Blowout risk: fewer minutes" : Math.abs(spread) <= 4 ? "Close game expected" : "Moderate" },
+    { k: "Game total", v: o?.total ? formatLine(o.total.line) : "-", sub: o?.total ? (o.total.line >= (nfl ? 48 : 232) ? "High scoring" : o.total.line <= (nfl ? 41 : 220) ? "Low scoring" : "Average") : "Not posted" },
+    { k: `${data.team.abbr} spread`, v: spread == null ? "-" : `${spread > 0 ? "+" : ""}${formatLine(spread)}`, sub: spread == null ? "Not posted" : Math.abs(spread) >= 10 ? (nfl ? (spread < 0 ? "Big favourite: may run late" : "Big underdog: may pass late") : "Blowout risk: fewer minutes") : Math.abs(spread) <= (nfl ? 3 : 4) ? "Close game expected" : "Moderate" },
     { k: `${data.team.abbr} win chance`, v: win == null ? "-" : `${Math.round(win * 100)}%`, sub: win == null ? "No prediction" : "Bzzoiro's model" },
-  ];
+  ].filter((t) => !(nfl && t.k.endsWith("win chance"))).concat(nfl && o?.moneyline[0] ? [
+    { k: `${data.team.abbr} moneyline`, v: (atHome ? o.moneyline[0].home : o.moneyline[0].away).toFixed(2), sub: `About ${Math.round(100 / (atHome ? o.moneyline[0].home : o.moneyline[0].away))}% with the margin in` },
+  ] : []);
   return (
     <Card>
       <div className="px-4 pt-3.5 pb-2.5">
         <h3 className="text-base text-ink">Game context</h3>
-        <p className="mt-0.5 text-xs text-ink-3">The lines that shape his minutes and chances.</p>
+        <p className="mt-0.5 text-xs text-ink-3">{nfl ? "Consensus lines: the game script that shapes his volume." : "The lines that shape his minutes and chances."}</p>
       </div>
       {odds.loading ? <Skeleton className="mx-4 mb-4 h-16" /> : (
         <div className="grid grid-cols-3 border-t border-line">

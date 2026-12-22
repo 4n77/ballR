@@ -8,10 +8,11 @@ import { useSettings } from "@/store/settings";
 import { cn } from "@/lib/cn";
 import { loadIndex, matches, type Entry, type IndexSport } from "./playerIndex";
 
-const ORDER: IndexSport[] = ["nba", "wnba", "euroleague", "nhl", "soccer"];
+const ORDER: IndexSport[] = ["nba", "nfl", "wnba", "euroleague", "nhl", "soccer"];
 const hoops = (e: Entry) => `${e.stats.pts.toFixed(1)} pts · ${e.stats.reb.toFixed(1)} reb · ${e.stats.ast.toFixed(1)} ast`;
 const STAT: Record<IndexSport, (e: Entry) => string> = {
   nba: hoops, euroleague: hoops, wnba: hoops,
+  nfl: (e) => (e.group === "QB" ? `${e.stats.pyd.toFixed(0)} pass yds · ${e.stats.ptd} TD` : e.group === "RB" ? `${e.stats.ryd.toFixed(0)} rush yds · ${e.stats.td} TD` : `${e.stats.rec.toFixed(1)} rec · ${e.stats.recyd.toFixed(0)} yds · ${e.stats.td} TD`),
   nhl: (e) => (e.group === "G" ? `${e.stats.starts} starts · ${e.stats.sv.toFixed(1)} SV%` : `${e.stats.goals} G · ${e.stats.assists} A in ${e.gp}`),
   soccer: (e) => `${e.stats.goals} G · ${e.stats.assists} A in ${e.gp}`,
 };

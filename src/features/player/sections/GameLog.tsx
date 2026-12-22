@@ -7,6 +7,7 @@ import { formatLine, shortDate } from "@/lib/format";
 import { useTimeZone } from "@/store/settings";
 import type { GameRecord } from "@/stats/engine";
 import { useView } from "../view";
+import { sportUi } from "@/data/sportUi";
 
 type Col = { key: string; label: string; get: (g: GameRecord) => number; fmt?: (g: GameRecord) => string };
 
@@ -17,7 +18,11 @@ export function GameLogSection() {
   const { market, line } = v;
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 }>({ key: "date", dir: -1 });
   const s = (k: string) => (g: GameRecord) => g.stats[k] ?? 0;
-  const cols: Col[] = [
+  const cols: Col[] = v.sport === "nfl" ? [
+    { key: "mkt", label: market.short, get: (g) => market.value(g.stats) },
+    ...sportUi("nfl").log,
+    { key: "margin", label: "MARGIN", get: (g) => g.margin, fmt: (g) => (g.margin > 0 ? `+${g.margin}` : String(g.margin)) },
+  ] : [
     { key: "mkt", label: market.short, get: (g) => market.value(g.stats) },
     { key: "min", label: "MIN", get: (g) => g.minutes },
     { key: "pts", label: "PTS", get: s("pts") },

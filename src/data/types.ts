@@ -163,7 +163,7 @@ export interface DepthSlot {
   second?: string;
 }
 
-export type DepthPos = "PG" | "SG" | "SF" | "PF" | "C";
+export type DepthPos = "PG" | "SG" | "SF" | "PF" | "C" | "QB" | "RB" | "WR" | "TE";
 export interface DepthPlayer {
   id: string;
   /** Projected minutes for the next game. */

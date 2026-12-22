@@ -6,8 +6,10 @@ import { soccerWorld } from "@/data/soccer/world";
 import { Face as NhlFace } from "@/features/nhl/common";
 import { Face as SoccerFace, clubName } from "@/features/soccer/common";
 import { playerHref } from "@/lib/links";
+import { nflAdapter } from "@/data/adapters/nfl";
+import { getPlayerIndex as nflIndex } from "@/data/adapters/nfl/snapshot";
 
-export type IndexSport = "nba" | "euroleague" | "wnba" | "nhl" | "soccer";
+export type IndexSport = "nba" | "euroleague" | "wnba" | "nfl" | "nhl" | "soccer";
 const BASKET = ["nba", "euroleague", "wnba"] as const;
 export const isBasket = (s: string): s is (typeof BASKET)[number] => (BASKET as readonly string[]).includes(s);
 
@@ -39,6 +41,14 @@ export const COLS: Record<string, Col[]> = {
     { key: "gp", label: "GP", dp: 0, wide: true }, { key: "min", label: "MIN", dp: 1, wide: true }, { key: "pts", label: "PTS", dp: 1 }, { key: "reb", label: "REB", dp: 1 },
     { key: "ast", label: "AST", dp: 1 }, { key: "pra", label: "PRA", dp: 1, wide: true }, { key: "fg3m", label: "3PM", dp: 1, wide: true }, { key: "sb", label: "STL+BLK", dp: 1, wide: true },
   ],
+  nfl: [
+    { key: "gp", label: "GP", dp: 0, wide: true }, { key: "min", label: "SNAP%", dp: 0, wide: true }, { key: "car", label: "CAR", dp: 1, wide: true }, { key: "ryd", label: "RUSH", dp: 1 },
+    { key: "tgt", label: "TGT", dp: 1, wide: true }, { key: "rec", label: "REC", dp: 1 }, { key: "recyd", label: "REC YD", dp: 1 }, { key: "td", label: "TD", dp: 0 }, { key: "fpts", label: "FPTS", dp: 1 },
+  ],
+  nflQB: [
+    { key: "gp", label: "GP", dp: 0, wide: true }, { key: "pyd", label: "PASS YD", dp: 1 }, { key: "ptd", label: "PASS TD", dp: 0 }, { key: "int", label: "INT", dp: 0, wide: true },
+    { key: "cmp", label: "CMP%", dp: 1, pct: true, wide: true }, { key: "ryd", label: "RUSH", dp: 1 }, { key: "fpts", label: "FPTS", dp: 1 },
+  ],
   nhl: [
     { key: "gp", label: "GP", dp: 0, wide: true }, { key: "toi", label: "TOI", dp: 1, wide: true }, { key: "goals", label: "G", dp: 0 }, { key: "assists", label: "A", dp: 0 },
     { key: "points", label: "PTS", dp: 0 }, { key: "sog", label: "SOG/G", dp: 1, wide: true }, { key: "hits", label: "HIT/G", dp: 1, wide: true }, { key: "pm", label: "+/-", dp: 0, wide: true },
@@ -61,7 +71,7 @@ export const matches = (e: Entry, q: string) => norm(q).split(/\s+/).filter(Bool
 
 const cache: Partial<Record<IndexSport, Promise<Entry[]>>> = {};
 export function loadIndex(sport: IndexSport): Promise<Entry[]> {
-  cache[sport] ??= (isBasket(sport) ? basket(sport) : sport === "nhl" ? nhl() : soccer()).catch((e) => { delete cache[sport]; throw e; });
+  cache[sport] ??= (isBasket(sport) ? basket(sport) : sport === "nfl" ? nfl() : sport === "nhl" ? nhl() : soccer()).catch((e) => { delete cache[sport]; throw e; });
   return cache[sport]!;
 }
 
@@ -79,6 +89,28 @@ async function basket(league: "nba" | "euroleague" | "wnba"): Promise<Entry[]> {
       sport: league, id: p.id, name: p.name, team: p.teamId, teamName: t ? `${t.city} ${t.name}` : "", pos: p.position, group: g,
       href: playerHref(league, p), gp: r.gp, inj: i ? `${i.status}${i.short ? ` · ${i.short}` : ""}` : null, note: r.last ? "Last season" : undefined,
       stats: { gp: r.gp, min: r.min, pts: r.pts, reb: r.reb, ast: r.ast, pra: r.pts + r.reb + r.ast, fg3m: r.fg3m, sb: r.stl + r.blk },
+      face: (size: number) => <PlayerFace player={p} team={t} size={size} />,
+      key: norm(`${p.name} ${t?.abbr ?? ""} ${t?.city ?? ""} ${t?.name ?? ""}`),
+    }];
+  });
+}
+
+/** Per game for yards and volume; season totals for touchdowns and interceptions; completion rate for QBs. */
+async function nfl(): Promise<Entry[]> {
+  const [slate, idx, inj] = await Promise.all([nflAdapter.getSlate(), nflIndex(), nflAdapter.getInjuryReport?.().catch(() => null)]);
+  return idx.flatMap((r) => {
+    const p = slate.players[r.id];
+    if (!p) return [];
+    const t = slate.teams[p.teamId];
+    const i = inj?.players[p.id];
+    const a = r.stats;
+    return [{
+      sport: "nfl" as const, id: p.id, name: p.name, team: p.teamId, teamName: t ? `${t.city} ${t.name}` : "", pos: p.position, group: p.position,
+      href: playerHref("nfl", p), gp: r.gp, inj: i ? `${i.status}${i.short ? ` · ${i.short}` : ""}` : null, note: r.last ? "Last season" : undefined,
+      stats: {
+        gp: r.gp, min: a.min, car: a.car, ryd: a.ryd, tgt: a.tgt, rec: a.rec, recyd: a.recyd, td: Math.round(a.td * r.gp), fpts: a.fpts,
+        pyd: a.pyd, ptd: Math.round(a.ptd * r.gp), int: Math.round(a.int * r.gp), cmp: a.att ? (a.cmp / a.att) * 100 : 0,
+      },
       face: (size: number) => <PlayerFace player={p} team={t} size={size} />,
       key: norm(`${p.name} ${t?.abbr ?? ""} ${t?.city ?? ""} ${t?.name ?? ""}`),
     }];

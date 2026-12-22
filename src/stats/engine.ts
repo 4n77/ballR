@@ -34,7 +34,8 @@ import { avgOf, bandLabel, inBand, minsOk, type Band, type MinRange } from "./ba
 export type Range = "l5" | "l10" | "l15" | "l20" | "l30" | "season" | "last" | "h2h" | "all" | "custom";
 export type Tier = "tough" | "solid" | "soft";
 
-export type RestKey = "b2b" | "1" | "2" | "3+" | "2+";
+/** Basketball counts days off; the NFL plays weekly, so a short week (4 days or fewer), a normal one or a bye (10+). */
+export type RestKey = "b2b" | "1" | "2" | "3+" | "2+" | "short" | "normal" | "bye";
 /** Day games tip before 5pm local. */
 export const isDayGame = (g: { tipHour: number }) => g.tipHour < 17;
 
@@ -116,7 +117,8 @@ export function matches(g: GameRecord, f: GameFilter, ctx: FilterContext): boole
   if (f.location && (f.location === "home") !== g.home) return false;
   if (f.rest.length) {
     if (g.rest === null) return false;
-    const ok = f.rest.some((k) => (k === "b2b" ? g.rest === 0 : k === "1" ? g.rest === 1 : k === "2" ? g.rest === 2 : g.rest! >= (k === "3+" ? 3 : 2)));
+    const r = g.rest;
+    const ok = f.rest.some((k) => (k === "b2b" ? r === 0 : k === "1" ? r === 1 : k === "2" ? r === 2 : k === "short" ? r <= 4 : k === "normal" ? r >= 5 && r <= 9 : k === "bye" ? r >= 10 : r >= (k === "3+" ? 3 : 2)));
     if (!ok) return false;
   }
   if (f.venue && g.venue !== f.venue) return false;
@@ -181,16 +183,16 @@ export function summarise(values: number[], line: number): Summary {
 }
 
 /** Labels for every active filter, each with a patch that removes it. */
-export function activeChips(f: GameFilter, names: { team: (id: string) => string; venue?: (id: string) => string; player: (id: string) => string; stat: (k: string) => string }) {
+export function activeChips(f: GameFilter, names: { team: (id: string) => string; venue?: (id: string) => string; player: (id: string) => string; stat: (k: string) => string; minUnit?: string }) {
   const chips: { key: string; label: string; clear: Partial<GameFilter> }[] = [];
   if (f.range === "custom") chips.push({ key: "range", label: `${f.from ?? "start"} to ${f.to ?? "now"}`, clear: { range: "l10", from: undefined, to: undefined } });
   if (f.opp) chips.push({ key: "opp", label: `vs ${names.team(f.opp)}`, clear: { opp: null } });
   if (f.opps.length) chips.push({ key: "opps", label: `vs ${f.opps.map(names.team).join(", ")}`, clear: { opps: [] } });
   if (f.band) chips.push({ key: "band", label: bandLabel(f.band), clear: { band: null } });
-  if (f.mins) chips.push({ key: "mins", label: f.mins.unit === "pct" ? `${f.mins.lo}-${f.mins.hi}% of avg min` : `${f.mins.lo}-${f.mins.hi} min`, clear: { mins: null } });
+  if (f.mins) chips.push({ key: "mins", label: f.mins.unit === "pct" ? `${f.mins.lo}-${f.mins.hi}% of avg ${names.minUnit === "%" ? "snaps" : "min"}` : `${f.mins.lo}-${f.mins.hi}${names.minUnit ?? " min"}`, clear: { mins: null } });
   if (f.tiers.length) chips.push({ key: "tiers", label: `${f.tiers.join(" / ")} D`, clear: { tiers: [] } });
   if (f.location) chips.push({ key: "loc", label: f.location === "home" ? "Home" : "Away", clear: { location: null } });
-  if (f.rest.length) chips.push({ key: "rest", label: f.rest.map((r) => (r === "b2b" ? "B2B" : `${r} rest`)).join(", "), clear: { rest: [] } });
+  if (f.rest.length) chips.push({ key: "rest", label: f.rest.map((r) => ({ b2b: "B2B", short: "Short week", normal: "Normal week", bye: "Off a bye" } as Record<string, string>)[r] ?? `${r} rest`).join(", "), clear: { rest: [] } });
   if (f.venue) chips.push({ key: "venue", label: `At ${names.venue?.(f.venue) ?? names.team(f.venue)}`, clear: { venue: null } });
   if (f.tip) chips.push({ key: "tip", label: f.tip === "day" ? "Day games" : "Night games", clear: { tip: null } });
   if (f.result) chips.push({ key: "result", label: f.result === "W" ? "Wins" : "Losses", clear: { result: null } });
@@ -200,7 +202,7 @@ export function activeChips(f: GameFilter, names: { team: (id: string) => string
   if (f.fav) chips.push({ key: "fav", label: f.fav === "fav" ? "Favoured" : "Underdog", clear: { fav: null } });
   if (f.spreadMin !== null || f.spreadMax !== null) chips.push({ key: "spread", label: `Spread ${f.spreadMin ?? "any"} to ${f.spreadMax ?? "any"}`, clear: { spreadMin: null, spreadMax: null } });
   if (f.role) chips.push({ key: "role", label: f.role === "starter" ? "Started" : "Off the bench", clear: { role: null } });
-  if (f.minutes) chips.push({ key: "min", label: `${f.minutes[0]} to ${f.minutes[1]} min`, clear: { minutes: null } });
+  if (f.minutes) chips.push({ key: "min", label: `${f.minutes[0]} to ${f.minutes[1]}${names.minUnit ?? " min"}`, clear: { minutes: null } });
   if (f.usage) chips.push({ key: "usg", label: `Usage ${f.usage[0]} to ${f.usage[1]}%`, clear: { usage: null } });
   f.thresholds.forEach((t, i) =>
     chips.push({

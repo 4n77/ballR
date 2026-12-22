@@ -43,7 +43,7 @@ export function FollowedPlayers() {
     useFavourites.setState({ props: [] });
   }, [slate, legacy, picks]);
 
-  if (!["nba", "euroleague", "wnba"].includes(sport)) return <Empty title="Followed players" body="Follow players with the star on an NBA, EuroLeague or WNBA player page. Switch to one of those to see them here." />;
+  if (!["nba", "euroleague", "wnba", "nfl"].includes(sport)) return <Empty title="Followed players" body="Follow players with the star on an NBA, EuroLeague or WNBA player page. Switch to one of those to see them here." />;
   if (!slate) return <Skeleton className="h-64" />;
   const mine = favPlayers.filter((id) => slate.players[id]);
   if (!mine.length) return <Empty title="No followed players" body="Tap the star on a player page to follow them." />;

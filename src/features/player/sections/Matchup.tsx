@@ -4,6 +4,7 @@ import { Minus, Plus } from "lucide-react";
 import { PlayerFace } from "@/components/media";
 import { playerHref } from "@/lib/links";
 import { useView } from "../view";
+import { sportUi } from "@/data/sportUi";
 import { Card, Empty, InjuryTag, Num, Segmented, SectionHeader, Skeleton } from "@/components/ui";
 import { useAdapter, useAsync, useInjuries, useSlate } from "@/data/hooks";
 import { useTimeZone } from "@/store/settings";
@@ -18,6 +19,8 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
   const [side, setSide] = useState<string>(team.id);
   const tz = useTimeZone();
   const view = useView();
+  const ui = sportUi(adapter.sport);
+  const nfl = adapter.sport === "nfl";
 
   const ctx = useAsync(
     () => Promise.all([adapter.getTeamContext(team.id, game.startsAt), adapter.getTeamContext(opponent.id, game.startsAt)]),
@@ -118,12 +121,12 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
                 <Go className="mt-1 block w-full min-w-0">
                   <span className={cn("block w-full truncate text-[12px] leading-tight", me ? "text-accent" : "text-ink")}>{p ? shortName(p.name) : id}</span>
                   <span className="block text-[10px] leading-tight text-ink-3">
-                    <Num>{`${dp.min} min`}</Num>
+                    <Num>{`${dp.min}${ui.min.unit}`}</Num>
                     {!inj && dp.missed === 1 ? <span className="text-warn"> · missed</span> : null}
                   </span>
                 </Go>
-                <span className="mt-1 block h-1 w-full overflow-hidden rounded-full bg-card-3" title={`${dp.min} of 48 minutes`}>
-                  <span className={cn("block h-full rounded-full", inj?.status === "Out" ? "bg-neg" : "bg-accent")} style={{ width: `${Math.min(100, (dp.min / 48) * 100)}%` }} />
+                <span className="mt-1 block h-1 w-full overflow-hidden rounded-full bg-card-3" title={`${dp.min} of ${ui.min.max}${ui.min.unit === "%" ? "% of snaps" : " minutes"}`}>
+                  <span className={cn("block h-full rounded-full", inj?.status === "Out" ? "bg-neg" : "bg-accent")} style={{ width: `${Math.min(100, (dp.min / ui.min.max) * 100)}%` }} />
                 </span>
                 {inj && <span className="mt-1 block"><InjuryTag injury={inj} tiny /></span>}
               </div>
@@ -133,9 +136,7 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
             <div className="border-t border-line">
               <div className="grid grid-cols-[28px_1fr_1fr_1fr] gap-2.5 border-b border-line px-3.5 py-2 text-[11px] text-ink-3">
                 <span />
-                <span>Starter</span>
-                <span>2nd</span>
-                <span>3rd</span>
+                {ui.depthCols.map((c) => <span key={c}>{c}</span>)}
               </div>
               {d.slots.length === 0 ? <div className="px-4 py-5 text-sm text-ink-3">No box scores for this team yet.</div> : d.slots.map((slot) => (
                 <div key={slot.position} className="grid grid-cols-[28px_1fr_1fr_1fr] items-start gap-2.5 border-b border-line px-3.5 py-3">
@@ -162,8 +163,8 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
                 </div>
               )}
               <p className="px-4 py-2.5 text-[11px] text-ink-3">
-                Starters and minutes from the last 10 games{injuries?.teams.includes(side) ? <>, with the official injury report ({injuries.report})</> : null}. Tap a player for his page; + and − filter the chart to games with or without him. Backups can cover more than one position; minutes are his projected total. Players out have their minutes shared out
-                {d.spread !== null ? <>. Spread <Num>{`${d.spread > 0 ? "+" : ""}${d.spread}`}</Num>{d.estimated ? " (est.)" : ""}{d.blowout ? ": starters trimmed for blowout risk" : ": no blowout adjustment"}</> : null}.
+                {nfl ? "Snap shares from the last three games, most snaps first" : "Starters and minutes from the last 10 games"}{injuries?.teams.includes(side) ? <>, with the official injury report ({injuries.report})</> : null}. Tap a player for his page; + and − filter the chart to games with or without him. {nfl ? "Snap share is his recent average" : "Backups can cover more than one position; minutes are his projected total. Players out have their minutes shared out"}
+                {d.spread !== null ? <>. Spread <Num>{`${d.spread > 0 ? "+" : ""}${d.spread}`}</Num>{d.estimated ? " (est.)" : ""}{nfl ? "" : d.blowout ? ": starters trimmed for blowout risk" : ": no blowout adjustment"}</> : null}.
               </p>
             </div>
           );
@@ -181,8 +182,8 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
                 <div className="mb-2.5 text-sm text-ink">{i === 0 ? team.abbr : opponent.abbr}</div>
                 <dl className="space-y-2 text-sm">
                   <Row k="Record" v={<Num>{c.record}</Num>} />
-                  <Row k="Rest" v={c.backToBack ? <span className="text-warn">Back-to-back</span> : `${c.restDays} day${c.restDays === 1 ? "" : "s"}`} />
-                  <Row k="Pace" v={ordinal(c.paceRank)} />
+                  <Row k="Rest" v={c.backToBack ? <span className="text-warn">{ui.shortRest}</span> : ui.restWord(c.restDays, false)} />
+                  <Row k={ui.offenceLabel} v={ordinal(c.paceRank)} />
                   <Row k="Points allowed" v={ordinal(c.defRank)} />
                 </dl>
               </div>
