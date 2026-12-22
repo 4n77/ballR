@@ -220,6 +220,8 @@ const out = {
         note: d.commentary ?? "", sp: d.sp_decimal ?? null, cas: d.casualty ?? null, owner: d.owner_name ?? "",
         best: win[0] ? { p: win[0].decimal_odds, by: win[0].bookmaker_name } : null, nBooks: new Set(win.map((o) => o.bookmaker_name)).size,
         ew: win[0]?.each_way_available ? [win[0].number_of_places, win[0].place_fraction] : null,
+        // Extra detail the API fills in for some runners only.
+        extra: Object.fromEntries(["insights", "prediction", "horse_lifetime_stats", "race_history_stats"].filter((k) => d[k] != null && JSON.stringify(d[k]) !== "{}" && JSON.stringify(d[k]) !== "[]").map((k) => [k, d[k]])),
       };
     }),
   })),
@@ -227,6 +229,10 @@ const out = {
 };
 
 const slim = (k, v) => (v === null ? undefined : v);
+for (const k of ["insights", "prediction", "horse_lifetime_stats", "race_history_stats"]) {
+  const xs = out.races.flatMap((r) => r.runners).filter((x) => x.extra?.[k]);
+  console.log(k, xs.length, xs[0] ? JSON.stringify(xs[0].extra[k]).slice(0, 300) : "");
+}
 await writeFile(OUT, JSON.stringify(out, slim));
 const kb = Math.round(JSON.stringify(out, slim).length / 1024);
 console.log(`wrote ${OUT}: ${kb} KB, ${out.meetings.length} meetings, ${out.races.length} races, ${runnerIds.length} runners, ${Object.keys(horses).length} horses, ${calls} calls`);
