@@ -461,7 +461,7 @@ function NextPopover({ anchor, children, onEnter, onLeave, onClose }: { anchor: 
       onPointerEnter={onEnter}
       onPointerLeave={(e) => e.pointerType === "mouse" && onLeave()}
       onClick={(e) => e.stopPropagation()}
-      className="anim-fade fixed z-50 max-h-[calc(100vh-16px)] w-[min(300px,calc(100vw-16px))] overflow-y-auto rounded-lg border border-line-2 bg-card shadow-xl"
+      className="anim-fade fixed z-50 max-h-[calc(100vh-16px)] w-[min(340px,calc(100vw-16px))] overflow-y-auto rounded-lg border border-line-2 bg-card shadow-xl"
       style={pos ? { left: pos.left, top: pos.top } : { left: -9999, top: 0 }}
     >
       {children}

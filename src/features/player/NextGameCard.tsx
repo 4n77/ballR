@@ -111,7 +111,7 @@ export function NextGameCard() {
       <div className="px-3 py-2">
         <div className="mb-1 flex items-center justify-between gap-2 text-[10px] text-ink-3 uppercase">
           <span className="truncate">{opp.abbr} and {market.label.toLowerCase()}</span>
-          <span className="shrink-0 normal-case">#1 toughest</span>
+          <span className="shrink-0 normal-case">#1 = toughest</span>
         </div>
         {grade != null && (
           <div className="mb-1.5 rounded-[4px] bg-card-2 px-2 py-1.5">
@@ -180,7 +180,8 @@ function Cell({ k, v, sub, tone }: { k: string; v: string; sub?: string; tone?: 
   return (
     <div className="min-w-0">
       <div className="truncate text-[10px] text-ink-3">{k}</div>
-      <div className={cn("text-sm", tone ?? "text-ink")}><Num>{v}</Num>{sub && <span className="ml-1 text-[9px] text-ink-3">{sub}</span>}</div>
+      <div className={cn("truncate text-sm", tone ?? "text-ink")}><Num>{v}</Num></div>
+      {sub && <div className="truncate text-[9px] leading-tight text-ink-3">{sub}</div>}
     </div>
   );
 }
