@@ -228,7 +228,7 @@ function RunnerRow({ w, x, race, open, onToggle }: { w: RacingWorld; x: Row; rac
           <span className="flex items-center gap-1.5">
             <span className={cn("truncate text-sm", out ? "text-ink-3 line-through" : "text-ink")}>{r.name}</span>
             {tags.map((t) => <span key={t} className="rounded-[3px] bg-pos-soft px-1 text-[9px] text-pos">{t}</span>)}
-            {r.gear && <span className="rounded-[3px] bg-card-3 px-1 text-[9px] text-ink-2" title="Headgear">{r.gear}</span>}
+            {Array.isArray(r.gear) ? r.gear.map((g) => <span key={g.symbol} className="rounded-[3px] bg-card-3 px-1 text-[9px] text-ink-2" title={g.name}>{g.name}</span>) : r.gear && <span className="rounded-[3px] bg-card-3 px-1 text-[9px] text-ink-2">{r.gear}</span>}
           </span>
           <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-ink-3">
             <span>{r.age ? `${r.age}yo` : ""} {r.wt}</span>

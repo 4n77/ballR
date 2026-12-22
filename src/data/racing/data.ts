@@ -10,7 +10,7 @@ export interface Runner {
   id: number; no: number | null; draw: number | null; pos: number | null; horse: number | null; name: string;
   jockey: number | null; jn: string; trainer: number | null; tn: string;
   odds: number | null; frac: string; fav: boolean; status: string; age: number | null; wt: string; kg: number | null;
-  gear: string | null; silk: string | null; note: string; sp: number | null; cas: string | null; owner: string;
+  gear: { name: string; symbol: string }[] | string | null; silk: string | null; note: string; sp: number | null; cas: string | null; owner: string;
   best: { p: number; by: string } | null; nBooks: number; ew: [number, string] | null;
 }
 export interface Race {
