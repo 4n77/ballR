@@ -1,5 +1,6 @@
 import type { Impact } from "@/stats/impact";
 import type {
+  GameBox,
   Absence, Bookmaker, ShotData, InjuryReport, InjuryHistory, Defender, DepthChart, DvpGroupBy, DvpRow, DvpTeamRow, GameOdds, MarketDef, PlayerDetail, RankingRow, SimilarRow, Slate, SportId, TeamContext, Trait,
 } from "../types";
 
@@ -31,6 +32,8 @@ export interface SportAdapter {
   /** Likely starters by slot, bench and projected minutes; gameId adds the game script (spread). */
   getDepthChart(teamId: string, gameId?: string): Promise<DepthChart>;
   getAbsences(teamId: string): Promise<Absence[]>;
+  /** A past game's score, both box scores and the regulars who missed it. */
+  getGameBox?(gameId: string): Promise<GameBox | null>;
   /** Games each current player missed this season, why, and his minutes once back. */
   getInjuryHistory?(teamId: string): Promise<InjuryHistory[]>;
   /** Team results with and without a player, his role, and teammates' shifts. */

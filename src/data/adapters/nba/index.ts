@@ -29,6 +29,7 @@ function basketball(league: BasketLeague): SportAdapter {
     getOppRanks: L(data.getOppRanks),
     getDepthChart: L(data.getDepthChart),
     getAbsences: L(data.getAbsences),
+    getGameBox: L(data.getGameBox),
     getInjuryHistory: nba ? L(data.getInjuryHistory) : undefined,
     getInjuryImpact: L(data.getInjuryImpact),
     getTeamContext: L(data.getTeamContext),

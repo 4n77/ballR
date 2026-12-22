@@ -11,7 +11,7 @@ import { bySeason, side, verdict, type Impact, type ImpactGame, type MateShift }
  * - Positions come as G, F or C only.
  */
 import type {
-  Absence, Defender, InjuryHistory, InjuryStint, DepthChart, DepthPlayer, DepthPos, DvpGroupBy, DvpRow, DvpTeamRow, Game, GameLogEntry, GameOdds, Grade, Movement, Player,
+  Absence, BoxLine, BoxMissing, Defender, GameBox, InjuryHistory, InjuryStint, DepthChart, DepthPlayer, DepthPos, DvpGroupBy, DvpRow, DvpTeamRow, Game, GameLogEntry, GameOdds, Grade, Movement, Player,
   PlayerDetail, Prop, RankingRow, SimilarRow, Slate, StatLine, Team, TeamContext, Trait,
 } from "../../types";
 import { fairOdds, lineProbs, modelLine, summarise, yesProbs, type GameRecord } from "@/stats/engine";
@@ -84,6 +84,8 @@ interface World {
   teamGamesNow: Record<string, TeamGame[]>; // current season, newest first
   playedIn: Map<number, Set<string>>;
   rowsByGame: Map<number, BoxRow[]>;
+  /** Game id -> index into the snapshot's games, with both sides' schedule rows. */
+  gameIx: Map<string, TeamGame[]>;
   standings: Record<string, [number, number, number, number, number]>;
   games: Game[];
   odds: Record<string, Snapshot["upcoming"][number]>;
@@ -165,6 +167,8 @@ function build(snap: Snapshot, league: BasketLeague): World {
       tgIndex.set(`${team}|${g.gi}`, g);
     });
   }
+  const gameIx: World["gameIx"] = new Map();
+  for (const list of Object.values(teamGames)) for (const g of list) { const a = gameIx.get(g.id) ?? []; a.push(g); gameIx.set(g.id, a); }
   const teamGamesNow = Object.fromEntries(Object.entries(teamGames).map(([t, l]) => [t, l.filter((g) => g.current)]));
 
   const rowsByGame: World["rowsByGame"] = new Map();
@@ -285,7 +289,7 @@ function build(snap: Snapshot, league: BasketLeague): World {
 
   const w: World = {
     league, now, tid, generatedAt: snap.generatedAt, season: snap.season.name, source: snap.source,
-    teams, players, bySlug, records, logs, teamGamesNow, playedIn, rowsByGame, games, allowed, pace,
+    teams, players, bySlug, records, logs, teamGamesNow, playedIn, rowsByGame, gameIx, games, allowed, pace,
     standings: Object.fromEntries(Object.entries(snap.standings).map(([id, s]) => [T(Number(id)), s])),
     odds: Object.fromEntries(snap.upcoming.map((u) => [String(u.id), u])),
     props: [],
@@ -706,6 +710,54 @@ export async function getInjuryImpact(teamId: string, playerId: string): Promise
     mates: mates.sort((x, y) => y.delta - x.delta).slice(0, 4),
     verdict: verdict(sw, so, "pts"),
   };
+}
+
+/**
+ * A past game's box score for both teams, and the regulars who missed it: players who averaged
+ * 12+ minutes for that team that season, had played for it before, and were still with it after
+ * (so traded players don't show). The reason comes from that day's official report, when there is one.
+ */
+export async function getGameBox(gameId: string): Promise<GameBox | null> {
+  const w = await world();
+  const both = w.gameIx.get(gameId);
+  if (!both?.length) return null;
+  const hist = w.league === "nba" ? await getReportHistory() : null;
+  const g0 = both[0];
+  const rows = w.rowsByGame.get(g0.gi) ?? [];
+  const home = both.find((g) => g.home) ?? g0, away = both.find((g) => !g.home) ?? g0;
+  const when = Date.parse(g0.date);
+  const report = hist?.days.get(etDate(g0.ts));
+  const sides: GameBox["sides"] = {};
+  for (const tg of [home, away]) {
+    // Each schedule row names the other side, so the home row's opponent is the away team.
+    const teamId = tg === home ? away.opp : home.opp;
+    const mine = rows.filter((r) => r.team === teamId);
+    const players: BoxLine[] = mine.filter((r) => r.stats.min > 0)
+      .map((r) => ({ playerId: r.pid, name: w.players[r.pid]?.name ?? "Unknown", position: w.players[r.pid]?.position ?? "", starter: r.starter, stats: r.stats }))
+      .sort((a, b) => Number(b.starter) - Number(a.starter) || b.stats.min - a.stats.min);
+    const played = new Set(players.map((p) => p.playerId));
+    const dnp = new Set(mine.filter((r) => r.stats.min <= 0).map((r) => r.pid));
+    const missing: BoxMissing[] = [];
+    for (const [pid, recs] of Object.entries(w.records)) {
+      if (played.has(pid)) continue;
+      const season = recs.filter((g) => g.season === (tg.current ? "current" : "last"));
+      const forTeam = season.filter((g) => g.teamId === teamId);
+      if (!forTeam.length) continue;
+      const before = forTeam.some((g) => Date.parse(g.date) < when);
+      const later = season.filter((g) => Date.parse(g.date) > when);
+      // Still with the team: his next game was for them, or he hasn't played since.
+      const stayed = later.length ? later[later.length - 1].teamId === teamId : true;
+      if (!before || !stayed) continue;
+      const mpg = avg(forTeam.map((g) => g.minutes));
+      const e = report?.get(pid);
+      if (mpg < 12 && !(e && e[0] === "Out")) continue;
+      const name = w.players[pid]?.name;
+      if (!name) continue;
+      missing.push({ playerId: pid, name, mpg: round1(mpg), status: e?.[0] ?? (dnp.has(pid) ? "DNP" : "Out"), reason: e?.[1] ? shortReason(e[1]) : dnp.has(pid) ? "Coach's decision" : null });
+    }
+    sides[teamId] = { players, missing: missing.sort((a, b) => b.mpg - a.mpg) };
+  }
+  return { id: gameId, date: g0.date, homeId: away.opp, awayId: home.opp, homeScore: home.ts_, awayScore: home.os, sides };
 }
 
 export async function getAbsences(teamId: string): Promise<Absence[]> {

@@ -380,3 +380,13 @@ export interface Trait {
   detail: string;
   kind: "strength" | "weakness";
 }
+
+/** One player's line in a past game's box score. */
+export interface BoxLine { playerId: string; name: string; position: string; starter: boolean; stats: StatLine }
+/** A regular who didn't play in a past game, and why when the official report said. */
+export interface BoxMissing { playerId: string; name: string; mpg: number; status: string; reason: string | null }
+/** A past game: the score, each side's box score and who was missing. */
+export interface GameBox {
+  id: string; date: string; homeId: string; awayId: string; homeScore: number; awayScore: number;
+  sides: Record<string, { players: BoxLine[]; missing: BoxMissing[] }>;
+}
