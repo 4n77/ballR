@@ -14,6 +14,7 @@ import { useSettings, useTimeZone } from "@/store/settings";
 import { useChartPrefs, type ChartType } from "@/store/player";
 import { formatOdds } from "@/lib/format";
 import { BarChart, SideToggle } from "@/features/player/BarChart";
+import { soccerNote } from "@/data/soccer/notes";
 import { ChoiceButton, MinutesButton, OpponentButton, type OppTeam } from "@/features/player/FilterBar";
 import { EUROPE, NIGHT_FROM, POSITIONS, RANGES, REST, applyFilter, rankWords, summarise, tierOf, type Game } from "@/data/soccer/analysis";
 import { useSv, lc } from "./view";
@@ -33,6 +34,7 @@ type OverlayKey = (typeof OVERLAYS)[number]["key"];
 /** The page's main picture, the same as the NBA one: each game against a line you can drag, with filters. */
 export function Hero({ onOpenFilters }: { onOpenFilters: () => void }) {
   const v = useSv();
+  const myApps = v.w.apps.get(v.pid) ?? [];
   const tz = useTimeZone();
   const prefs = useChartPrefs();
   const { stat, line, games, pool, filter, side } = v;
@@ -259,6 +261,7 @@ export function Hero({ onOpenFilters }: { onOpenFilters: () => void }) {
                 const t = v.asTeam(g.opp);
                 return {
                   key: String(g.match), value: val, date: new Date(g.t * 1000).toISOString(), opp: t, home: g.home, outline: g.opp === v.nextOpp,
+                  flag: soccerNote(v.w, v.pid, g, myApps),
                   title: `${shortDate(new Date(g.t * 1000).toISOString(), tz)} ${g.home ? "v" : "@"} ${t.name}: ${val} ${stat.short} in ${g.min} min`,
                 };
               })}

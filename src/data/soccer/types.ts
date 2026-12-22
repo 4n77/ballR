@@ -22,6 +22,8 @@ export interface RawMatch {
   pens: [number, number];
   /** [minute (added time as hundredths), home 1/0, scorer, 0 normal / 1 penalty / 2 own goal] */
   goals: [number, number, number, number][];
+  /** Cards: [minute (added time as hundredths), player, 0 yellow / 1 second yellow / 2 red, home 1/0]. Missing on older data. */
+  cd?: [number, number, number, number][];
 }
 
 export interface RawFixture {

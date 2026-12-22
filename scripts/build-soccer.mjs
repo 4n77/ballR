@@ -163,6 +163,12 @@ function shots(map) {
 function obsotOf(list, pid) {
   return list.filter((x) => x[6] === pid && x[4] <= 1 && x[5] !== 3 && (x[0] >= 15.7 || x[1] < 20.4 || x[1] > 79.6)).length;
 }
+/** Cards: [minute (added time in hundredths), player, 0 yellow / 1 second yellow / 2 red, home 1/0]. Managers left out. */
+function cardsOf(incidents) {
+  return incidents.filter((i) => i.type === "card" && !i.is_manager && i.player_id).map((i) => [
+    n(i.minute) + n(i.added_time) / 100, i.player_id, i.card_type === "yellow" ? 0 : i.card_type === "yellowRed" ? 1 : 2, i.is_home ? 1 : 0,
+  ]);
+}
 async function matchDetail(e, full) {
   const [stats, inc, ps] = await Promise.all([
     get(`/events/${e.id}/stats/`),
@@ -193,7 +199,7 @@ async function matchDetail(e, full) {
     sh1: side(st.first_half?.home), sa1: side(st.first_half?.away),
     st: st.home ? [style(st.home), style(st.away)] : null,
     shots: shots(stats?.shotmap),
-    pens, goals: goals.sort((x, y) => x[0] - y[0]), players,
+    pens, goals: goals.sort((x, y) => x[0] - y[0]), players, cd: cardsOf(incidents),
     ok: Boolean(st.home && (players.length || !full)),
   };
 }
@@ -212,6 +218,11 @@ for (const l of leagues) {
       const file = `${CACHE}/${name}.json`;
       if (existsSync(file)) {
         const d = JSON.parse(await readFile(file, "utf8")).data;
+        // Cached before card minutes were kept: fetch the incidents alone and save them in.
+        if (d.ok && full && !d.cd && Date.now() < BUDGET) {
+          const inc = await get(`/events/${e.id}/incidents/`);
+          if (inc) { d.cd = cardsOf(inc.incidents ?? []); await writeFile(file, JSON.stringify({ at: now, data: d })); }
+        }
         if (d.ok) return d;
       }
     }
