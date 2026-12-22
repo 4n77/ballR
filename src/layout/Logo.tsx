@@ -1,4 +1,4 @@
-import { RTS_PATH, RTS_TRANSFORM, WORD_RUNTHE, WORD_SLANT, WORD_STATS, WORD_VIEWBOX } from "./logoPaths";
+import { RTS_PATH, RTS_TRANSFORM, WORD_RUNTHE, WORD_TRANSFORM, WORD_STATS, WORD_VIEWBOX } from "./logoPaths";
 
 /** The rts mark: black letters on a lime tile. */
 export function LogoMark({ className }: { className?: string }) {
@@ -15,8 +15,8 @@ export function Logo({ className }: { className?: string }) {
   return (
     <span role="img" aria-label="runthestats" className={className ?? "flex items-center gap-2"}>
       <LogoMark className="h-7 w-7 shrink-0" />
-      <svg viewBox={WORD_VIEWBOX} aria-hidden className="hidden h-[18px] w-auto sm:block sm:h-5">
-        <g transform={WORD_SLANT}>
+      <svg viewBox={WORD_VIEWBOX} aria-hidden className="hidden h-[18px] w-auto sm:block sm:h-[22px]">
+        <g transform={WORD_TRANSFORM}>
           <path d={WORD_RUNTHE} className="fill-ink" />
           <path d={WORD_STATS} className="fill-accent" />
         </g>
