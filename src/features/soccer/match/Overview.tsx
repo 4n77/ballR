@@ -22,6 +22,7 @@ export function Overview({ w, f, m, onTab }: { w: SoccerWorld; f: RawFixture; m:
   return (
     <div className="space-y-3 px-3">
       <KeyNumbers w={w} f={f} m={m} />
+      <ShotMap w={w} f={f} />
       {/* Two independent columns, so a short panel never leaves a hole beside a tall one. */}
       <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2 [&>*]:min-w-0">
         <div className="space-y-3">
@@ -43,7 +44,7 @@ export function NewsTab({ w, f }: { w: SoccerWorld; f: RawFixture }) {
   return <div className="px-3"><TeamNews w={w} f={f} /></div>;
 }
 
-/** Head to head, the shot map and each side's recent results. */
+/** Head to head and each side's recent results. */
 export function FormTab({ w, f }: { w: SoccerWorld; f: RawFixture }) {
   return (
     <div className="space-y-3 px-3">
@@ -51,7 +52,6 @@ export function FormTab({ w, f }: { w: SoccerWorld; f: RawFixture }) {
         {[f.h, f.a].map((t) => <TeamForm key={t} w={w} team={t} home={t === f.h} />)}
       </div>
       <H2H w={w} f={f} />
-      <ShotMap w={w} f={f} />
     </div>
   );
 }

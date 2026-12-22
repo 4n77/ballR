@@ -7,6 +7,20 @@ import {
 
 /* ------------------------------------------------------------------ types */
 
+/** Known names, lower case without country or domain, as people say them. */
+const BOOK_NAMES: Record<string, string> = {
+  bet365: "bet365", betfair: "Betfair", fanatics: "Fanatics", draftkings: "DraftKings", betonline: "BetOnline", bovada: "Bovada",
+  unibet: "Unibet", unibetuk: "Unibet", paddypower: "Paddy Power", marathonbet: "Marathonbet", tipico: "Tipico", betinasia: "BetInAsia",
+  "888sport": "888sport", betmgm: "BetMGM", skybet: "Sky Bet", ggbet: "GGBet", bwin: "bwin", "bets.io": "Bets.io",
+};
+/** A bookmaker's short name: "Betfair Exchange", "bet365.us" and "Unibet (NL)" become Betfair, bet365 and Unibet. */
+export function shortBook(name: string): string {
+  const raw = name.trim();
+  if (/^bets\.io$/i.test(raw)) return "Bets.io";
+  const base = raw.replace(/\s*\([^)]*\)\s*$/, "").replace(/\s+(exchange|sportsbook)$/i, "").replace(/\.(com|us|it|es|fr|pt|uk|co\.uk|io)$/i, "").trim();
+  return BOOK_NAMES[base.toLowerCase()] ?? base;
+}
+
 export interface BookPrice { best: number; by: string; median: number; books: number; implied: number }
 
 export interface Outcome {
@@ -55,7 +69,7 @@ function price(odds: Book, market: string, key: string, siblings: string[]): Boo
   if (!o) return undefined;
   const inv = siblings.map((k) => m[k]?.[2]).filter((x): x is number => !!x && x > 1).map((x) => 1 / x);
   const total = inv.length === siblings.length ? inv.reduce((a, b) => a + b, 0) : 0;
-  return { best: o[0], by: o[1], median: o[2], books: o[3], implied: total ? 1 / o[2] / total : 1 / o[2] };
+  return { best: o[0], by: shortBook(o[1]), median: o[2], books: o[3], implied: total ? 1 / o[2] / total : 1 / o[2] };
 }
 
 const fmtLine = (x: number) => (x > 0 ? `+${x}` : `${x}`);

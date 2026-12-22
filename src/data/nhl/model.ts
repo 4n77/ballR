@@ -1,3 +1,4 @@
+import { shortBook } from "@/data/soccer/markets";
 import { countPmf, handicap, margins, over, poissonPmf, settleChance, settleEv, settleFair, type Settle } from "@/data/soccer/math";
 import type { BookPrice, Outcome } from "@/data/soccer/markets";
 import { reg, type NhlWorld } from "./world";
@@ -56,7 +57,7 @@ function price(odds: Book, key: string, sel: string, siblings: string[]): BookPr
   if (!o) return undefined;
   const inv = siblings.map((k) => m[k]?.[2]).filter((x): x is number => !!x && x > 1).map((x) => 1 / x);
   const total = inv.length === siblings.length ? inv.reduce((a, b) => a + b, 0) : 0;
-  return { best: o[0], by: o[1], median: o[2], books: o[3], implied: total ? 1 / o[2] / total : 1 / o[2] };
+  return { best: o[0], by: shortBook(o[1]), median: o[2], books: o[3], implied: total ? 1 / o[2] / total : 1 / o[2] };
 }
 function out(key: string, label: string, p: number, side: NhlOutcome["side"], hit?: (v: View) => boolean, book?: BookPrice, line?: number): NhlOutcome {
   return { key, label, p, fair: fair(p), line, book, side, hit, ev: book && book.books >= MIN_BOOKS ? p * book.median - 1 : undefined };

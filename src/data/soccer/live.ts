@@ -1,3 +1,4 @@
+import { shortBook } from "./markets";
 import { useEffect, useState } from "react";
 import type { SoccerWorld } from "./world";
 import type { MatchModel, PlayerProp } from "./markets";
@@ -117,7 +118,7 @@ export function useLiveEvent(id: number | null) {
       const k = `${r.market}|${r.outcome}|${r.line ?? ""}`;
       const price = num(r.decimal_odds);
       const cur = odds.get(k);
-      if (price > 1 && (!cur || price > cur.best)) odds.set(k, { market: String(r.market), outcome: String(r.outcome), line: r.line == null ? null : num(r.line), best: price, by: String(r.bookmaker_name ?? ""), move: String(r.movement ?? "") });
+      if (price > 1 && (!cur || price > cur.best)) odds.set(k, { market: String(r.market), outcome: String(r.outcome), line: r.line == null ? null : num(r.line), best: price, by: shortBook(String(r.bookmaker_name ?? "")), move: String(r.movement ?? "") });
     }
     return { state: toState(o.event ?? {}), incidents, reds, off, on, stats, xgTimeline, odds };
   });

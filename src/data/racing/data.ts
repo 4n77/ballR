@@ -1,3 +1,4 @@
+import { shortBook } from "@/data/soccer/markets";
 /** Racing snapshot from scripts/build-racing.mjs, and what's worked out from it. */
 
 export interface Weather { rain48: number; hours: [number, number, number, number | null, number, number][] }
@@ -44,6 +45,13 @@ let p: Promise<RacingWorld> | null = null;
 export function racingWorld(): Promise<RacingWorld> {
   p ??= fetch(`${import.meta.env.BASE_URL}data/racing.json`, { cache: "no-cache" })
     .then((r) => { if (!r.ok) throw new Error("No racing data yet. It refreshes every hour."); return r.json() as Promise<RawRacing>; })
+    .then((raw) => {
+      // Short bookmaker names: "Betfair Sportsbook" and "Sky Bet v2" read as Betfair and Sky Bet.
+      for (const race of raw.races) for (const r of race.runners) {
+        if (r.best) r.best.by = shortBook(r.best.by.replace(/\s+v\d+$/i, ""));
+      }
+      return raw;
+    })
     .then((raw) => ({ ...raw, race: new Map(raw.races.map((r) => [r.id, r])), meeting: new Map(raw.meetings.map((m) => [m.id, m])) }));
   p.catch(() => { p = null; });
   return p;

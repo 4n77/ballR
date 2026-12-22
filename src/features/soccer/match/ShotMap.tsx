@@ -24,6 +24,7 @@ export function ShotMap({ w, f }: { w: SoccerWorld; f: RawFixture }) {
   const [team, setTeam] = useState<"h" | "a">("a");
   const [mode, setMode] = useState<"against" | "for">("against");
   const [view, setView] = useState<"zones" | "shots">("zones");
+  const [showDots, setShowDots] = useState(true);
   const [only, setOnly] = useState<"all" | "target" | "goals">("all");
   const [zone, setZone] = useState<ZoneKey | null>(null);
   const tid = team === "h" ? f.h : f.a;
@@ -52,14 +53,19 @@ export function ShotMap({ w, f }: { w: SoccerWorld; f: RawFixture }) {
       <div className="flex flex-wrap items-center gap-2 px-3.5 pt-3">
         <Segmented size="sm" value={team} onChange={(t) => { setTeam(t); setZone(null); }} options={[{ value: "h", label: name(f.h) }, { value: "a", label: name(f.a) }]} />
         <Segmented size="sm" value={mode} onChange={(m) => { setMode(m); setZone(null); }} options={[{ value: "against", label: "Allowed" }, { value: "for", label: "Taken" }]} />
-        <Segmented size="sm" value={view} onChange={setView} options={[{ value: "zones", label: "Zones" }, { value: "shots", label: "Every shot" }]} />
+        <Segmented size="sm" value={view} onChange={setView} options={[{ value: "zones", label: "Zones" }, { value: "shots", label: "Shots only" }]} />
+        {view === "zones" && (
+          <button onClick={() => setShowDots(!showDots)} aria-pressed={showDots} className={cn("h-7 rounded-full border px-2.5 text-[11px]", showDots ? "border-accent bg-accent-soft text-accent" : "border-line-2 text-ink-2")}>
+            {showDots ? "Shots on" : "Shots off"}
+          </button>
+        )}
       </div>
       {shots.loading ? <Skeleton className="m-3.5 h-64" /> : !p ? (
         <p className="px-3.5 py-6 text-sm text-ink-3">{shots.data ? "Not enough games with shot data in this competition yet." : "Shot maps arrive with the next data refresh."}</p>
       ) : (
         <div className="grid grid-cols-1 gap-4 p-3.5 md:grid-cols-[1fr_260px]">
           <div>
-            {view === "shots" && (
+            {(view === "shots" || showDots) && (
               <div className="mb-2 flex flex-wrap items-center gap-1.5">
                 {(["all", "target", "goals"] as const).map((k) => (
                   <button key={k} onClick={() => setOnly(k)} className={cn("h-7 rounded-full border px-2.5 text-[11px]", only === k ? "border-accent bg-accent-soft text-accent" : "border-line-2 text-ink-2")}>
@@ -94,41 +100,58 @@ export function ShotMap({ w, f }: { w: SoccerWorld; f: RawFixture }) {
               {view === "zones" && ZONES.map((z) => {
                 const r = p.zones[z.key];
                 const x0 = z.y[0] * WID, x1 = z.y[1] * WID, y0 = z.x[0] * LEN, y1 = Math.min(H, z.x[1] * LEN);
-                const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-                const small = z.key === "six";
+                const on = showDots;
+                // With shots drawn, the number shrinks to a tag at the top of the zone so it covers fewer of them.
+                const small = z.key === "six" || on;
+                const cx = (x0 + x1) / 2, cy = on && z.key !== "six" ? y0 + 2.4 : (y0 + y1) / 2;
                 return (
                   <g key={z.key} pointerEvents="none" opacity={zone && zone !== z.key ? 0.35 : 1}>
-                    <rect x={cx - (small ? 3.4 : 4.6)} y={cy - (small ? 1.6 : 2.9)} width={small ? 6.8 : 9.2} height={small ? 3.2 : 5.8} rx={1} style={{ fill: "var(--card)" }} opacity={0.92} />
-                    <text x={cx} y={small ? cy + 0.1 : cy - 0.9} textAnchor="middle" dominantBaseline="middle" fontSize={small ? 1.8 : 2.6} style={{ fill: "var(--text)" }}>{r.shots.toFixed(1)}</text>
+                    <rect x={cx - (on && z.key !== "six" ? 5.4 : small ? 3.4 : 4.6)} y={cy - (small ? 1.6 : 2.9)} width={on && z.key !== "six" ? 10.8 : small ? 6.8 : 9.2} height={small ? 3.2 : 5.8} rx={1} style={{ fill: "var(--card)" }} opacity={on ? 0.8 : 0.92} />
+                    <text x={cx} y={small ? cy + 0.1 : cy - 0.9} textAnchor="middle" dominantBaseline="middle" fontSize={small ? 1.8 : 2.6} style={{ fill: "var(--text)" }}>{on && z.key !== "six" ? `${r.shots.toFixed(1)} · ${ordinal(r.rank)}` : r.shots.toFixed(1)}</text>
                     {!small && <text x={cx} y={cy + 1.6} textAnchor="middle" dominantBaseline="middle" fontSize={1.5} style={{ fill: "var(--text-2)" }}>{ordinal(r.rank)}</text>}
                   </g>
                 );
               })}
-              {view === "shots" && (
+              {(view === "shots" || showDots) && (
                 <g pointerEvents="none">
-                  {dots.filter((s) => s[4] !== 0).map((s, i) => (
-                    <circle key={i} cx={s[1] * WID} cy={s[0] * LEN} r={0.35 + Math.sqrt(s[2] / 100) * 1.2}
-                      style={s[4] === 1 ? { fill: "var(--text-2)", fillOpacity: 0.55 } : { fill: "none", stroke: "var(--text-3)" }} strokeWidth={0.15} />
+                  <defs>
+                    {/* A small football for goals. */}
+                    <symbol id="sm-ball" viewBox="-10 -10 20 20">
+                      <circle r={9.2} fill="#fff" stroke="#111" strokeWidth={1.2} />
+                      <path d="M0 -3.6 L3.4 -1.1 L2.1 2.9 L-2.1 2.9 L-3.4 -1.1 Z" fill="#111" />
+                      <path d="M0 -3.6 L0 -9 M3.4 -1.1 L8.6 -2.8 M2.1 2.9 L5.3 7.3 M-2.1 2.9 L-5.3 7.3 M-3.4 -1.1 L-8.6 -2.8" stroke="#111" strokeWidth={1} />
+                    </symbol>
+                  </defs>
+                  {/* Off target or blocked: a cross. */}
+                  {dots.filter((s) => s[4] > 1).map((s, i) => {
+                    const x = s[1] * WID, y = s[0] * LEN, d = 0.42;
+                    return <path key={`x${i}`} d={`M${x - d} ${y - d}L${x + d} ${y + d}M${x + d} ${y - d}L${x - d} ${y + d}`} style={{ stroke: view === "zones" ? "rgba(255,255,255,.75)" : "var(--text-3)" }} strokeWidth={0.18} strokeLinecap="round" />;
+                  })}
+                  {/* On target, saved: a ring. */}
+                  {dots.filter((s) => s[4] === 1).map((s, i) => (
+                    <circle key={`o${i}`} cx={s[1] * WID} cy={s[0] * LEN} r={0.48} fill="none" style={{ stroke: view === "zones" ? "#fff" : "var(--text)" }} strokeWidth={0.18} />
                   ))}
+                  {/* Goals: a ball. */}
                   {dots.filter((s) => s[4] === 0).map((s, i) => (
-                    <circle key={`g${i}`} cx={s[1] * WID} cy={s[0] * LEN} r={0.45 + Math.sqrt(s[2] / 100) * 1.2} style={{ fill: "var(--accent)", stroke: "var(--card)" }} strokeWidth={0.2} />
+                    <use key={`g${i}`} href="#sm-ball" x={s[1] * WID - 0.65} y={s[0] * LEN - 0.65} width={1.3} height={1.3} />
                   ))}
                 </g>
               )}
             </svg>
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-ink-3">
-              {view === "zones" ? (
+              {view === "zones" && (
                 <>
                   <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-[2px]" style={{ background: heatN(1, 20).background }} />Fewest in the league</span>
                   <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-[2px]" style={{ background: heatN(20, 20).background }} />Most</span>
                   <span>Number: shots a game. Tap a zone.</span>
                 </>
-              ) : (
+              )}
+              {(view === "shots" || showDots) && (
                 <>
-                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full bg-accent" />Goal</span>
-                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full" style={{ background: "var(--text-2)", opacity: 0.55 }} />Saved</span>
-                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full border border-ink-3" />Missed or blocked</span>
-                  <span>Bigger dot, better chance (xG). Penalties left out.</span>
+                  <span className="inline-flex items-center gap-1"><svg viewBox="-10 -10 20 20" className="h-3 w-3"><use href="#sm-ball" x={-10} y={-10} width={20} height={20} /></svg>Goal</span>
+                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full border-[1.5px] border-ink" />On target</span>
+                  <span className="inline-flex items-center gap-1"><span className="text-[11px] leading-none text-ink-2">✕</span>Off target or blocked</span>
+                  <span>Penalties left out.</span>
                 </>
               )}
             </div>
