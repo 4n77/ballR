@@ -32,8 +32,8 @@ export interface ChartBar {
   /** A grey bar behind, e.g. targets behind receptions: the chances he had. */
   ghost?: number;
   ghostLabel?: string;
-  /** A small warning under the date, e.g. "5 PF" for foul trouble. */
-  flag?: string;
+  /** Something that explains the game, e.g. foul trouble or a short night: a "!" under the date opens it. */
+  flag?: { title: string; body: string };
 }
 
 const side = (v: number, line: number) => (v > line ? "over" : v < line ? "under" : "push");
@@ -111,6 +111,8 @@ export function BarChart({
   const col = width && n ? width / (n + (next ? 1 : 0)) : 40;
   const nextW = col;
   const [nextOpen, setNextOpenRaw] = useState(false);
+  const [flagOpen, setFlagOpen] = useState<number | null>(null);
+  const flagged = flagOpen != null ? bars[flagOpen] : undefined;
   const nextRef = useRef<HTMLDivElement>(null);
   const closeT = useRef<number | undefined>(undefined);
   // A short grace period so the pointer can travel from the column to the card.
@@ -321,10 +323,23 @@ export function BarChart({
                   </span>
                   <span className={cn("whitespace-nowrap text-ink-3", compact ? "text-[8px]" : "text-[9px]")}><Num>{dayMonth(b.date, tz)}</Num></span>
                   </>}
-                  {b.flag && <span className={cn("mt-0.5 rounded-[3px] bg-warn-soft px-1 py-px whitespace-nowrap text-warn", compact ? "text-[7px]" : "text-[9px]")}><Num>{b.flag}</Num></span>}
+                  {b.flag && (
+                    <button type="button" onClick={() => setFlagOpen(flagOpen === i ? null : i)} aria-label={`${b.flag.title}: what happened`} aria-expanded={flagOpen === i} title={b.flag.title}
+                      className={cn("mt-0.5 flex shrink-0 items-center justify-center rounded-full font-bold leading-none text-black transition-transform", flagOpen === i ? "scale-110 bg-ink" : "bg-warn hover:scale-110", compact ? "h-3 w-3 text-[8px]" : "h-4 w-4 text-[10px]")}>!</button>
+                  )}
                 </div>
               ))}
             </div>
+            {flagged?.flag && (
+              <div className="anim-fade mt-2 flex items-start gap-2 rounded-md border border-warn/40 bg-warn-soft px-2.5 py-2 text-xs">
+                <span className="mt-px flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-warn text-[10px] font-bold leading-none text-black">!</span>
+                <div className="min-w-0 flex-1">
+                  <div className="text-warn">{flagged.flag.title} · {flagged.home === false ? "@" : "v "}{flagged.opp?.abbr ?? ""} <Num>{dayMonth(flagged.date, tz)}</Num></div>
+                  <div className="mt-0.5 text-ink-2">{flagged.flag.body}</div>
+                </div>
+                <button type="button" onClick={() => setFlagOpen(null)} aria-label="Close" className="shrink-0 px-1 text-ink-3 hover:text-ink">✕</button>
+              </div>
+            )}
           </div>
           {next && (
             <div ref={nextRef} className="group/next relative shrink-0" style={{ width: nextW }} onPointerEnter={(e) => e.pointerType === "mouse" && setNextOpen(true)} onPointerLeave={(e) => e.pointerType === "mouse" && closeSoon()}>

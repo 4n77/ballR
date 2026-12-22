@@ -4,7 +4,7 @@ import { Num, Segmented } from "@/components/ui";
 import { PlayerFace, TeamLogo } from "@/components/media";
 import { Sheet } from "@/components/Sheet";
 import { useAdapter, useAsync, useSlate } from "@/data/hooks";
-import { sportUi } from "@/data/sportUi";
+import { foulTrouble, sportUi } from "@/data/sportUi";
 import { cn } from "@/lib/cn";
 import { formatLine, shortDate, signed } from "@/lib/format";
 import { playerHref } from "@/lib/links";
@@ -158,11 +158,16 @@ export function PlayerGameSheet({ g, onClose }: { g: GameRecord; onClose: () => 
         </div>
         <div className="grid grid-cols-4 gap-x-2 gap-y-1.5 text-xs sm:grid-cols-9">
           <Cell k={v.market.short} val={formatLine(value)} tone={TEXT[sd]} />
-          {ui.cells(g.stats, g).map(([k, val]) => <Cell key={k} k={k} val={val} />)}
+          {ui.cells(g.stats, g).map(([k, val]) => <Cell key={k} k={k} val={val} tone={k === "Fouls" && !nfl && foulTrouble(g.stats) ? "text-warn" : undefined} />)}
           <Cell k="Opp DvP" val={`#${v.oppRank(g.opp)}`} />
           <Cell k="Rest" val={g.rest === null ? "-" : !nfl && g.rest === 0 ? "B2B" : nfl && g.rest >= 10 ? "Bye" : `${g.rest}d`} />
           <Cell k="Role" val={g.starter ? "Start" : "Bench"} />
         </div>
+        {!nfl && foulTrouble(g.stats) && (
+          <p className="mt-2 text-xs text-warn">
+            Foul trouble{g.stats.q1pf != null ? `: ${g.stats.q1pf} in the first quarter, ${g.stats.h1pf ?? 0} by half-time, ${g.stats.pf ?? 0} in all.` : `: ${g.stats.pf ?? 0} fouls.`}
+          </p>
+        )}
       </div>
     </GameSheet>
   );

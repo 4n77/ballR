@@ -31,6 +31,9 @@ export interface SportUi {
 /** Fouls, with how many came in the first quarter and half where play-by-play has them: "4 (Q1 2, 1H 3)". */
 export const foulText = (s: StatLine) => (s.q1pf != null ? `${s.pf ?? 0} (Q1 ${s.q1pf}, 1H ${s.h1pf ?? 0})` : String(s.pf ?? 0));
 
+/** Foul trouble: two in the first quarter, three by half-time, or five or more in the game. */
+export const foulTrouble = (s: StatLine) => (s.q1pf ?? 0) >= 2 || (s.h1pf ?? 0) >= 3 || (s.pf ?? 0) >= 5;
+
 const st = (k: string) => (g: GameRecord) => g.stats[k] ?? 0;
 
 const BASKET: SportUi = {
@@ -63,7 +66,7 @@ const BASKET: SportUi = {
     { label: "FG", get: (s) => `${s.fgm ?? 0}-${s.fga ?? 0}` }, { label: "3P", get: (s) => `${s.fg3m ?? 0}-${s.fg3a ?? 0}` }, { label: "FT", get: (s) => `${s.ftm ?? 0}-${s.fta ?? 0}` },
     { label: "STL", get: (s) => s.stl ?? 0 }, { label: "BLK", get: (s) => s.blk ?? 0 }, { label: "TO", get: (s) => s.tov ?? 0 }, { label: "PF", get: (s) => s.pf ?? 0 },
   ],
-  cells: (s, g) => [["Min", String(g.minutes)], ["Usage", `${(s.usg ?? 0).toFixed(0)}%`], ["FG", `${s.fgm ?? 0}/${s.fga ?? 0}`], ["3P", `${s.fg3m ?? 0}/${s.fg3a ?? 0}`], ["Fouls", foulText(s)]],
+  cells: (s, g) => [["Min", String(g.minutes)], ["Usage", `${(s.usg ?? 0).toFixed(0)}%`], ["FG", `${s.fgm ?? 0}/${s.fga ?? 0}`], ["3P", `${s.fg3m ?? 0}/${s.fg3a ?? 0}`], ["Fouls", String(s.pf ?? 0)]],
   depthCols: ["Starter", "2nd", "3rd"],
   hiddenTabs: [],
   thresholdKeys: ["fga", "fg3a", "usg"],
