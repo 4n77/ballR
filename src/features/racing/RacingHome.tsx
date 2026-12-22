@@ -1,12 +1,11 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ChevronRight, Clock, CloudRain, Coins, Flag, MapPin, Sparkles, Timer, Trophy, Zap } from "lucide-react";
+import { ChevronRight, Clock, CloudRain, Coins, Sparkles, Trophy, Zap } from "lucide-react";
 import { Empty, Num, PANEL, Skeleton } from "@/components/ui";
 import { useAsync } from "@/data/hooks";
 import { useTimeZone } from "@/store/settings";
 import { relTime } from "@/lib/format";
 import { cn } from "@/lib/cn";
-import { countdown } from "@/features/common/GameCard";
 import {
   flag, fund, goingClass, isDebut, money, pct, price, racingWorld, rate, running, settled, wxAt, wxIcon,
   type Meeting, type Race, type RacingWorld, type Rated,
@@ -48,7 +47,6 @@ export function RacingHome() {
   const now = Date.now() / 1000;
   const toRun = dayRaces.filter((r) => !settled(r) && r.t > now - 300);
   const shown = dayRaces.filter((r) => (meet === "all" || r.meeting === meet) && (showDone || (!settled(r) && r.t > now - 300))).sort((a, b) => a.t - b.t);
-  const countries = [...new Set(meetings.map((m) => m.track.cc.toLowerCase()))].sort((a, b) => ccRank(a) - ccRank(b));
   const hasAu = w.meetings.some((m) => m.track.cc.toLowerCase() === "au");
 
   return (
@@ -76,12 +74,6 @@ export function RacingHome() {
         })}
       </div>
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Stat icon={<MapPin size={14} />} tone="text-accent" k="Meetings" v={String(meetings.length)} sub={countries.map((c) => flag(c)).join(" ")} />
-        <Stat icon={<Flag size={14} />} tone="text-pos" k="Races left" v={String(toRun.length)} sub={`of ${dayRaces.length}`} />
-        <Stat icon={<Coins size={14} />} tone="text-yellow" k="Prize money" v={fund(dayRaces) || "-"} sub="on offer" />
-        <Stat icon={<Timer size={14} />} tone="text-[#9d7bff]" k="Next off" v={toRun[0] ? (countdown(toRun[0].t) ?? "now").replace("in ", "") : "-"} sub={toRun[0] ? w.meeting.get(toRun[0].meeting)?.track.name : "All run"} />
-      </div>
 
       <MeetingsChart w={w} meetings={meetings} onPick={(id) => { setMeet(id); setMore(true); }} />
 
@@ -119,18 +111,6 @@ export function RacingHome() {
         {hasAu ? "" : "The feed has no Australian meetings right now; they show first when carded. "}
         Chances come from the best bookmaker prices with their margin taken out. Form rating scores recent places and wins over the course, trip and going. Weather from Open-Meteo.
       </p>
-    </div>
-  );
-}
-
-function Stat({ icon, tone, k, v, sub }: { icon: React.ReactNode; tone: string; k: string; v: string; sub?: string }) {
-  return (
-    <div className={cn(PANEL, "flex min-w-0 items-center gap-2.5 px-3 py-2.5")}>
-      <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-card-2", tone)}>{icon}</span>
-      <span className="min-w-0">
-        <Num className="block truncate text-lg leading-none text-ink">{v}</Num>
-        <span className="mt-0.5 block truncate text-[10px] text-ink-3">{k}{sub ? ` · ${sub}` : ""}</span>
-      </span>
     </div>
   );
 }
