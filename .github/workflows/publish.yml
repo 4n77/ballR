@@ -58,6 +58,7 @@ jobs:
           git show FETCH_HEAD:data/soccer.json > public/data/soccer.json || rm -f public/data/soccer.json
           git archive FETCH_HEAD data/soccer-shots | tar -x -C public 2>/dev/null || true
           git show FETCH_HEAD:data/nhl.json > public/data/nhl.json || rm -f public/data/nhl.json
+          git show FETCH_HEAD:data/nfl.json > public/data/nfl.json || rm -f public/data/nfl.json
           git show FETCH_HEAD:data/nhl-shots.json > public/data/nhl-shots.json || rm -f public/data/nhl-shots.json
           git show FETCH_HEAD:data/racing.json > public/data/racing.json || rm -f public/data/racing.json
           node scripts/build-injuries.mjs

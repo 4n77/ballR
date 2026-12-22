@@ -1,0 +1,169 @@
+// Builds public/data/nfl.json from nflverse (https://github.com/nflverse), free open NFL data:
+// weekly player stats, the schedule with betting lines, rosters, injury reports and snap counts.
+// This season and last, so the player pages have two seasons of games. No key needed.
+//
+// File shape (compact; see src/data/adapters/nfl/world.ts):
+//   teams    [abbr, full name, nickname, conference, division, colour, logo]
+//   players  gsis id -> [name, position, team, headshot, jersey, roster status]
+//   games    [id, season, week, type, kickoff unix s, home, away, home score, away score, spread (home), total,
+//             home ml, away ml, roof, surface, temp, wind, stadium, home qb, away qb, home rest, away rest]
+//   rowKeys  stat names for each row's stat columns
+//   rows     [game index, player gsis id, team, starter 1/0, ...stats]
+//   injuries gsis id -> [status, injury, practice status, week]
+import { mkdirSync, writeFileSync } from "node:fs";
+
+const REL = "https://github.com/nflverse/nflverse-data/releases/download";
+const now = new Date();
+// The NFL season is named for the year it starts in: September to February.
+const SEASON = now.getUTCMonth() >= 2 ? now.getUTCFullYear() : now.getUTCFullYear() - 1;
+const SEASONS = [SEASON - 1, SEASON];
+const SKILL = new Set(["QB", "RB", "FB", "WR", "TE"]);
+
+async function csv(url, optional = false) {
+  for (let i = 0; i < 4; i++) {
+    try {
+      const r = await fetch(url, { redirect: "follow" });
+      if (r.status === 404 && optional) return [];
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return parse(await r.text());
+    } catch (e) {
+      if (i === 3) { if (optional) { console.log("skip", url, e.message); return []; } throw new Error(`${url}: ${e.message}`); }
+      await new Promise((res) => setTimeout(res, 2000 * (i + 1)));
+    }
+  }
+}
+
+/** RFC 4180 CSV to objects. */
+function parse(text) {
+  const rows = [];
+  let row = [], cell = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c;
+    } else if (c === '"') q = true;
+    else if (c === ",") { row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(cell); rows.push(row); row = []; cell = "";
+    } else cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  const head = rows.shift() ?? [];
+  return rows.filter((r) => r.length > 1).map((r) => Object.fromEntries(head.map((h, i) => [h, r[i] ?? ""])));
+}
+
+const num = (x) => (x === "" || x == null || x === "NA" ? null : Number(x));
+const n0 = (x) => num(x) ?? 0;
+
+/** Kick-off in UTC from the schedule's Eastern date and time. */
+function kickoff(day, time) {
+  const [h, m] = (time || "13:00").split(":").map(Number);
+  const guess = Date.UTC(...day.split("-").map((x, i) => (i === 1 ? Number(x) - 1 : Number(x))), h, m);
+  // Eastern offset on that date: format the guess in New York and compare.
+  const ny = new Date(new Date(guess).toLocaleString("en-US", { timeZone: "America/New_York" }));
+  const utc = new Date(new Date(guess).toLocaleString("en-US", { timeZone: "UTC" }));
+  return Math.round((guess + (utc - ny)) / 1000);
+}
+
+console.log("season", SEASON);
+const [teamsRaw, sched, ...rest] = await Promise.all([
+  csv(`${REL}/teams/teams_colors_logos.csv`),
+  csv("https://raw.githubusercontent.com/nflverse/nfldata/master/data/games.csv"),
+  ...SEASONS.map((s) => csv(`${REL}/stats_player/stats_player_week_${s}.csv`, s !== SEASON)),
+  ...SEASONS.map((s) => csv(`${REL}/snap_counts/snap_counts_${s}.csv`, true)),
+  ...SEASONS.map((s) => csv(`${REL}/rosters/roster_${s}.csv`, true)),
+  csv(`${REL}/injuries/injuries_${SEASON}.csv`, true),
+]);
+const stats = [...rest[0], ...rest[1]];
+const snaps = [...rest[2], ...rest[3]];
+const rosters = [...rest[4], ...rest[5]];
+const injuries = rest[6];
+console.log("stat rows", stats.length, "snap rows", snaps.length, "roster rows", rosters.length, "injury rows", injuries.length);
+
+// Teams: current franchises only (the file also lists old names such as OAK and STL).
+const LIVE = new Set(sched.filter((g) => Number(g.season) === SEASON).flatMap((g) => [g.home_team, g.away_team]));
+const teams = teamsRaw.filter((t) => LIVE.has(t.team_abbr)).map((t) => [t.team_abbr, t.team_name, t.team_nick, t.team_conf, t.team_division, t.team_color, t.team_logo_espn]);
+
+// Games: both seasons, results and upcoming.
+const gameRows = sched.filter((g) => SEASONS.includes(Number(g.season)));
+const games = gameRows.map((g) => [
+  g.game_id, Number(g.season), Number(g.week), g.game_type, kickoff(g.gameday, g.gametime), g.home_team, g.away_team,
+  num(g.home_score), num(g.away_score), num(g.spread_line) == null ? null : -num(g.spread_line), num(g.total_line),
+  num(g.home_moneyline), num(g.away_moneyline), g.roof || null, g.surface || null, num(g.temp), num(g.wind), g.stadium || null,
+  g.home_qb_name || null, g.away_qb_name || null, num(g.home_rest), num(g.away_rest),
+]);
+const gameIx = new Map(games.map((g, i) => [g[0], i]));
+
+// Snap share by game and player, through the roster's PFR id.
+const pfrToGsis = new Map();
+for (const r of rosters) if (r.pfr_id && r.gsis_id) pfrToGsis.set(r.pfr_id, r.gsis_id);
+const snapPct = new Map();
+for (const s of snaps) {
+  const id = pfrToGsis.get(s.pfr_player_id);
+  if (!id) continue;
+  snapPct.set(`${s.game_id}|${id}`, [Math.round(n0(s.offense_pct) * 100), n0(s.offense_snaps)]);
+}
+
+// Rows: skill players with a touch, a target or snaps.
+const KEYS = ["snap", "snaps", "cmp", "att", "pyd", "ptd", "int", "sk", "car", "ryd", "rtd", "rec", "tgt", "recyd", "rectd", "fuml", "fpts", "airyd", "tshare"];
+const players = {};
+const rows = [];
+for (const s of stats) {
+  if (!SKILL.has(s.position)) continue;
+  const gi = gameIx.get(s.game_id);
+  if (gi == null) continue;
+  const sp = snapPct.get(`${s.game_id}|${s.player_id}`);
+  const v = [
+    sp?.[0] ?? null, sp?.[1] ?? null, n0(s.completions), n0(s.attempts), n0(s.passing_yards), n0(s.passing_tds), n0(s.passing_interceptions), n0(s.sacks_suffered),
+    n0(s.carries), n0(s.rushing_yards), n0(s.rushing_tds), n0(s.receptions), n0(s.targets), n0(s.receiving_yards), n0(s.receiving_tds),
+    n0(s.rushing_fumbles_lost) + n0(s.receiving_fumbles_lost) + n0(s.sack_fumbles_lost), Math.round(n0(s.fantasy_points_ppr) * 10) / 10,
+    n0(s.receiving_air_yards), Math.round(n0(s.target_share) * 1000) / 10,
+  ];
+  if (!v[3] && !v[8] && !v[12] && !(v[0] > 0)) continue;
+  rows.push([gi, s.player_id, s.team, 0, ...v]);
+  players[s.player_id] ??= [s.player_display_name || s.player_name, s.position, s.team, s.headshot_url || null, null, null];
+  players[s.player_id][2] = s.team;
+}
+// Starters: the most snaps at the position in each team's game.
+const byGameTeamPos = new Map();
+for (const r of rows) {
+  const pos = players[r[1]][1];
+  const k = `${r[0]}|${r[2]}|${pos === "FB" ? "RB" : pos}`;
+  if (!byGameTeamPos.has(k)) byGameTeamPos.set(k, []);
+  byGameTeamPos.get(k).push(r);
+}
+const STARTERS = { QB: 1, RB: 1, WR: 3, TE: 1 };
+for (const [k, list] of byGameTeamPos) {
+  const n = STARTERS[k.split("|")[2]] ?? 1;
+  list.sort((a, b) => (b[5] ?? 0) - (a[5] ?? 0) || (b[7] + b[12] + b[16]) - (a[7] + a[12] + a[16]));
+  list.slice(0, n).forEach((r) => { r[3] = 1; });
+}
+
+// Current roster: team, jersey and status for this season's latest entry.
+for (const r of rosters.filter((x) => Number(x.season) === SEASON)) {
+  if (!SKILL.has(r.position)) continue;
+  const p = (players[r.gsis_id] ??= [r.full_name, r.position, r.team, r.headshot_url || null, null, null]);
+  p[2] = r.team; p[4] = num(r.jersey_number); p[5] = r.status || null;
+  if (!p[3] && r.headshot_url) p[3] = r.headshot_url;
+}
+
+// Injury report: each player's latest week this season.
+const inj = {};
+for (const r of injuries) {
+  if (!SKILL.has(r.position) || Number(r.season) !== SEASON) continue;
+  const w = Number(r.week);
+  if (inj[r.gsis_id] && inj[r.gsis_id][3] > w) continue;
+  inj[r.gsis_id] = [r.report_status || "", r.report_primary_injury || r.practice_primary_injury || "", r.practice_status || "", w];
+}
+
+// Only the latest week's report counts: earlier entries are injuries he has come back from.
+const lastWeek = Math.max(0, ...Object.values(inj).map((x) => x[3]));
+for (const [k, x] of Object.entries(inj)) if (x[3] < lastWeek) delete inj[k];
+
+const out = { v: 1, generatedAt: new Date().toISOString(), source: "nflverse", season: SEASON, teams, players, games, rowKeys: KEYS, rows, injuries: inj };
+mkdirSync("public/data", { recursive: true });
+const json = JSON.stringify(out);
+writeFileSync("public/data/nfl.json", json);
+const done = games.filter((g) => g[7] != null).length;
+console.log(`nfl.json ${(json.length / 1024).toFixed(0)}KB: ${Object.keys(players).length} players, ${rows.length} rows, ${games.length} games (${done} played), ${Object.keys(inj).length} on the report`);
