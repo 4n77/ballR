@@ -22,9 +22,10 @@ const OUT = "public/data/soccer.json";
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
 const AHEAD = 7 * DAY;
-// Competitions with full player stats (props, player pages, DvP), in display order. Every other
-// league the feed covers that is in season gets results, team stats, shots, odds and tables.
-const FULL = [1, 3, 4, 5, 6, 7, 8, 12, 104, 10, 2, 11, 13, 14, 83];
+// The competitions covered, all with full player stats (props, player pages, DvP), in display order:
+// Champions League, Europa League, Conference League, Premier League, Championship, Bundesliga,
+// Serie A, Ligue 1, La Liga, A-League Men.
+const FULL = [7, 8, 83, 1, 12, 5, 4, 6, 3, 104];
 // Friendlies have no table and little to model.
 const SKIP = new Set([31, 79]);
 // Stop fetching new match details after this long, so the run always finishes and saves its cache.
@@ -103,7 +104,7 @@ const now = Date.now();
 
 const leagueList = await cached("leagues", 7 * DAY, () => all("/leagues/"));
 // In season: a match in the last three weeks or the next ten days.
-const order = [...FULL, ...leagueList.filter((l) => !FULL.includes(l.id)).sort((a, b) => a.country.localeCompare(b.country) || a.id - b.id).map((l) => l.id)];
+const order = [...FULL];
 const active = await pool(order, 6, async (id) => {
   if (SKIP.has(id) || !leagueList.some((x) => x.id === id)) return false;
   if (FULL.includes(id)) return true;

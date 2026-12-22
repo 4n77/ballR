@@ -59,7 +59,7 @@ export function SoccerHome() {
       </div>
 
       <div className="no-scrollbar -mx-3 flex gap-1.5 overflow-x-auto px-3">
-        <button onClick={() => setLeague(null)} className={cn("h-8 shrink-0 rounded-full border px-3 text-xs", league == null ? "border-accent text-accent" : "border-line-2 text-ink-2")}>All</button>
+        <button onClick={() => setLeague(null)} className={cn("h-8 shrink-0 rounded-full border px-3 text-xs", league == null ? "border-accent text-accent" : "border-line-2 text-ink-2")}>All matches</button>
         {leaguesToday.map((l) => (
           <button key={l.id} onClick={() => setLeague(league === l.id ? null : l.id)}
             className={cn("inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border pr-3 pl-1.5 text-xs", league === l.id ? "border-accent text-accent" : "border-line-2 text-ink-2")}>
