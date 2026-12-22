@@ -8,7 +8,7 @@ import { PLAYER_STATS } from "@/data/soccer/markets";
 import { over } from "@/data/soccer/math";
 import { EMPTY, applyFilter, dvpTable, index, playerGames, type Filter, type Pos } from "@/data/soccer/analysis";
 import type { SoccerWorld } from "@/data/soccer/world";
-import type { PlayerStatKey } from "@/data/soccer/types";
+import type { PlayerStatKey, RawFixture } from "@/data/soccer/types";
 import type { Team } from "@/data/types";
 import { Face, clubName, propsFor, useSoccer } from "./common";
 import { SoccerViewContext, abbr, type DefCell, type SoccerView, type StatDef } from "./player/view";
@@ -31,6 +31,14 @@ export function SoccerPlayer() {
 }
 
 function Page({ w, pid }: { w: SoccerWorld; pid: number }) {
+  return <SoccerPlayerView w={w} pid={pid} />;
+}
+
+/**
+ * The player page, or with fixture set just its chart, for the match page's player props. Stat and line
+ * live in the URL either way, so the match page's market chips and the chart stay in step.
+ */
+export function SoccerPlayerView({ w, pid, fixture }: { w: SoccerWorld; pid: number; fixture?: RawFixture }) {
   const [q, setQ] = useSearchParams();
   const nav = useNavigate();
   const { side, setSide } = useSide();
@@ -60,7 +68,7 @@ function Page({ w, pid }: { w: SoccerWorld; pid: number }) {
 
   const [filter, setFilter] = useState<Filter>(EMPTY);
   const [sheet, setSheet] = useState(false);
-  useEffect(() => { window.scrollTo(0, 0); }, [pid]);
+  useEffect(() => { if (!fixture) window.scrollTo(0, 0); }, [pid, fixture]);
 
   // Defence v his position for this stat, per competition. Rank 1 allows the least.
   const defTables = useMemo(() => {
@@ -103,9 +111,10 @@ function Page({ w, pid }: { w: SoccerWorld; pid: number }) {
 
   const next = useMemo(() => {
     if (team == null) return null;
+    if (fixture) return fixture;
     const fid = Number(q.get("f"));
     return w.fixture.get(fid) ?? w.fixtures.find((f) => (f.h === team || f.a === team) && !f.live) ?? w.fixtures.find((f) => f.h === team || f.a === team) ?? null;
-  }, [w, team, q]);
+  }, [w, team, q, fixture]);
   const nextOpp = next ? (next.h === team ? next.a : next.h) : null;
   const prop = useMemo(() => (next ? propsFor(w, next).find((x) => x.player === pid && x.stat === stat.key) : undefined), [w, next, pid, stat.key]);
 
@@ -128,6 +137,17 @@ function Page({ w, pid }: { w: SoccerWorld; pid: number }) {
     all, pool, games, next, nextOpp, prop, pOver: prop ? over(prop.pmf, line) : null,
     def, ctx, asTeam, name: (x) => w.players.get(x)?.short ?? String(x),
   };
+
+  if (fixture) {
+    return (
+      <SoccerViewContext.Provider value={view}>
+        <div className="space-y-3">
+          <Hero onOpenFilters={() => setSheet(true)} />
+          <SoccerFilterSheet open={sheet} onClose={() => setSheet(false)} />
+        </div>
+      </SoccerViewContext.Provider>
+    );
+  }
 
   return (
     <SoccerViewContext.Provider value={view}>

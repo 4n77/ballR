@@ -91,7 +91,7 @@ export function MatchPage() {
       {tab === "news" && <NewsTab w={w} f={f} />}
       {tab === "form" && <FormTab w={w} f={f} />}
       {tab === "markets" && <Markets w={w} f={f} m={m} group={q.get("m") === "all" ? null : ((q.get("m") as MarketGroup) ?? "Result")} onGroup={(g) => set({ m: g ?? "all" })} />}
-      {tab === "players" && <Players w={w} f={f} stat={(q.get("stat") as PlayerStatKey) ?? "goals"} line={q.get("line") ? Number(q.get("line")) : null} onPick={(s, l) => set({ stat: s, line: l == null ? null : String(l) })} />}
+      {tab === "players" && <Players w={w} f={f} stat={(q.get("stat") as PlayerStatKey) ?? "goals"} line={q.get("line") ? Number(q.get("line")) : null} sel={q.get("p") ? Number(q.get("p")) : null} onPick={(s, l) => set({ stat: s, line: l == null ? null : String(l) })} onSel={(p) => set({ p: String(p) })} />}
       {tab === "lineups" && <Lineups w={w} f={f} />}
       {tab === "live" && <LiveTab w={w} f={f} m={m} />}
     </div>
