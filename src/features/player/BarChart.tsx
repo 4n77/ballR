@@ -13,6 +13,8 @@ export interface NextBar {
   home?: boolean;
   date: string;
   card: ReactNode;
+  /** Where the Def line would sit for this opponent, 0 bottom to 1 top. */
+  defY?: number;
 }
 
 export interface ChartBar {
@@ -165,20 +167,21 @@ export function BarChart({
           </div>
         )}
 
-        <div ref={scroll} className="flex min-w-0 flex-1">
+        <div ref={scroll} className="relative flex min-w-0 flex-1">
+          {/* Over and under zones and the grid, under the bars and the next game alike. */}
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 overflow-hidden rounded-[4px]" style={{ height }}>
+            <div className={cn("absolute inset-x-0 top-0", pick === "over" ? "bg-pos/[0.06]" : "bg-neg/[0.06]")} style={{ bottom: `${pct(line)}%` }} />
+            <div className={cn("absolute inset-x-0 bottom-0", pick === "over" ? "bg-neg/[0.06]" : "bg-pos/[0.06]")} style={{ height: `${pct(line)}%` }} />
+            {!compact && ticks.map((t) => (
+              <div key={t} className={cn("absolute inset-x-0 border-t", t === 0 ? "border-line-2" : "border-line")} style={{ bottom: `${pct(t)}%` }} />
+            ))}
+          </div>
           <div className="min-w-0 flex-1">
             <div
               ref={plot}
               className="relative rounded-[4px]"
               style={{ height }}
             >
-              {/* Over and under zones */}
-              <div className={cn("absolute inset-x-0 top-0", pick === "over" ? "bg-pos/[0.06]" : "bg-neg/[0.06]")} style={{ bottom: `${pct(line)}%` }} />
-              <div className={cn("absolute inset-x-0 bottom-0", pick === "over" ? "bg-neg/[0.06]" : "bg-pos/[0.06]")} style={{ height: `${pct(line)}%` }} />
-              {/* Grid */}
-              {!compact && ticks.map((t) => (
-                <div key={t} className={cn("absolute inset-x-0 border-t", t === 0 ? "border-line-2" : "border-line")} style={{ bottom: `${pct(t)}%` }} />
-              ))}
               {/* Average */}
               {avg !== undefined && avg > 0 && !compact && (
                 <div className="pointer-events-none absolute inset-x-0 z-[5] border-t border-dotted border-ink-2" style={{ bottom: `${pct(avg)}%` }}>
@@ -313,6 +316,9 @@ export function BarChart({
                 >
                   <span className={cn("mt-1 leading-none text-ink-2", compact ? "text-[10px]" : "text-sm")}>?</span>
                 </span>
+                {next.defY != null && (
+                  <span aria-hidden className="absolute left-1/2 z-[6] h-2.5 w-2.5 -translate-x-1/2 translate-y-1/2 rounded-full border-2 border-bg" style={{ bottom: `${3 + next.defY * 94}%`, background: "var(--yellow)" }} />
+                )}
               </button>
               <div className="mt-1.5 flex flex-col items-center gap-0.5 text-center leading-none">
                 {next.opp && <TeamLogo team={next.opp} size={compact ? 12 : 16} />}

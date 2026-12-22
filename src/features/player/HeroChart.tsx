@@ -313,7 +313,7 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
               avg={yes ? undefined : sum.avg}
               selected={sel}
               onSelect={setSel}
-              next={Date.parse(v.data.game.startsAt) > Date.now() - 4 * 3600e3 ? { opp: v.data.opponent, home: v.data.game.homeId === v.data.team.id, date: v.data.game.startsAt, card: <NextGameCard /> } : undefined}
+              next={Date.parse(v.data.game.startsAt) > Date.now() - 4 * 3600e3 ? { opp: v.data.opponent, home: v.data.game.homeId === v.data.team.id, date: v.data.game.startsAt, card: <NextGameCard />, defY: defOn ? tonightDef?.y : undefined } : undefined}
               layers={overlayOn || defOn ? () => [...(defOn && def ? [
                 <polyline
                   key="def"

@@ -255,7 +255,7 @@ export function Hero({ onOpenFilters }: { onOpenFilters: () => void }) {
               avg={sum.avg}
               selected={sel}
               onSelect={setSel}
-              next={v.next && v.nextOpp != null ? { opp: v.asTeam(v.nextOpp), home: v.next.h === v.team, date: new Date(v.next.t * 1000).toISOString(), card: <NextGameCard /> } : undefined}
+              next={v.next && v.nextOpp != null ? { opp: v.asTeam(v.nextOpp), home: v.next.h === v.team, date: new Date(v.next.t * 1000).toISOString(), card: <NextGameCard />, defY: defOn ? v.def(v.nextOpp)?.y : undefined } : undefined}
               layers={overlayOn || defOn ? () => [
                 ...(defOn ? [
                   <polyline
