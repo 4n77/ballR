@@ -93,7 +93,7 @@ const PAINT_ORDER: GroupId[] = ["ab3", "c3L", "c3R", "mid", "paint", "rim"];
 
 export function ZoneCourt({ values }: { values: Partial<Record<GroupId, ZoneView>> }) {
   return (
-    <svg viewBox={`0 0 ${ZW} ${ZH}`} className="block w-full select-none" role="img" aria-label="Shot zones">
+    <svg viewBox={`0 0 ${ZW} ${ZH}`} className="mx-auto block w-full max-w-[560px] select-none" role="img" aria-label="Shot zones">
       {PAINT_ORDER.map((id) => {
         const v = values[id];
         return (
@@ -154,7 +154,7 @@ const C3 = 5.25 + Math.sqrt(23.75 ** 2 - 22 ** 2); // corner three meets the arc
 
 export function Court({ dots }: { dots: Dot[] }) {
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="block w-full select-none" role="img" aria-label="Shot chart">
+    <svg viewBox={`0 0 ${W} ${H}`} className="mx-auto block w-full max-w-[560px] select-none" role="img" aria-label="Shot chart">
       <rect width={W} height={H} style={{ fill: "var(--card-2)" }} />
       <g fill="none" style={{ stroke: "var(--text-3)" }} strokeWidth={0.22} strokeOpacity={0.7}>
         <rect x={17} y={H - 19} width={16} height={19} />
