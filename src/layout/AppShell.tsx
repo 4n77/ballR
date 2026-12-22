@@ -2,51 +2,57 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import type { SportId } from "@/data/types";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { GlobalSearch } from "@/features/players/GlobalSearch";
-import { Bookmark, Users, ChevronDown, House, Radio, Shield, LayoutList, Moon, Settings, Timer, Trophy, UserSearch, Star, Sun, ReceiptText } from "lucide-react";
+import { Bookmark, Users, ChevronDown, House, Radio, Shield, LayoutList, Moon, Settings, Timer, Trophy, UserSearch, Star, Sun } from "lucide-react";
 import { useEffect } from "react";
 import { Logo } from "./Logo";
 import { SportPicker } from "./SportPicker";
 import { useSettings } from "@/store/settings";
-import { useSlip } from "@/store/slip";
+import { useBets } from "@/store/bets";
+import { useFavourites } from "@/store/favourites";
 import { useUi } from "@/store/ui";
 import { SPORTS } from "@/data/sports";
 import { SportLogo } from "@/components/SportLogo";
 import { IconButton } from "@/components/ui";
 import { cn } from "@/lib/cn";
 
-const NAV = [
+type NavItem = { to: string; label: string; icon: typeof House; end?: boolean };
+
+/** The same last tab in every sport: bookmarks from all sports and followed players. */
+const BOOKMARKS: NavItem = { to: "/saved", label: "Bookmarks", icon: Bookmark, end: false };
+
+const NAV: NavItem[] = [
   { to: "/", label: "Home", icon: House, end: true },
   { to: "/props", label: "Props", icon: LayoutList },
-  { to: "/favourites", label: "Favourites", icon: Star },
-  { to: "/slip", label: "Bet Slip", icon: ReceiptText },
   { to: "/players", label: "Players", icon: UserSearch },
+  BOOKMARKS,
 ];
+const basketballNav = (sport: string): NavItem[] => [...NAV.slice(0, 2), { to: `/${sport}/dvp`, label: "DvP", icon: Shield, end: false }, ...NAV.slice(2)];
 
-/** Soccer has its own pages: favourites, the slip and search are NBA-only for now. */
-const SOCCER_NAV = [
+const SOCCER_NAV: NavItem[] = [
   { to: "/", label: "Home", icon: House, end: true },
   { to: "/props", label: "Edges", icon: LayoutList },
   { to: "/soccer/live", label: "Live", icon: Radio },
   { to: "/soccer/dvp", label: "DvP", icon: Shield },
   { to: "/players", label: "Players", icon: UserSearch },
-  { to: "/saved", label: "Saved", icon: Bookmark },
+  BOOKMARKS,
 ];
-const NHL_NAV = [
+const NHL_NAV: NavItem[] = [
   { to: "/", label: "Home", icon: House, end: true },
   { to: "/nhl/props", label: "Props", icon: Users },
   { to: "/props", label: "Edges", icon: LayoutList },
   { to: "/nhl/dvp", label: "DvP", icon: Shield },
   { to: "/players", label: "Players", icon: UserSearch },
-  { to: "/saved", label: "Saved", icon: Bookmark },
+  BOOKMARKS,
 ];
 /** Sports with their own pages; the rest use the NBA layout. */
-const RACING_NAV = [
+const RACING_NAV: NavItem[] = [
   { to: "/", label: "Meetings", icon: House, end: true },
   { to: "/props", label: "Next up", icon: Timer },
   { to: "/racing/results", label: "Results", icon: Trophy },
   { to: "/racing/form", label: "In form", icon: Star },
+  BOOKMARKS,
 ];
-const OWN_NAV: Partial<Record<string, typeof SOCCER_NAV>> = { soccer: SOCCER_NAV, nhl: NHL_NAV, racing: RACING_NAV };
+const OWN_NAV: Partial<Record<string, NavItem[]>> = { soccer: SOCCER_NAV, nhl: NHL_NAV, racing: RACING_NAV };
 
 export function ThemeToggle({ className }: { className?: string }) {
   const theme = useSettings((s) => s.theme);
@@ -75,8 +81,8 @@ function SportPill() {
   );
 }
 
-function SlipCount({ className }: { className?: string }) {
-  const n = useSlip((s) => s.legs.length);
+function SavedCount({ className }: { className?: string }) {
+  const n = useBets((s) => s.bets.length) + useFavourites((s) => s.picks.length);
   if (!n) return null;
   return (
     <span className={cn("absolute inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] text-accent-ink", className)}>
@@ -91,6 +97,7 @@ export function AppShell() {
   const toast = useUi((s) => s.toast);
   const { pathname } = useLocation();
   const onPlayer = /\/player\//.test(pathname);
+  const nav = OWN_NAV[sport] ?? basketballNav(sport);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -116,7 +123,7 @@ export function AppShell() {
               <NavLink to="/" aria-label="ballR home"><Logo /></NavLink>
             </div>
             <nav className="hidden items-center gap-1 md:flex">
-              {(OWN_NAV[sport] ?? [...NAV.slice(0, 2), ...(["nba", "euroleague", "wnba"].includes(sport) ? [{ to: `/${sport}/dvp`, label: "DvP", icon: Shield, end: false }] : []), ...NAV.slice(2)]).map((n) => (
+              {nav.map((n) => (
                 <NavLink
                   key={n.to}
                   to={n.to}
@@ -126,7 +133,7 @@ export function AppShell() {
                   }
                 >
                   {n.label}
-                  {n.to === "/slip" && <SlipCount className="-top-1 -right-1" />}
+                  {n.to === "/saved" && <SavedCount className="-top-1 -right-1" />}
                 </NavLink>
               ))}
             </nav>
@@ -153,14 +160,14 @@ export function AppShell() {
       </main>
 
       <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg/95 backdrop-blur-md md:hidden" aria-label="Main">
-        <div className={cn("grid h-16", { 3: "grid-cols-3", 4: "grid-cols-4", 5: "grid-cols-5", 6: "grid-cols-6" }[(OWN_NAV[sport] ?? NAV).length])}>
-          {(OWN_NAV[sport] ?? NAV).map((n) => (
+        <div className={cn("grid h-16", { 3: "grid-cols-3", 4: "grid-cols-4", 5: "grid-cols-5", 6: "grid-cols-6" }[nav.length])}>
+          {nav.map((n) => (
             <NavLink key={n.to} to={n.to} end={n.end} className="flex flex-col items-center justify-center gap-1">
               {({ isActive }) => (
                 <>
                   <span className="relative">
                     <n.icon size={20} strokeWidth={isActive ? 2.2 : 1.8} className={isActive ? "text-ink" : "text-ink-3"} />
-                    {n.to === "/slip" && <SlipCount className="-top-1.5 -right-2.5" />}
+                    {n.to === "/saved" && <SavedCount className="-top-1.5 -right-2.5" />}
                   </span>
                   <span className={cn("text-[10px]", isActive ? "text-ink" : "text-ink-3")}>{n.label}</span>
                 </>

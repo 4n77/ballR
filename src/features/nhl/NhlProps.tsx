@@ -14,6 +14,7 @@ import { gradeFromRank } from "@/data/adapters/nba/snapshot";
 import { SideToggle } from "@/features/player/BarChart";
 import { useOdds } from "@/features/soccer/common";
 import { Crest, Face, abbrOf, propsFor, useNhl } from "./common";
+import { BookmarkButton } from "@/features/common/BookmarkButton";
 
 const iso = (t: number) => new Date(t * 1000).toISOString();
 type Sort = "grade" | "chance" | "hits" | "proj";
@@ -161,6 +162,11 @@ export function NhlProps() {
                     {abbrOf(w, p.team)} · {pk} · {p.team === f.h ? "v" : "@"} <Crest w={w} id={opp} size={13} /> {abbrOf(w, opp)} · {timeOnly(iso(f.t), tz)}
                   </div>
                 </div>
+                <BookmarkButton bet={{
+                  sport: "nhl", game: f.id, t: f.t, h: f.h, a: f.a, market: `prop:${p.player}:${stat}`, marketTitle: `${def.label} (player)`,
+                  outcome: `${side}@${line}`, label: `${pl?.name ?? "Player"} ${side} ${line} ${def.short}`,
+                  price: Math.round((1 / Math.max(0.01, pick)) * 100) / 100, book: "Fair", p: pick, href: `/nhl/player/${p.player}?stat=${stat}&line=${line}&f=${f.id}`,
+                }} />
                 <div className="text-right">
                   <GradeBadge grade={grade} />
                   <div className="mt-0.5 text-[9px] text-ink-3">{rank ? <>D <Num>{`#${rank}/${n}`}</Num></> : "no rank"}</div>

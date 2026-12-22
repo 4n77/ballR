@@ -52,7 +52,7 @@ const barTone = (r: number) => (r >= 0.7 ? "bg-pos" : r <= 0.3 ? "bg-neg" : "bg-
 
 /**
  * One prop, compact. Tapping the card opens the player's full report at this line;
- * the chevron opens a small panel with hit-rate bars, the matchup and the slip buttons.
+ * the chevron opens a small panel with hit-rate bars, the matchup and the bookmark.
  */
 export const PropCard = memo(function PropCard({ prop, slate, market }: { prop: Prop; slate: Slate; market: MarketDef }) {
   const [open, setOpen] = useState(false);

@@ -1,31 +1,29 @@
-import { Bookmark, BookmarkCheck, Check, Plus } from "lucide-react";
+import { Bookmark, BookmarkCheck } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/cn";
 import { formatOdds } from "@/lib/format";
 import { Num } from "@/components/ui";
 import { useSettings } from "@/store/settings";
 import { pickKey, useFavourites } from "@/store/favourites";
-import { useSlip } from "@/store/slip";
 import { useUi } from "@/store/ui";
 import { useSide } from "@/store/side";
 import type { BookPrice, MarketDef, Prop } from "@/data/types";
 
-/** Joined Over/Under price control plus an add-to-slip button. Picking a side sets what "+" adds. */
+/** Joined Over/Under price control plus a bookmark. Picking a side sets what the bookmark saves. */
 export function OddsButtons({ prop, price, market, size = "md", side: controlled, onSide }: {
   prop: Prop; price: BookPrice; market: MarketDef; size?: "md" | "sm"; side?: "over" | "under"; onSide?: (s: "over" | "under") => void;
 }) {
   const fmt = useSettings((s) => s.oddsFormat);
-  const inSlip = useSlip((s) => s.legs.find((l) => l.propId === prop.id));
-  const add = useSlip((s) => s.add);
-  const remove = useSlip((s) => s.remove);
+  const picks = useFavourites((s) => s.picks);
+  const togglePick = useFavourites((s) => s.togglePick);
   const toast = useUi((s) => s.showToast);
   const shared = useSide((s) => s.side);
   const [local, setLocal] = useState<"over" | "under" | null>(null);
   // Follows the shared over/under switch unless this card picked a side itself.
-  const side = controlled ?? local ?? inSlip?.side ?? shared;
+  const side = controlled ?? local ?? shared;
   const setSide = (s: "over" | "under") => (onSide ? onSide(s) : setLocal(s));
   const yes = market.kind === "yesno";
-  const added = inSlip && inSlip.side === side && inSlip.line === price.line;
+  const added = picks.some((p) => p.key === pickKey({ playerId: prop.playerId, marketId: prop.marketId, line: price.line, side }));
   const h = size === "md" ? "h-10" : "h-9";
 
   return (
@@ -58,23 +56,19 @@ export function OddsButtons({ prop, price, market, size = "md", side: controlled
       </div>
       <button
         onClick={() => {
-          if (added) {
-            remove(prop.id);
-            toast("Removed from bet slip");
-          } else {
-            add({ propId: prop.id, side, book: price.book, line: price.line, odds: side === "over" ? price.over : price.under });
-            toast(`${side === "over" ? (yes ? "Yes" : "Over") : yes ? "No" : "Under"} added to bet slip`);
-          }
+          const now = togglePick({ sport: prop.sport, playerId: prop.playerId, marketId: prop.marketId, line: price.line, side, odds: side === "over" ? price.over : price.under, gameId: prop.gameId });
+          toast(now ? `${side === "over" ? (yes ? "Yes" : "Over") : yes ? "No" : "Under"} bookmarked` : "Bookmark removed");
         }}
-        aria-label={added ? "Remove from bet slip" : "Add to bet slip"}
+        aria-label={added ? "Remove bookmark" : "Bookmark this side"}
+        aria-pressed={added}
         className={cn(
           "flex shrink-0 items-center justify-center rounded-[6px] border transition-colors duration-150",
           h,
           size === "md" ? "w-10" : "w-9",
-          added ? "border-accent bg-accent text-accent-ink" : "border-line-2 text-ink hover:border-accent hover:text-accent",
+          added ? "border-accent bg-accent-soft text-accent" : "border-line-2 text-ink hover:border-accent hover:text-accent",
         )}
       >
-        {added ? <Check size={16} strokeWidth={2.5} /> : <Plus size={16} strokeWidth={2.5} />}
+        {added ? <BookmarkCheck size={16} /> : <Bookmark size={16} />}
       </button>
     </div>
   );

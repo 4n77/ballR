@@ -8,8 +8,9 @@ import { formatOdds } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { Num } from "@/components/ui";
 
-export function useSoccer() {
-  return useAsync(() => soccerWorld(), []);
+/** Pass false to skip loading (a page that only sometimes needs it). */
+export function useSoccer(on = true) {
+  return useAsync(() => (on ? soccerWorld() : Promise.resolve(null)), [on]);
 }
 
 /** Models are pure functions of the data, so each fixture's is worked out once. */

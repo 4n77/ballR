@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { getAdapter } from "./adapters";
 import { useSettings } from "@/store/settings";
 import { useMarketPrefs } from "@/store/markets";
-import type { BookPrice, MarketDef, Prop, Slate } from "./types";
+import type { BookPrice, MarketDef, Prop, Slate, SportId } from "./types";
 
 export function useAdapter() {
   const sport = useSettings((s) => s.sport);
@@ -29,6 +29,16 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
 }
 
 const slateCache = new Map<string, Promise<Slate>>();
+/** One sport's slate, shared with useSlate, so a page can show several sports at once. */
+export function slateFor(sport: SportId) {
+  let p = slateCache.get(sport);
+  if (!p) {
+    p = getAdapter(sport).getSlate();
+    slateCache.set(sport, p);
+    p.catch(() => slateCache.delete(sport));
+  }
+  return p;
+}
 export function useSlate() {
   const adapter = useAdapter();
   return useAsync(() => {

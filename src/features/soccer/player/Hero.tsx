@@ -1,3 +1,4 @@
+import { BookmarkButton } from "@/features/common/BookmarkButton";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { BarChart3, BedDouble, Layers, MapPin, Shirt, Swords, Timer, Trophy, LineChart, Minus, Plus, RotateCcw, Shield, SlidersHorizontal, Sigma, X } from "lucide-react";
@@ -344,10 +345,20 @@ function PriceTag() {
   const fmt = useSettings((s) => s.oddsFormat);
   if (v.pOver == null) return <span className="text-right text-[11px] leading-tight text-ink-3">No price:<br />not expected to play</span>;
   const p = v.side === "over" ? v.pOver : 1 - v.pOver;
+  const f = v.next;
   return (
+    <div className="flex items-center gap-2">
+    {f && p > 0.001 && (
+      <BookmarkButton bet={{
+        sport: "soccer", game: f.id, t: f.t, h: f.h, a: f.a, market: `prop:${v.pid}:${v.stat.key}`, marketTitle: `${v.stat.label} (player)`,
+        outcome: `${v.side}@${v.line}`, label: `${v.player?.name ?? "Player"} ${v.side === "over" ? "over" : "under"} ${v.line} ${v.stat.short}`,
+        price: Math.round((1 / p) * 100) / 100, book: "Fair", p, href: `/soccer/player/${v.pid}?stat=${v.stat.key}&line=${v.line}`,
+      }} />
+    )}
     <div className="text-right leading-tight">
       <div className={cn("text-base", v.side === "over" ? "text-pos" : "text-neg")}><Num>{p > 0.001 ? formatOdds(1 / p, fmt) : "-"}</Num></div>
       <div className="text-[10px] text-ink-3"><Num>{`fair · ${Math.round(p * 100)}%`}</Num></div>
+    </div>
     </div>
   );
 }

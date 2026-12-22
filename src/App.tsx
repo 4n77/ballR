@@ -5,7 +5,6 @@ import { PropsFeed } from "./features/feed/PropsFeed";
 import { LegacyPlayerRedirect, PlayerPage } from "./features/player/PlayerPage";
 import { DvpPage } from "./features/dvp/DvpPage";
 import { Favourites } from "./features/favourites/Favourites";
-import { Slip } from "./features/slip/Slip";
 import { Players } from "./features/players/Players";
 import { RacingHome, RacingNext } from "./features/racing/RacingHome";
 import { RacePage } from "./features/racing/RacePage";
@@ -64,7 +63,7 @@ export default function App() {
           <Route path="soccer/live" element={<SoccerLive />} />
           <Route path=":sport/dvp" element={<DvpPage />} />
           <Route path="favourites" element={<Favourites />} />
-          <Route path="slip" element={<Slip />} />
+          <Route path="slip" element={<Navigate to="/saved" replace />} />
           <Route path="search" element={<Navigate to="/players" replace />} />
           <Route path="players" element={<Players />} />
           <Route path="settings" element={<Settings />} />

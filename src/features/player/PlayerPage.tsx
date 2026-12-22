@@ -310,7 +310,7 @@ function Summary({ prop, market }: { prop: Prop; market: MarketDef }) {
   const headline = useHeadline();
   const yes = market.kind === "yesno";
   const { line, side } = v;
-  // Prices at the current line, so the slip gets exactly what is shown.
+  // Prices at the current line, so a bookmark saves exactly what is shown.
   const price = { ...headline(prop), line, over: v.price.over, under: v.price.under };
   const diff = prop.projection - line;
   // The opponent's rank and the head-to-head record are already on the chart and the Match tab.

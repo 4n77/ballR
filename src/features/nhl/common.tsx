@@ -7,8 +7,9 @@ import type { Team } from "@/data/types";
 import { useSettings } from "@/store/settings";
 import { cn } from "@/lib/cn";
 
-export function useNhl() {
-  return useAsync(() => nhlWorld(), []);
+/** Pass false to skip loading (a page that only sometimes needs it). */
+export function useNhl(on = true) {
+  return useAsync(() => (on ? nhlWorld() : Promise.resolve(null)), [on]);
 }
 export function useNhlShots() {
   return useAsync(() => nhlShots(), []);

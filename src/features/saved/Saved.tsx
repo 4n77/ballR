@@ -1,10 +1,17 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Bookmark, Trash2, TrendingDown, TrendingUp } from "lucide-react";
 import { Empty, Num, PANEL, Segmented } from "@/components/ui";
+import { SportLogo } from "@/components/SportLogo";
+import { SPORTS } from "@/data/sports";
+import { useAsync } from "@/data/hooks";
+import type { SportId } from "@/data/types";
+import { useFavourites } from "@/store/favourites";
+import { marketChances, price, racingWorld, running, settled, type RacingWorld } from "@/data/racing/data";
+import { FollowedPlayers, PickList } from "@/features/favourites/Favourites";
 import { cn } from "@/lib/cn";
 import { relTime, tipOff } from "@/lib/format";
-import { useSettings, useTimeZone } from "@/store/settings";
+import { useTimeZone } from "@/store/settings";
 import { useBets, type SavedBet } from "@/store/bets";
 import type { SoccerWorld } from "@/data/soccer/world";
 import { reg, type NhlWorld } from "@/data/nhl/world";
@@ -14,55 +21,114 @@ import { Crest as NCrest, modelFor as nModel, nick, useNhl } from "@/features/nh
 type Result = "won" | "lost" | "void" | null;
 interface Now { price: number | null; book: string | null; p: number | null; result: Result; score: string | null; started: boolean }
 
-/** Saved prices, checked against the market now and settled where the result is known. */
-export function Saved() {
-  const bets = useBets((s) => s.bets);
-  const remove = useBets((s) => s.remove);
-  const sport = useSettings((s) => s.sport);
-  const [filter, setFilter] = useState<"all" | "soccer" | "nhl">(sport === "nhl" ? "nhl" : sport === "soccer" ? "soccer" : "all");
-  const { data: sw } = useSoccer();
-  const { data: nw } = useNhl();
-  const odds = useOdds();
-  const tz = useTimeZone();
+const SPORT_NAME: Record<string, string> = { nba: "NBA", euroleague: "EuroLeague", wnba: "WNBA", soccer: "Soccer", nhl: "NHL", racing: "Racing" };
+const ORDER = ["nba", "euroleague", "wnba", "soccer", "nhl", "racing"];
 
-  const list = bets.filter((b) => filter === "all" || b.sport === filter);
-  const rows = list.map((b) => ({ b, now: lookup(b, sw ?? null, nw ?? null) }));
-  const settled = rows.filter((r) => r.now.result === "won" || r.now.result === "lost");
-  const profit = settled.reduce((a, r) => a + (r.now.result === "won" ? r.b.price - 1 : -1), 0);
-  const clv = rows.filter((r) => r.now.price && !r.now.started);
-  const beat = clv.filter((r) => r.b.price >= r.now.price!).length;
+/**
+ * Every bookmark from every sport in one place: player props, game prices and racing runners.
+ * The sport switch doesn't change what's here. Followed players sit in their own tab.
+ */
+export function Saved() {
+  const [sp, setSp] = useSearchParams();
+  const tab = sp.get("tab") === "players" ? "players" : "bookmarks";
+  const bets = useBets((s) => s.bets);
+  const picks = useFavourites((s) => s.picks);
+  const followed = useFavourites((s) => s.players);
+  const sports = ORDER.filter((x) => bets.some((b) => b.sport === x) || picks.some((p) => (p.sport || "nba") === x));
+  const [filter, setFilter] = useState<string>("all");
+  const f = sports.includes(filter) ? filter : "all";
+  const total = bets.length + picks.length;
+  const show = (x: string) => f === "all" || f === x;
 
   return (
     <div className="mx-auto max-w-3xl space-y-3 px-3 pt-3 pb-6">
       <div className="flex items-center justify-between gap-3 px-1">
-        <h1 className="text-xl text-ink">Saved bets</h1>
-        <Segmented value={filter} onChange={setFilter} size="sm" options={[{ value: "all", label: "All" }, { value: "soccer", label: "Soccer" }, { value: "nhl", label: "NHL" }]} />
+        <h1 className="text-xl text-ink">Bookmarks</h1>
+        <Segmented value={tab} onChange={(v) => setSp(v === "players" ? { tab: "players" } : {}, { replace: true })} size="sm"
+          options={[{ value: "bookmarks", label: `Bookmarks · ${total}` }, { value: "players", label: `Players · ${followed.length}` }]} />
       </div>
-      {list.length > 0 && (
+      {tab === "players" ? <FollowedPlayers /> : total === 0 ? (
+        <Empty title="Nothing bookmarked yet" body="Tap the bookmark on a player prop, any price on a game, or Win or Place on a racing runner. Bookmarks from every sport collect here and stay when you switch sport." />
+      ) : (
+        <>
+          {sports.length > 1 && (
+            <div className="no-scrollbar -mx-3 flex gap-1.5 overflow-x-auto px-3">
+              {["all", ...sports].map((x) => {
+                const n = x === "all" ? total : bets.filter((b) => b.sport === x).length + picks.filter((p) => (p.sport || "nba") === x).length;
+                const meta = SPORTS.find((m) => m.id === x);
+                return (
+                  <button key={x} onClick={() => setFilter(x)} className={cn("inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs", f === x ? "border-accent bg-accent-soft text-accent" : "border-line bg-card text-ink-2 hover:border-line-2")}>
+                    {meta && <SportLogo sport={meta} size={14} />} {x === "all" ? "All" : SPORT_NAME[x]} <Num className="text-ink-3">{String(n)}</Num>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {(["nba", "euroleague", "wnba"] as SportId[]).filter((x) => show(x)).map((x) => {
+            const list = picks.filter((p) => (p.sport || "nba") === x);
+            return list.length ? <Group key={x} sport={x}><PickList sport={x} picks={list} /></Group> : null;
+          })}
+          {(["soccer", "nhl", "racing"] as const).filter((x) => show(x)).map((x) => {
+            const list = bets.filter((b) => b.sport === x);
+            return list.length ? <Group key={x} sport={x}><BetList bets={list} /></Group> : null;
+          })}
+        </>
+      )}
+      <p className="px-1 text-[11px] leading-snug text-ink-3">
+        Saved on this device only. "Now" is the best price in the feed today: when yours is higher, you beat the market. Game results settle from final scores for match results, draw no bet, moneyline, totals and both teams to score; racing settles from the official places. Player props show today's fair price and hit rates.
+      </p>
+    </div>
+  );
+}
+
+function Group({ sport, children }: { sport: string; children: React.ReactNode }) {
+  const meta = SPORTS.find((m) => m.id === sport);
+  return (
+    <section>
+      <h2 className="mb-1.5 flex items-center gap-2 px-1 text-xs text-ink-2">{meta && <SportLogo sport={meta} size={16} />} {SPORT_NAME[sport]}</h2>
+      {children}
+    </section>
+  );
+}
+
+function BetList({ bets }: { bets: SavedBet[] }) {
+  const remove = useBets((s) => s.remove);
+  const need = new Set(bets.map((b) => b.sport));
+  const { data: sw } = useSoccer(need.has("soccer"));
+  const { data: nw } = useNhl(need.has("nhl"));
+  const { data: rw } = useAsync(() => (need.has("racing") ? racingWorld() : Promise.resolve(null)), [need.has("racing")]);
+  const odds = useOdds();
+  const tz = useTimeZone();
+  const rows = bets.map((b) => ({ b, now: lookup(b, sw ?? null, nw ?? null, rw ?? null) }));
+  const settled = rows.filter((r) => r.now.result === "won" || r.now.result === "lost");
+  const profit = settled.reduce((a, r) => a + (r.now.result === "won" ? r.b.price - 1 : -1), 0);
+  const clv = rows.filter((r) => r.now.price && !r.now.started);
+  const beat = clv.filter((r) => r.b.price >= r.now.price!).length;
+  return (
+    <div className="space-y-2">
+      {bets.length > 1 && (
         <div className="grid grid-cols-3 gap-2">
-          <Tile k="Saved" v={String(list.length)} />
+          <Tile k="Saved" v={String(bets.length)} />
           <Tile k="Settled" v={settled.length ? `${settled.filter((r) => r.now.result === "won").length}-${settled.filter((r) => r.now.result === "lost").length}` : "-"} sub={settled.length ? `${profit >= 0 ? "+" : ""}${profit.toFixed(2)} units` : "1 unit each"} tone={settled.length ? (profit >= 0 ? "text-pos" : "text-neg") : ""} />
           <Tile k="Beat or matched" v={clv.length ? `${beat}/${clv.length}` : "-"} sub="Your price v best now" tone={clv.length && beat / clv.length >= 0.5 ? "text-pos" : ""} />
         </div>
       )}
-      {!list.length ? (
-        <Empty title="Nothing saved yet" body="Tap any price on the home page, a game's markets or the edges list to save it here. You'll see how the market has moved since, and the result once the game is done." />
-      ) : (
-        <ul className="space-y-2">
+      <ul className="space-y-2">
           {rows.map(({ b, now }) => {
             const moved = now.price && !now.started ? b.price / now.price - 1 : null;
             const ev = now.p != null ? now.p * b.price - 1 : null;
-            const href = b.sport === "soccer" ? `/soccer/match/${b.game}?tab=markets` : `/nhl/match/${b.game}?tab=markets`;
+            const href = b.href ?? (b.sport === "soccer" ? `/soccer/match/${b.game}?tab=markets` : `/nhl/match/${b.game}?tab=markets`);
             return (
               <li key={b.key} className={cn(PANEL, "overflow-hidden")}>
                 <Link to={href} className="flex items-start gap-3 px-3.5 py-3 hover:bg-card-2">
                   <span className="flex shrink-0 -space-x-1.5 pt-0.5">
                     {b.sport === "soccer" && sw ? <><SCrest w={sw} id={b.h} size={22} /><SCrest w={sw} id={b.a} size={22} /></>
-                      : b.sport === "nhl" && nw ? <><NCrest w={nw} id={b.a} size={22} /><NCrest w={nw} id={b.h} size={22} /></> : <Bookmark size={18} className="text-accent" />}
+                      : b.sport === "nhl" && nw ? <><NCrest w={nw} id={b.a} size={22} /><NCrest w={nw} id={b.h} size={22} /></>
+                      : b.sport === "racing" ? <span className="text-xl leading-none">🏇</span> : <Bookmark size={18} className="text-accent" />}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm text-ink">{b.label}</span>
-                    <span className="block truncate text-[11px] text-ink-3">{b.marketTitle} · {teams(b, sw ?? null, nw ?? null)}</span>
+                    <span className="block truncate text-[11px] text-ink-3">{b.marketTitle} · {b.sub ?? teams(b, sw ?? null, nw ?? null)}</span>
                     <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
                       <span className="text-ink-3">{tipOff(new Date(b.t * 1000).toISOString(), tz)}</span>
                       {now.score && <Num className="text-ink-2">{now.score}</Num>}
@@ -92,11 +158,7 @@ export function Saved() {
               </li>
             );
           })}
-        </ul>
-      )}
-      <p className="px-1 text-[11px] leading-snug text-ink-3">
-        Saved on this device only. "Now" is the best price in the feed today: when yours is higher, you beat the market. Results settle from the final scores for match results, draw no bet, moneyline, totals and both teams to score; other markets show the score only.
-      </p>
+      </ul>
     </div>
   );
 }
@@ -118,9 +180,23 @@ function teams(b: SavedBet, sw: SoccerWorld | null, nw: NhlWorld | null) {
 }
 
 /** The outcome's price and chance now, and its result if the game is in the results. */
-function lookup(b: SavedBet, sw: SoccerWorld | null, nw: NhlWorld | null): Now {
+function lookup(b: SavedBet, sw: SoccerWorld | null, nw: NhlWorld | null, rw: RacingWorld | null): Now {
   const started = b.t * 1000 < Date.now();
   const none: Now = { price: null, book: null, p: null, result: null, score: null, started };
+  if (b.sport === "racing") {
+    const race = rw?.race.get(b.game);
+    const r = race?.runners.find((x) => String(x.id) === b.outcome);
+    if (!race || !r) return none;
+    if (!running(r)) return { ...none, result: "void", score: "Non-runner" };
+    if (settled(race)) {
+      const won = r.pos != null && r.pos <= (b.market === "place" ? 3 : 1);
+      return { ...none, started: true, result: won ? "won" : "lost", score: r.pos != null ? `Finished ${r.pos}` : "Did not finish" };
+    }
+    if (b.market === "win" && !started) return { ...none, price: price(r), book: r.best?.by ?? null, p: marketChances(race).get(r.id) ?? null };
+    return none;
+  }
+  // Player props are priced by the model on the player's page, not re-priced here.
+  if (b.market.startsWith("prop:")) return none;
   if (b.sport === "soccer" && sw) {
     const f = sw.fixture.get(b.game);
     if (f && !started) {

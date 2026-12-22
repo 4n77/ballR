@@ -7,10 +7,11 @@ import { Empty, IconButton, Num, PANEL, Segmented, Skeleton } from "@/components
 import { useTimeZone } from "@/store/settings";
 import { cn } from "@/lib/cn";
 import {
-  badges, caseFor, caseSummary, insightText, runsIn, wpn, isDebut, lifetime, classMove, courseStats, placeChances, type Factor, flag, goingClass, money, pct, price, rate, running, settled, wxAt, wxIcon,
+  badges, caseFor, caseSummary, insightText, marketChances, runsIn, wpn, isDebut, lifetime, classMove, courseStats, placeChances, type Factor, flag, goingClass, money, pct, price, rate, running, settled, wxAt, wxIcon,
   type Meeting, type Race, type RacingWorld, type Rated,
 } from "@/data/racing/data";
 import { cleanName, offTime, raceNo, useRacing } from "./RacingHome";
+import { BookmarkButton } from "@/features/common/BookmarkButton";
 import { HitRateTable, RunHitChart, CaseMeter, ChanceRing, Cloth, CountryFlag, DebutTag, FactorList, DrawBias, FormBoxes, OffTimer, PersonChip, PlaceSpark, PriceFormChart, PrizeLadder, Silk } from "./parts";
 
 const SEX: Record<string, string> = { g: "gelding", c: "colt", f: "filly", m: "mare", h: "horse", r: "rig" };
@@ -371,6 +372,7 @@ function RunnerDetail({ w, race, x, f }: { w: RacingWorld; race: Race; x: Rated;
           <span className="text-[10px] text-ink-3">{x.p != null ? `${pct(x.p)} chance` : ""}{x.rating != null ? ` · form ${x.rating}` : ""}</span>
         </div>
       </div>
+      {running(r) && <RunnerBookmarks race={race} r={r} track={track} />}
       <div className="mt-3">
         <div className="rounded-lg bg-card p-3 sm:p-4">
           <div className="mb-2 flex items-center gap-1.5 text-[11px] text-ink-2"><BarChart3 size={12} className="text-accent" /> Results by run</div>
@@ -668,6 +670,23 @@ function Reasons({ note, f }: { note: string; f: Factor[] }) {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Bookmark a runner to win, or to place (top 3) at its fair place price. */
+function RunnerBookmarks({ race, r, track }: { race: Race; r: Race["runners"][number]; track?: string }) {
+  const ch = marketChances(race);
+  const ids = [...ch.keys()];
+  const i = ids.indexOf(r.id);
+  const top3 = i >= 0 ? placeChances(ids.map((id) => ch.get(id)!))[i].slice(0, 3).reduce((a, b) => a + b, 0) : null;
+  const win = price(r);
+  const base = { sport: "racing" as const, game: race.id, t: race.t, h: 0, a: 0, href: `/racing/race/${race.id}?tab=field&runner=${r.id}`, sub: `${track ?? ""} · ${cleanName(race.name)}` };
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2">
+      {win && <BookmarkButton label="Win" bet={{ ...base, market: "win", marketTitle: "Win", outcome: String(r.id), label: `${r.name} to win`, price: win, book: r.best?.by ?? "Best", p: ch.get(r.id) ?? 0 }} />}
+      {top3 != null && top3 > 0 && top3 < 0.97 && <BookmarkButton label="Place" bet={{ ...base, market: "place", marketTitle: "Place (top 3)", outcome: String(r.id), label: `${r.name} to place`, price: Math.round((1 / top3) * 100) / 100, book: "Fair", p: top3 }} />}
+      <span className="text-[10px] text-ink-3">Win at {win?.toFixed(2) ?? "-"}{top3 != null ? `, place (top 3) at a fair ${(1 / top3).toFixed(2)}` : ""}</span>
     </div>
   );
 }
