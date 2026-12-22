@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Shirt } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { Num } from "@/components/ui";
@@ -13,7 +13,7 @@ export function Silk({ r, size = 28 }: { r: Pick<Runner, "silk" | "no">; size?: 
 
 /** Last six runs as coloured boxes, newest on the left: 1st lime, 2nd green, 3rd yellow, unplaced grey, falls red. */
 export function FormBoxes({ form, size = 18 }: { form: FormView; size?: number }) {
-  if (!form.figs.length) return <span className="text-[10px] text-ink-3">First run</span>;
+  if (!form.figs.length) return <DebutTag />;
   return (
     <span className="inline-flex gap-0.5">
       {form.figs.map((x, i) => (
@@ -172,3 +172,44 @@ export function DrawBias({ s }: { s: CourseStats }) {
     </div>
   );
 }
+
+/** A red countdown to the off that ticks every second, then "Off" once the race has started. */
+export function OffTimer({ t, className, big }: { t: number; className?: string; big?: boolean }) {
+  const [now, setNow] = useState(() => Date.now() / 1000);
+  useEffect(() => { const id = setInterval(() => setNow(Date.now() / 1000), 1000); return () => clearInterval(id); }, []);
+  const s = Math.round(t - now);
+  if (s <= 0) return <span className={cn("inline-flex items-center gap-1 rounded-full bg-warn-soft px-2 py-0.5 text-warn", big ? "text-sm" : "text-[10px]", className)}><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-warn" />Off</span>;
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const txt = d ? `${d}d ${h}h` : h ? `${h}h ${pad(m)}m ${pad(sec)}s` : `${pad(m)}:${pad(sec)}`;
+  return (
+    <span className={cn("inline-flex items-center gap-1 rounded-full bg-neg-soft px-2 py-0.5 font-medium tabular-nums text-neg", big ? "text-sm" : "text-[10px]", className)}>
+      <span className={cn("h-1.5 w-1.5 rounded-full bg-neg", s < 900 && "animate-pulse")} />{txt}
+    </span>
+  );
+}
+
+/** Racing's form guide as a grid: each runner's last six runs in colour, newest first. */
+export function FormHeatmap({ rows }: { rows: Rated[] }) {
+  const field = rows.filter((x) => running(x.r)).sort((a, b) => (a.r.no ?? 99) - (b.r.no ?? 99));
+  return (
+    <div className="space-y-1">
+      <div className="grid grid-cols-[22px_minmax(0,1fr)_repeat(6,22px)] gap-1 text-[9px] text-ink-3"><span /><span />{["1", "2", "3", "4", "5", "6"].map((n, i) => <span key={n} className="text-center">{i === 0 ? "Last" : `-${i}`}</span>)}</div>
+      {field.map((x) => (
+        <div key={x.r.id} className="grid grid-cols-[22px_minmax(0,1fr)_repeat(6,22px)] items-center gap-1">
+          <Cloth n={x.r.no} size={20} />
+          <span className="truncate text-xs text-ink">{x.r.name}</span>
+          {Array.from({ length: 6 }, (_, i) => {
+            const f = x.form.figs[i];
+            if (!f) return <span key={i} className={cn("h-[22px] rounded-[4px]", i === 0 && !x.form.figs.length ? "bg-[#38bdf8]/15" : "bg-card-2")} title={i === 0 && !x.form.figs.length ? "Debut" : ""} />;
+            return <span key={i} title={`${f.run[0]} ${f.run[1]}`} className={cn("flex h-[22px] items-center justify-center rounded-[4px] text-[10px] font-medium", figClass(f.f))}>{f.f}</span>;
+          })}
+        </div>
+      ))}
+      <p className="pt-1 text-[10px] text-ink-3">Lime 1st, green 2nd, yellow 3rd, red fell or pulled up, blue debut.</p>
+    </div>
+  );
+}
+
+/** "Debut" tag for a horse with no past runs. */
+export const DebutTag = () => <span className="rounded-[4px] bg-[#38bdf8]/15 px-1.5 py-px text-[10px] text-[#38bdf8]">Debut</span>;

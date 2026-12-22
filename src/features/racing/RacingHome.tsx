@@ -11,7 +11,7 @@ import {
   flag, fund, goingClass, money, pct, price, racingWorld, rate, running, settled, wxAt, wxIcon,
   type Meeting, type Race, type RacingWorld, type Rated,
 } from "@/data/racing/data";
-import { Cloth, CountryFlag, FormBoxes, PlaceSpark, Silk } from "./parts";
+import { Cloth, CountryFlag, FormBoxes, OffTimer, PlaceSpark, Silk } from "./parts";
 
 export const useRacing = () => useAsync(() => racingWorld(), []);
 
@@ -82,6 +82,8 @@ export function RacingHome() {
         <Stat icon={<Coins size={14} />} tone="text-yellow" k="Prize money" v={fund(dayRaces) || "-"} sub="on offer" />
         <Stat icon={<Timer size={14} />} tone="text-[#9d7bff]" k="Next off" v={toRun[0] ? (countdown(toRun[0].t) ?? "now").replace("in ", "") : "-"} sub={toRun[0] ? w.meeting.get(toRun[0].meeting)?.track.name : "All run"} />
       </div>
+
+      <MeetingsChart w={w} meetings={meetings} onPick={(id) => { setMeet(id); setMore(true); }} />
 
       <div className="no-scrollbar -mx-3 flex gap-1.5 overflow-x-auto px-3">
         <MeetChip active={meet === "all"} onClick={() => setMeet("all")}>All meetings</MeetChip>
@@ -167,7 +169,6 @@ export function RaceCard({ w, r, tz }: { w: RacingWorld; r: Race; tz: string }) 
   const field = rows.filter((x) => running(x.r));
   const top = done ? rows.filter((x) => x.r.pos != null && x.r.pos <= 3).sort((a, b) => a.r.pos! - b.r.pos!) : [...field].sort((a, b) => a.rank - b.rank).slice(0, 4);
   const value = field.filter((x) => x.value).sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0))[0];
-  const cd = countdown(r.t);
   const wx = wxAt(m, r.t);
   return (
     <Link to={`/racing/race/${r.id}`} className={cn(PANEL, "group block overflow-hidden hover:border-line-2")}>
@@ -176,7 +177,7 @@ export function RaceCard({ w, r, tz }: { w: RacingWorld; r: Race; tz: string }) 
         <Clock size={11} className="shrink-0" />
         <Num className="text-ink-2">{offTime(r.t, tz)}</Num>
         <span className="min-w-0 truncate">· {flag(m?.track.cc ?? "")} {m?.track.name}</span>
-        <span className="ml-auto shrink-0">{done ? <span className="text-pos">Result</span> : cd ? <span className="text-accent">{cd}</span> : <span className="text-warn">Off</span>}</span>
+        <span className="ml-auto shrink-0">{done ? <span className="text-pos">Result</span> : <OffTimer t={r.t} />}</span>
         <ChevronRight size={13} className="shrink-0 transition-transform group-hover:translate-x-0.5" />
       </div>
       <div className="truncate px-3.5 pt-2 text-xs text-ink-2">{cleanName(r.name)}</div>
@@ -238,7 +239,7 @@ function ValuePanel({ w, races }: { w: RacingWorld; races: Race[] }) {
                 <Cloth n={x.r.no} size={22} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-xs text-ink">{x.r.name}</span>
-                  <span className="block truncate text-[10px] text-ink-3">{flag(w.meeting.get(r.meeting)?.track.cc ?? "")} {w.meeting.get(r.meeting)?.track.name} · {countdown(r.t) ?? "off"}</span>
+                  <span className="flex items-center gap-1.5 truncate text-[10px] text-ink-3">{flag(w.meeting.get(r.meeting)?.track.cc ?? "")} {w.meeting.get(r.meeting)?.track.name} <OffTimer t={r.t} /></span>
                 </span>
                 <span className="text-right text-[10px]"><span className="block text-[#9d7bff]">Form <Num>{String(x.rating)}</Num></span><Num className="block text-ink-2">{price(x.r)?.toFixed(2) ?? "-"}</Num></span>
               </Link>
@@ -301,5 +302,32 @@ export function RacingNext() {
         </div>
       )}
     </div>
+  );
+}
+
+/** Each meeting's prize fund as a bar, with its race count and going. Tap to filter. */
+function MeetingsChart({ w, meetings, onPick }: { w: RacingWorld; meetings: Meeting[]; onPick: (id: number) => void }) {
+  const rows = meetings.map((m) => {
+    const races = m.races.map((id) => w.race.get(id)).filter((r): r is Race => !!r);
+    const v = races.reduce((a, r) => a + (r.prizes ?? (r.prize ? [r.prize] : [])).reduce((b, p) => b + (Number(/[\d.]+/.exec(p)?.[0]) || 0), 0), 0);
+    return { m, races, v };
+  }).sort((a, b) => b.v - a.v);
+  const max = Math.max(1, ...rows.map((x) => x.v));
+  if (rows.length < 2) return null;
+  return (
+    <section className={cn(PANEL, "px-4 py-3")}>
+      <div className="mb-2 flex items-center gap-2 text-xs text-ink-2"><Coins size={13} className="text-yellow" /> Prize money by meeting <span className="ml-auto text-[10px] text-ink-3">local currency</span></div>
+      <ul className="grid grid-cols-1 gap-x-6 gap-y-1.5 sm:grid-cols-2">
+        {rows.map(({ m, races, v }) => (
+          <li key={m.id}>
+            <button onClick={() => onPick(m.id)} className="grid w-full grid-cols-[110px_minmax(0,1fr)_58px] items-center gap-2 text-left text-xs hover:opacity-80">
+              <span className="truncate text-ink">{flag(m.track.cc)} {m.track.name}</span>
+              <span className="h-2.5 overflow-hidden rounded-full bg-card-3"><span className="block h-full rounded-full bg-gradient-to-r from-yellow/70 to-yellow" style={{ width: `${(v / max) * 100}%` }} /></span>
+              <Num className="text-right text-ink-2">{fund(races)}</Num>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

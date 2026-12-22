@@ -6,13 +6,12 @@ import {
 import { Empty, IconButton, Num, PANEL, Segmented, Skeleton } from "@/components/ui";
 import { useTimeZone } from "@/store/settings";
 import { cn } from "@/lib/cn";
-import { countdown } from "@/features/common/GameCard";
 import {
-  classMove, courseStats, flag, goingClass, money, pct, price, rate, running, settled, wxAt, wxIcon,
+  classMove, courseStats, placeChances, flag, goingClass, money, pct, price, rate, running, settled, wxAt, wxIcon,
   type Meeting, type Race, type RacingWorld, type Rated,
 } from "@/data/racing/data";
 import { cleanName, offTime, raceNo, useRacing } from "./RacingHome";
-import { ChanceRing, Cloth, CountryFlag, DrawBias, FormBoxes, FormLine, PersonChip, PlaceSpark, PriceFormChart, PrizeLadder, Silk } from "./parts";
+import { ChanceRing, Cloth, CountryFlag, DebutTag, DrawBias, FormBoxes, FormHeatmap, FormLine, OffTimer, PersonChip, PlaceSpark, PriceFormChart, PrizeLadder, Silk } from "./parts";
 
 const SEX: Record<string, string> = { g: "gelding", c: "colt", f: "filly", m: "mare", h: "horse", r: "rig" };
 
@@ -46,8 +45,12 @@ function Body({ w, race, m, tz }: { w: RacingWorld; race: Race; m: Meeting | und
       <Hero w={w} race={race} m={m} tz={tz} rows={rows} />
       {done && <Result rows={rows} />}
       <Lineup w={w} race={race} rows={rows} />
+      <Places race={race} rows={rows} />
       <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
         <Chances rows={rows} />
+        <Module icon={<BarChart3 size={14} />} tone="bg-pos-soft text-pos" title="Form guide" note="Every runner's last six runs, newest on the left.">
+          <div className="px-4 py-3"><FormHeatmap rows={rows} /></div>
+        </Module>
         <Module icon={<ScatterChart size={14} />} tone="bg-[#8b5cf6]/15 text-[#9d7bff]" title="Price against form" note="Each dot is a runner by number. Top left: better form than the price suggests.">
           <div className="px-3 py-3"><PriceFormChart rows={rows} /></div>
         </Module>
@@ -98,7 +101,7 @@ function Hero({ w, race, m, tz, rows }: { w: RacingWorld; race: Race; m: Meeting
             <span className="rounded-[4px] bg-ink px-1.5 py-px text-[10px] text-card">R{raceNo(w, race)}</span>
             <span className="text-ink-2">{m?.track.name}</span>
             <Num>{offTime(race.t, tz)}</Num>
-            <span className={done ? "text-pos" : "text-accent"}>{done ? "Result in" : countdown(race.t) ?? "Off"}</span>
+            {done ? <span className="text-pos">Result in</span> : <OffTimer t={race.t} />}
           </div>
           <h1 className="mt-1 text-lg leading-snug text-ink">{cleanName(race.name)}</h1>
           <div className="mt-1 text-[11px] text-ink-3">{[race.surface, race.age, race.hcap && "Handicap", race.type].filter(Boolean).join(" · ")}</div>
@@ -156,6 +159,7 @@ function GateCard({ w, race, x, top, active, onClick }: { w: RacingWorld; race: 
     form.going[0] > 0 && { t: "Won on going", c: "bg-pos-soft text-pos" },
     cm > 0 && { t: "Down in class", c: "bg-accent-soft text-accent" },
     cm < 0 && { t: "Up in class", c: "bg-warn-soft text-warn" },
+    !form.runs && { t: "Debut", c: "bg-[#38bdf8]/15 text-[#38bdf8]" },
     form.daysOff != null && form.daysOff > 90 && { t: `${form.daysOff} days off`, c: "bg-warn-soft text-warn" },
     x.value && { t: "Form beats price", c: "bg-yellow-soft text-yellow" },
   ].filter(Boolean) as { t: string; c: string }[];
@@ -230,7 +234,7 @@ function RunnerDetail({ w, race, x }: { w: RacingWorld; race: Race; x: Rated }) 
       <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
         <div className="rounded-lg bg-card p-3">
           <div className="mb-1 flex items-center gap-1.5 text-[11px] text-ink-2"><BarChart3 size={12} className="text-accent" /> Finishing places, last 10 runs</div>
-          {horse && horse.runs.length >= 2 ? <FormLine runs={horse.runs} /> : <p className="py-6 text-center text-xs text-ink-3">{horse?.runs.length ? "Only one run so far." : "First run, or no past runs in the data."}</p>}
+          {horse && horse.runs.length >= 2 ? <FormLine runs={horse.runs} /> : <div className="flex flex-col items-center gap-2 py-6 text-center text-xs text-ink-3">{horse?.runs.length ? "Only one run so far." : <><DebutTag /><span>Making its debut: no previous runs.</span></>}</div>}
         </div>
         <div className="space-y-2">
           <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6 lg:grid-cols-3">
@@ -373,7 +377,13 @@ function Verdict({ race }: { race: Race }) {
         )}
         {race.verdict && <p className="leading-snug text-ink-2">{race.verdict}</p>}
         {race.forecast && <p className="text-ink-3">Betting forecast: <span className="text-ink-2">{race.forecast}</span></p>}
-        {race.lastYear && <p className="flex items-center gap-1.5 text-ink-3"><Trophy size={12} className="shrink-0 text-yellow" /> Last year: <span className="text-ink-2">{race.lastYear.horse}</span> at {race.lastYear.odds}, {race.lastYear.jockey} for {race.lastYear.trainer}</p>}
+        {race.lastYear && (
+          <div className="flex items-center gap-3 rounded-lg bg-card-2 px-3 py-2">
+            <Trophy size={16} className="shrink-0 text-yellow" />
+            <span className="min-w-0 flex-1"><span className="block text-[10px] text-ink-3 uppercase">Last year's winner</span><span className="block truncate text-ink">{race.lastYear.horse}</span><span className="block truncate text-[10px] text-ink-3">{race.lastYear.jockey} for {race.lastYear.trainer}</span></span>
+            <Num className="shrink-0 text-sm text-ink">{race.lastYear.odds}</Num>
+          </div>
+        )}
       </div>
     </Module>
   );
@@ -395,6 +405,48 @@ function Result({ rows }: { rows: Rated[] }) {
         ))}
       </div>
       {placed.length > 3 && <p className="px-4 pb-3 text-[11px] text-ink-3">Then {placed.slice(3, 8).map((x) => `${x.r.pos}. ${x.r.name}`).join(", ")}</p>}
+    </Module>
+  );
+}
+
+const heat = (p: number) => (p >= 0.5 ? "bg-accent text-accent-ink" : p >= 0.3 ? "bg-accent/45 text-ink" : p >= 0.15 ? "bg-accent/20 text-ink" : p >= 0.05 ? "bg-card-3 text-ink-2" : "text-ink-3");
+/** Every runner's chance of finishing in each of the first four places, and in the top three and four. */
+function Places({ race, rows }: { race: Race; rows: Rated[] }) {
+  const field = rows.filter((x) => running(x.r) && x.p != null).sort((a, b) => b.p! - a.p!);
+  const pl = useMemo(() => placeChances(field.map((x) => x.p!)), [field]);
+  if (field.length < 2 || settled(race)) return null;
+  const ew = field.find((x) => x.r.ew)?.r.ew?.[0] ?? null;
+  const cols = ["Win", "2nd", "3rd", "4th", "Top 2", "Top 3", "Top 4"];
+  return (
+    <Module icon={<Award size={14} />} tone="bg-yellow-soft text-yellow" title="Finishing chances" note={`Chance of each place, worked out from the win chances.${ew ? ` Each way pays ${ew} places here.` : ""}`}>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[520px] text-xs">
+          <thead>
+            <tr className="border-b border-line text-[10px] text-ink-3 uppercase">
+              <th className="py-2 pl-4 text-left font-normal">Runner</th>
+              {cols.map((c, i) => <th key={c} className={cn("px-1 text-center font-normal", i === 4 && "border-l border-line", ew != null && c === `Top ${ew}` && "text-yellow")}>{c}</th>)}
+              <th className="pr-4 text-right font-normal">Price</th>
+            </tr>
+          </thead>
+          <tbody>
+            {field.map((x, i) => {
+              const [a, b, c, d] = pl[i];
+              const vals = [a, b, c, d, a + b, a + b + c, a + b + c + d];
+              return (
+                <tr key={x.r.id} className="border-b border-line last:border-b-0">
+                  <td className="py-1.5 pl-4"><span className="flex items-center gap-2"><Cloth n={x.r.no} size={20} /><span className="max-w-36 truncate text-ink">{x.r.name}</span></span></td>
+                  {vals.map((v, j) => (
+                    <td key={j} className={cn("px-1 py-1 text-center", j === 4 && "border-l border-line")}>
+                      <span className={cn("inline-block w-11 rounded-md py-1 tabular-nums", heat(v), ew != null && cols[j] === `Top ${ew}` && "ring-1 ring-yellow/60")}>{v < 0.005 ? "<1%" : pct(v)}</span>
+                    </td>
+                  ))}
+                  <td className="pr-4 text-right"><Num className="text-ink-2">{price(x.r)?.toFixed(2) ?? "-"}</Num></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </Module>
   );
 }

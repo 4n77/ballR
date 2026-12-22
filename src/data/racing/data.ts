@@ -200,3 +200,28 @@ export function courseStats(w: RacingWorld, track: string): CourseStats {
     avgWinPrice: wins.length ? wins.reduce((a, b) => a + b, 0) / wins.length : null,
   };
 }
+
+/**
+ * Chance of each runner finishing 1st to 4th, from the win chances (Harville): once a horse has taken a place,
+ * the rest share the next place in proportion to their win chances. It tends to flatter favourites a little.
+ */
+export function placeChances(p: number[]): number[][] {
+  const n = p.length;
+  const out = p.map((x) => [x, 0, 0, 0]);
+  for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {
+    if (b === a) continue;
+    const pab = p[a] * p[b] / (1 - p[a]);
+    out[b][1] += pab;
+    for (let c = 0; c < n; c++) {
+      if (c === a || c === b) continue;
+      const rest = 1 - p[a] - p[b];
+      if (rest <= 0) continue;
+      const pabc = pab * p[c] / rest;
+      out[c][2] += pabc;
+      const rest2 = rest - p[c];
+      if (rest2 <= 0) continue;
+      for (let d = 0; d < n; d++) if (d !== a && d !== b && d !== c) out[d][3] += pabc * p[d] / rest2;
+    }
+  }
+  return out;
+}
