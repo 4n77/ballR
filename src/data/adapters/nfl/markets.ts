@@ -17,7 +17,7 @@ export const NFL_MARKETS: MarketDef[] = [
   { id: "recyd", label: "Receiving Yards", short: "Rec Yds", kind: "ou", primaryStat: "recyd", max: 220, value: (s) => g(s, "recyd") },
   { id: "rry", label: "Rush+Rec Yards", short: "R+R Yds", kind: "ou", primaryStat: "ryd", max: 260, value: (s) => g(s, "ryd") + g(s, "recyd") },
   { id: "pry", label: "Pass+Rush Yards", short: "P+R Yds", kind: "ou", primaryStat: "pyd", max: 550, value: (s) => g(s, "pyd") + g(s, "ryd") },
-  { id: "atd", label: "Anytime TD", short: "ATTD", kind: "yesno", primaryStat: "td", max: 0.5, value: (s) => (scrimmageTds(s) >= 1 ? 1 : 0) },
+  { id: "atd", label: "Touchdowns", short: "Touchdowns", kind: "yesno", primaryStat: "td", max: 0.5, value: (s) => (scrimmageTds(s) >= 1 ? 1 : 0) },
   { id: "td2", label: "2+ TDs", short: "2+ TD", kind: "yesno", primaryStat: "td", max: 0.5, value: (s) => (scrimmageTds(s) >= 2 ? 1 : 0) },
   { id: "fpts", label: "Fantasy Score (PPR)", short: "Fantasy", kind: "ou", primaryStat: "fpts", max: 60, value: (s) => g(s, "fpts") },
   { id: "tgt", label: "Targets", short: "Tgt", kind: "ou", primaryStat: "tgt", max: 18, noValue: true, value: (s) => g(s, "tgt") },
