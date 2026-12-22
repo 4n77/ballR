@@ -3,8 +3,8 @@ import { RTS_PATH, RTS_TRANSFORM, WORD_RUNTHE, WORD_SLANT, WORD_STATS, WORD_VIEW
 /** The rts mark: black letters on a lime tile. */
 export function LogoMark({ className }: { className?: string }) {
   return (
-    <svg viewBox="80 80 1094 1094" aria-hidden className={className ?? "h-7 w-7"}>
-      <rect x={80} y={80} width={1094} height={1094} rx={230} className="fill-accent" />
+    <svg viewBox="0 0 1254 1254" aria-hidden className={className ?? "h-7 w-7"}>
+      <rect width={1254} height={1254} rx={260} className="fill-accent" />
       <g transform={RTS_TRANSFORM}><path d={RTS_PATH} fill="#0b0b0b" /></g>
     </svg>
   );
