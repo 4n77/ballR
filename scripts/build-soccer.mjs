@@ -331,7 +331,10 @@ await pool(refIds, 6, async (id) => {
 const standings = {};
 for (const l of leagues) {
   const st = await cached(`table-${l.id}`, 6 * HOUR, () => get(`/leagues/${l.id}/standings/`));
-  const rows = Array.isArray(st?.standings) ? st.standings : (st?.groups ?? []).flatMap((g) => g.standings ?? g.rows ?? []);
+  // Tables come as a list, or in groups (a list or an object of them) for cups and split leagues.
+  const groups = st?.groups == null ? [] : Array.isArray(st.groups) ? st.groups : Object.values(st.groups);
+  const rows = (Array.isArray(st?.standings) ? st.standings : groups.flatMap((g) => (Array.isArray(g) ? g : g?.standings ?? g?.rows ?? [])))
+    .filter((r) => r && r.team_id != null);
   if (rows.length) standings[l.id] = rows.map((r) => [r.team_id, r.position, r.played, r.won, r.drawn, r.lost, r.gf, r.ga, r.pts, r2(r.xgf), r2(r.xga), r.form ?? ""]);
 }
 
