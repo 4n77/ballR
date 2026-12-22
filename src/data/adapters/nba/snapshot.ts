@@ -338,33 +338,29 @@ function averages(list: { stats: StatLine }[]): StatLine {
   return Object.fromEntries(STAT_KEYS.map((key) => [key, avg(list.map((g) => g.stats[key] ?? 0))]));
 }
 
-function eligible(marketId: string, s: StatLine, starter: boolean): boolean {
+/** Every active player gets the core markets; the low-count ones need him to do the thing now and then. */
+function eligible(marketId: string, s: StatLine, _starter: boolean): boolean {
   switch (marketId) {
-    case "pts": return s.pts >= 5;
-    case "ast": return s.ast >= 1.5;
-    case "reb": return s.reb >= 2.5;
-    case "fg3m": return s.fg3m >= 0.8;
-    case "pa": case "pr": case "ra": case "pra": return s.pts >= 8;
-    case "dd": return (s.reb >= 7 || s.ast >= 6) && s.pts >= 10;
-    case "td": return s.reb >= 6.5 && s.ast >= 6;
-    case "fpp": case "fud": return s.min >= 22;
-    case "stl": return s.stl >= 0.8;
-    case "blk": return s.blk >= 0.7;
-    case "sb": return s.stl + s.blk >= 1.4;
-    case "tov": return s.tov >= 1.6;
-    case "pf": return starter && s.pf >= 2;
-    case "fta": return s.fta >= 2.8;
+    case "pts": case "reb": case "ast": case "pa": case "pr": case "ra": case "pra": case "fpp": case "fud": return s.min > 0;
+    case "fg3m": return s.fg3m >= 0.2;
+    case "dd": return s.reb >= 4 || s.ast >= 4;
+    case "td": return s.reb >= 5 && s.ast >= 4;
+    case "stl": return s.stl >= 0.2;
+    case "blk": return s.blk >= 0.2;
+    case "sb": return s.stl + s.blk >= 0.4;
+    case "tov": return s.tov >= 0.4;
+    case "pf": return s.pf >= 0.8;
+    case "fta": return s.fta >= 0.6;
     default: return false;
   }
 }
 
+/** Anyone on the roster who played in one of the team's last three games (injured players drop out on the board). */
 function activeRoster(w: World, team: string) {
-  const recent = (w.teamGamesNow[team] ?? []).slice(0, 2).map((g) => w.playedIn.get(g.gi) ?? new Set<string>());
+  const recent = (w.teamGamesNow[team] ?? []).slice(0, 3).map((g) => w.playedIn.get(g.gi) ?? new Set<string>());
   return Object.values(w.players).filter((p) => {
     if (p.teamId !== team) return false;
-    const log = w.logs[p.id] ?? [];
-    if (log.length < 5) return false;
-    if (avg(log.slice(0, 10).map((g) => g.minutes)) < 12) return false;
+    if (!(w.logs[p.id] ?? []).length) return false;
     return recent.length === 0 || recent.some((s) => s.has(p.id));
   });
 }
