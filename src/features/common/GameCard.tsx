@@ -6,6 +6,9 @@ import { cn } from "@/lib/cn";
 import type { SavedBet } from "@/store/bets";
 import { PriceButton } from "./PriceButton";
 
+/** Last-five boxes: win green, loss red, draw grey, overtime loss amber. */
+const FORM: Record<string, string> = { W: "bg-pos-soft text-pos", L: "bg-neg-soft text-neg", D: "bg-card-3 text-ink-2", O: "bg-yellow-soft text-yellow text-[7px]" };
+
 export interface CardRow {
   key: string;
   crest?: ReactNode;
@@ -61,7 +64,13 @@ export function GameCard({ href, top, rows, chips, edge, status }: {
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5">
                   <span className={cn("truncate", r.minor ? "text-sm text-ink-2" : "text-sm text-ink")}>{r.name}</span>
-                  {r.form && <span className="shrink-0 font-mono text-[10px] tracking-wider text-ink-3" aria-label={`Last five ${r.form.join(" ")}`}>{r.form.join("")}</span>}
+                  {r.form && (
+                    <span className="flex shrink-0 gap-[2px]" aria-label={`Last five ${r.form.join(" ")}`}>
+                      {r.form.map((x, i) => (
+                        <span key={i} className={cn("flex h-4 w-4 items-center justify-center rounded-[3px] text-[9px] leading-none", FORM[x] ?? "bg-card-3 text-ink-3")}>{x === "O" ? "OT" : x}</span>
+                      ))}
+                    </span>
+                  )}
                   {r.score != null && <Num className="ml-auto text-sm text-ink">{String(r.score)}</Num>}
                 </span>
                 <span className="mt-1 flex items-center gap-2">
