@@ -1,13 +1,13 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, ArrowUpRight, ChevronDown, Flame, Shield, Zap } from "lucide-react";
+import { ArrowRight, ArrowUpRight, ChevronDown, Flame, Shield, X, Zap } from "lucide-react";
 import { Empty, InjuryCross, InjuryTag, Num, PANEL, Skeleton, leagueTeams } from "@/components/ui";
 import { PlayerFace, TeamLogo } from "@/components/media";
 import { SportLogo } from "@/components/SportLogo";
 import { Sheet } from "@/components/Sheet";
 import { useAdapter, useAsync, useInjuries, useMarkets, useSlate } from "@/data/hooks";
 import { useFeed } from "@/store/feed";
-import { useTimeZone } from "@/store/settings";
+import { useSettings, useTimeZone } from "@/store/settings";
 import { useUi } from "@/store/ui";
 import { SPORTS } from "@/data/sports";
 import { formatLine, relTime, shortName, tipOff } from "@/lib/format";
@@ -108,6 +108,30 @@ function usePickRows(slate: Slate | null, gameIds: Set<string>) {
   }, [slate, gameIds, byId, visible, injuries]);
 }
 
+/* ---------------------------------------------------------------- NFL launch banner */
+
+const NFL_BANNER_KEY = "ballr.nflBanner";
+
+/** Slim lime strip pointing to NFL. Closing it keeps it closed on this device. */
+function NflBanner() {
+  const sport = useSettings((s) => s.sport);
+  const setSport = useSettings((s) => s.setSport);
+  const nav = useNavigate();
+  const [shut, setShut] = useState(() => localStorage.getItem(NFL_BANNER_KEY) === "closed");
+  if (shut || sport === "nfl") return null;
+  const close = () => { localStorage.setItem(NFL_BANNER_KEY, "closed"); setShut(true); };
+  return (
+    <div className="flex h-9 items-center gap-2 rounded-lg bg-accent pr-1 pl-3 text-sm text-accent-ink">
+      <button onClick={() => { setSport("nfl"); nav("/"); window.scrollTo(0, 0); }} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+        <span className="font-bold">NFL</span>
+        <span className="truncate">Live now</span>
+        <span className="ml-auto inline-flex shrink-0 items-center gap-1 font-semibold">Take me there <ArrowRight size={14} /></span>
+      </button>
+      <button onClick={close} aria-label="Close" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md hover:bg-black/10"><X size={15} /></button>
+    </div>
+  );
+}
+
 /* ---------------------------------------------------------------- page */
 
 /** Tonight at a glance: the games, then cards that show their top rows and open the full list. */
@@ -136,6 +160,7 @@ export function Home() {
 
   return (
     <div className="space-y-3 px-3 pt-3 pb-6">
+      <NflBanner />
       <div className="flex items-center justify-between gap-3 px-1">
         <button onClick={() => open("games")} className="inline-flex items-center gap-1.5 text-xl text-ink" aria-label="Pick day and games">
           {sched.label} <ChevronDown size={16} className="text-ink-3" />
