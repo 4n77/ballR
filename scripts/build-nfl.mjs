@@ -21,6 +21,8 @@ const now = new Date();
 const SEASON = now.getUTCMonth() >= 2 ? now.getUTCFullYear() : now.getUTCFullYear() - 1;
 const SEASONS = [SEASON - 1, SEASON];
 const SKILL = new Set(["QB", "RB", "FB", "WR", "TE"]);
+/** Pass rushers, for sack props: linemen and linebackers, grouped. */
+const DEF_POS = { DE: "DL", DT: "DL", DL: "DL", NT: "DL", LB: "LB", OLB: "LB", MLB: "LB", ILB: "LB" };
 
 async function csv(url, optional = false) {
   for (let i = 0; i < 4; i++) {
@@ -111,14 +113,30 @@ const snapPct = new Map();
 for (const s of snaps) {
   const id = pfrToGsis.get(s.pfr_player_id);
   if (!id) continue;
-  snapPct.set(`${s.game_id}|${id}`, [Math.round(n0(s.offense_pct) * 100), n0(s.offense_snaps)]);
+  snapPct.set(`${s.game_id}|${id}`, [Math.round(n0(s.offense_pct) * 100), n0(s.offense_snaps), Math.round(n0(s.defense_pct) * 100), n0(s.defense_snaps)]);
 }
 
 // Rows: skill players with a touch, a target or snaps.
-const KEYS = ["snap", "snaps", "cmp", "att", "pyd", "ptd", "int", "sk", "car", "ryd", "rtd", "rec", "tgt", "recyd", "rectd", "fuml", "fpts", "airyd", "tshare"];
+const KEYS = ["snap", "snaps", "cmp", "att", "pyd", "ptd", "int", "sk", "car", "ryd", "rtd", "rec", "tgt", "recyd", "rectd", "fuml", "fpts", "airyd", "tshare", "dsk", "qbh", "tkl", "tfl"];
+// Defenders worth a sack prop: at least one sack or three quarterback hits across the two seasons.
+const rush = new Map();
+for (const s of stats) if (DEF_POS[s.position]) { const r = rush.get(s.player_id) ?? [0, 0]; r[0] += n0(s.def_sacks); r[1] += n0(s.def_qb_hits); rush.set(s.player_id, r); }
+const RUSHERS = new Set([...rush].filter(([, [sk, h]]) => sk >= 1 || h >= 3).map(([id]) => id));
 const players = {};
 const rows = [];
 for (const s of stats) {
+  const def = DEF_POS[s.position];
+  if (def) {
+    if (!RUSHERS.has(s.player_id)) continue;
+    const gi = gameIx.get(s.game_id);
+    if (gi == null) continue;
+    const sp = snapPct.get(`${s.game_id}|${s.player_id}`);
+    rows.push([gi, s.player_id, s.team, 0, sp?.[2] ?? null, sp?.[3] ?? null, ...Array(17).fill(0),
+      n0(s.def_sacks), n0(s.def_qb_hits), n0(s.def_tackles_solo) + n0(s.def_tackle_assists), n0(s.def_tackles_for_loss)]);
+    players[s.player_id] ??= [s.player_display_name || s.player_name, def, s.team, s.headshot_url || null, null, null];
+    players[s.player_id][2] = s.team;
+    continue;
+  }
   if (!SKILL.has(s.position)) continue;
   const gi = gameIx.get(s.game_id);
   if (gi == null) continue;
@@ -127,7 +145,7 @@ for (const s of stats) {
     sp?.[0] ?? null, sp?.[1] ?? null, n0(s.completions), n0(s.attempts), n0(s.passing_yards), n0(s.passing_tds), n0(s.passing_interceptions), n0(s.sacks_suffered),
     n0(s.carries), n0(s.rushing_yards), n0(s.rushing_tds), n0(s.receptions), n0(s.targets), n0(s.receiving_yards), n0(s.receiving_tds),
     n0(s.rushing_fumbles_lost) + n0(s.receiving_fumbles_lost) + n0(s.sack_fumbles_lost), Math.round(n0(s.fantasy_points_ppr) * 10) / 10,
-    n0(s.receiving_air_yards), Math.round(n0(s.target_share) * 1000) / 10,
+    n0(s.receiving_air_yards), Math.round(n0(s.target_share) * 1000) / 10, 0, 0, 0, 0,
   ];
   if (!v[3] && !v[8] && !v[12] && !(v[0] > 0)) continue;
   rows.push([gi, s.player_id, s.team, 0, ...v]);
@@ -142,7 +160,7 @@ for (const r of rows) {
   if (!byGameTeamPos.has(k)) byGameTeamPos.set(k, []);
   byGameTeamPos.get(k).push(r);
 }
-const STARTERS = { QB: 1, RB: 1, WR: 3, TE: 1 };
+const STARTERS = { QB: 1, RB: 1, WR: 3, TE: 1, DL: 4, LB: 3 };
 for (const [k, list] of byGameTeamPos) {
   const n = STARTERS[k.split("|")[2]] ?? 1;
   list.sort((a, b) => (b[5] ?? 0) - (a[5] ?? 0) || (b[7] + b[12] + b[16]) - (a[7] + a[12] + a[16]));
@@ -151,7 +169,7 @@ for (const [k, list] of byGameTeamPos) {
 
 // Current roster: team, jersey and status for this season's latest entry.
 for (const r of rosters.filter((x) => Number(x.season) === SEASON)) {
-  if (!SKILL.has(r.position)) continue;
+  if (!SKILL.has(r.position) && !(DEF_POS[r.position] && players[r.gsis_id])) continue;
   const p = (players[r.gsis_id] ??= [r.full_name, r.position, r.team, r.headshot_url || null, null, null]);
   p[2] = r.team; p[4] = num(r.jersey_number); p[5] = r.status || null; p[6] = num(r.height); p[7] = num(r.weight);
   if (!p[3] && r.headshot_url) p[3] = r.headshot_url;
@@ -160,7 +178,7 @@ for (const r of rosters.filter((x) => Number(x.season) === SEASON)) {
 // Injury report: each player's latest week this season.
 const inj = {};
 for (const r of injuries) {
-  if (!SKILL.has(r.position) || Number(r.season) !== SEASON) continue;
+  if ((!SKILL.has(r.position) && !players[r.gsis_id]) || Number(r.season) !== SEASON) continue;
   const w = Number(r.week);
   if (inj[r.gsis_id] && inj[r.gsis_id][3] > w) continue;
   inj[r.gsis_id] = [r.report_status || "", r.report_primary_injury || r.practice_primary_injury || "", r.practice_status || "", w];
@@ -169,7 +187,7 @@ for (const r of injuries) {
 // Each week's report, for who missed a past game and why: [status, injury].
 const injWeeks = {};
 for (const r of injuries) {
-  if (!SKILL.has(r.position) || Number(r.season) !== SEASON || !r.report_status) continue;
+  if ((!SKILL.has(r.position) && !players[r.gsis_id]) || Number(r.season) !== SEASON || !r.report_status) continue;
   (injWeeks[r.week] ??= {})[r.gsis_id] = [r.report_status, r.report_primary_injury || ""];
 }
 

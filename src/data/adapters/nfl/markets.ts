@@ -22,12 +22,17 @@ export const NFL_MARKETS: MarketDef[] = [
   { id: "fpts", label: "Fantasy Score (PPR)", short: "Fantasy", kind: "ou", primaryStat: "fpts", max: 60, value: (s) => g(s, "fpts") },
   { id: "tgt", label: "Targets", short: "Tgt", kind: "ou", primaryStat: "tgt", max: 18, noValue: true, value: (s) => g(s, "tgt") },
   { id: "sk", label: "Sacks Taken", short: "Sacked", kind: "ou", primaryStat: "sk", max: 8, noValue: true, value: (s) => g(s, "sk") },
+  // Defenders. A half sack (shared) counts as recording one.
+  { id: "dsk", label: "To Record a Sack", short: "Sack", kind: "yesno", primaryStat: "dsk", max: 0.5, value: (s) => (g(s, "dsk") > 0 ? 1 : 0) },
 ];
+/** Defensive groups: only the sack market applies. */
+export const NFL_DEF = new Set(["DL", "LB"]);
 export const NFL_MARKET_MAP = Object.fromEntries(NFL_MARKETS.map((m) => [m.id, m]));
 
 /** Which markets suit each position, given his averages. */
 export function nflEligible(marketId: string, pos: string, s: StatLine): boolean {
   const qb = pos === "QB";
+  if (NFL_DEF.has(pos)) return marketId === "dsk" && (s.dsk >= 0.12 || s.qbh >= 0.5);
   switch (marketId) {
     case "pyd": case "ptd": case "cmp": case "att": case "int": case "pry": case "sk": return qb && s.att >= 15;
     case "ryd": case "car": return qb ? s.car >= 3 : s.car >= 1.5;
@@ -46,6 +51,8 @@ export const POS_MARKETS: Record<string, string[]> = {
   RB: ["ryd", "car", "rry", "rec", "recyd", "atd", "td2", "fpts", "tgt"],
   WR: ["rec", "recyd", "tgt", "atd", "td2", "fpts", "ryd", "car"],
   TE: ["rec", "recyd", "tgt", "atd", "td2", "fpts"],
+  DL: ["dsk"],
+  LB: ["dsk"],
 };
 
 export const NFL_STATS: { key: string; label: string; long: string }[] = [
@@ -62,6 +69,10 @@ export const NFL_STATS: { key: string; label: string; long: string }[] = [
   { key: "recyd", label: "Rec Yds", long: "Receiving yards" },
   { key: "rectd", label: "Rec TD", long: "Receiving touchdowns" },
   { key: "fpts", label: "Fantasy", long: "Fantasy points (PPR)" },
+  { key: "dsk", label: "Sacks", long: "Sacks" },
+  { key: "qbh", label: "QB Hits", long: "Quarterback hits" },
+  { key: "tkl", label: "Tkl", long: "Tackles" },
+  { key: "tfl", label: "TFL", long: "Tackles for loss" },
   { key: "min", label: "Snap %", long: "Snap share" },
 ];
 /** The stats that matter for each position, for averages and rankings. */
@@ -70,6 +81,8 @@ export const POS_STATS: Record<string, string[]> = {
   RB: ["car", "ryd", "rtd", "tgt", "rec", "recyd", "rectd", "fpts", "min"],
   WR: ["tgt", "rec", "recyd", "rectd", "tshare", "airyd", "fpts", "min"],
   TE: ["tgt", "rec", "recyd", "rectd", "tshare", "fpts", "min"],
+  DL: ["dsk", "qbh", "tkl", "tfl", "min"],
+  LB: ["dsk", "qbh", "tkl", "tfl", "min"],
 };
 
 export const NFL_DVP_STATS: { key: string; label: string }[] = [
@@ -86,6 +99,8 @@ export const NFL_DVP_STATS: { key: string; label: string }[] = [
   { key: "rec", label: "REC" },
   { key: "recyd", label: "REC YD" },
   { key: "td", label: "TD" },
+  { key: "dsk", label: "SACKS" },
+  { key: "qbh", label: "QB HITS" },
 ];
 /** DvP columns worth showing for each group (QBs catch nothing; receivers rarely throw). */
 export const DVP_FOR: Record<string, string[]> = {
@@ -93,6 +108,8 @@ export const DVP_FOR: Record<string, string[]> = {
   RB: ["fpts", "ryd", "car", "tgt", "rec", "recyd", "td"],
   WR: ["fpts", "tgt", "rec", "recyd", "td"],
   TE: ["fpts", "tgt", "rec", "recyd", "td"],
+  DL: ["dsk", "qbh"],
+  LB: ["dsk", "qbh"],
   rb1: ["fpts", "ryd", "car", "tgt", "rec", "recyd", "td"],
   rb2: ["fpts", "ryd", "car", "tgt", "rec", "recyd", "td"],
   wr1: ["fpts", "tgt", "rec", "recyd", "td"],

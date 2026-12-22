@@ -16,6 +16,8 @@ export interface NextBar {
   card: ReactNode;
   /** Where the Def line would sit for this opponent, 0 bottom to 1 top. */
   defY?: number;
+  /** The defence line's height at the last game, so the line runs on to tonight's dot. */
+  defFrom?: number;
 }
 
 export interface ChartBar {
@@ -62,7 +64,7 @@ function axis(top: number) {
  * so the line sits exactly at its value. Green hit the side picked (over by default), red missed, grey landed on it.
  */
 export function BarChart({
-  bars, line, onLine, maxLine = Infinity, type = "bar", height = 200, avg, selected, onSelect, layers, compact, pick = "over", next,
+  bars, line, onLine, maxLine = Infinity, type = "bar", height = 200, avg, selected, onSelect, layers, compact, pick = "over", next, defAxis,
 }: {
   next?: NextBar;
   bars: ChartBar[]; // oldest first
@@ -77,6 +79,8 @@ export function BarChart({
   onSelect?: (i: number | null) => void;
   /** Extra SVG layers drawn over the plot, in a 0..n by 0..100 viewBox. */
   layers?: (max: number) => ReactNode;
+  /** A yellow scale on the right for the defence line: labels at the bottom, middle and top. */
+  defAxis?: [string, string, string];
   compact?: boolean;
   /** The side being bet: bars that hit it are green. */
   pick?: "over" | "under";
@@ -158,6 +162,7 @@ export function BarChart({
   }, [draggable]);
 
   const yAxisW = compact ? 0 : 28;
+  const defW = defAxis && !compact ? 34 : 0;
 
   return (
     <div ref={root} className="relative select-none">
@@ -322,6 +327,11 @@ export function BarChart({
                 >
                   <span className={cn("mt-1 leading-none text-ink-2", compact ? "text-[10px]" : "text-sm")}>?</span>
                 </span>
+                {next.defY != null && next.defFrom != null && (
+                  <svg aria-hidden className="pointer-events-none absolute top-0 z-[5] h-full overflow-visible" style={{ left: "-50%", width: "100%" }} viewBox="0 0 1 100" preserveAspectRatio="none">
+                    <line x1="0" x2="1" y1={97 - next.defFrom * 94} y2={97 - next.defY * 94} stroke="var(--yellow)" strokeWidth="2.5" strokeDasharray="5 4" vectorEffect="non-scaling-stroke" />
+                  </svg>
+                )}
                 {next.defY != null && (
                   <span aria-hidden className="absolute left-1/2 z-[6] h-2.5 w-2.5 -translate-x-1/2 translate-y-1/2 rounded-full border-2 border-bg" style={{ bottom: `${3 + next.defY * 94}%`, background: "var(--yellow)" }} />
                 )}
@@ -335,10 +345,17 @@ export function BarChart({
             </div>
           )}
         </div>
+              {defAxis && !compact && (
+          <div aria-hidden className="relative shrink-0 border-l-2 border-yellow/60" style={{ width: defW, height }}>
+            {defAxis.map((t, j) => (
+              <span key={j} className="absolute left-1 translate-y-1/2 text-[10px] leading-none text-yellow" style={{ bottom: `${3 + j * 47}%` }}><Num>{t}</Num></span>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* The line, kept in view while the bars scroll underneath. */}
-      <div className="pointer-events-none absolute top-0 z-20" style={{ left: yAxisW, right: next ? nextW : 0, height }}>
+      <div className="pointer-events-none absolute top-0 z-20" style={{ left: yAxisW, right: (next ? nextW : 0) + defW, height }}>
         <div className="absolute inset-x-0 border-t-2 border-accent" style={{ bottom: `${pct(line)}%`, marginBottom: -1 }}>
           {onLine ? (
             <LineHandle line={line} max={max} ceiling={maxLine} onLine={onLine} dragging={dragging} setDragging={setDragging} stepFrom={stepFrom} hits={hits} n={n} compact={compact} />

@@ -7,7 +7,7 @@ export const nflAdapter: SportAdapter = {
   sport: "nfl",
   markets: NFL_MARKETS,
   positions: data.NFL_POSITIONS,
-  positionNames: { QB: "quarterbacks", RB: "running backs", WR: "receivers", TE: "tight ends" },
+  positionNames: { QB: "quarterbacks", RB: "running backs", WR: "receivers", TE: "tight ends", DL: "defensive linemen", LB: "linebackers" },
   books: [],
   stats: NFL_STATS,
   dvpStats: NFL_DVP_STATS,

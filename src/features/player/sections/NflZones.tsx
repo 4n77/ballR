@@ -128,8 +128,8 @@ export function NflStatWebSection() {
               {axes.map((a) => (
                 <tr key={a.key} className="border-t border-line">
                   <td className="py-1.5 text-ink-2">{a.label}</td>
-                  <td className="text-center"><Num className="text-ink">{a.player.toFixed(1)}</Num> <Num className="text-[10px] text-ink-3">{`${Math.round(a.playerPct)}th`}</Num></td>
-                  <td className="text-center"><Num className="text-ink">{a.def.toFixed(1)}</Num> <Num className={cn("text-[10px]", a.defPct >= 66 ? "text-pos" : a.defPct <= 33 ? "text-neg" : "text-ink-3")}>{`${Math.round(a.defPct)}th`}</Num></td>
+                  <td className="text-center"><Num className="text-ink">{a.player.toFixed(1)}</Num> <Num className="text-[10px] text-ink-3">{ordinal(Math.round(a.playerPct))}</Num></td>
+                  <td className="text-center"><Num className="text-ink">{a.def.toFixed(1)}</Num> <Num className={cn("text-[10px]", a.defPct >= 66 ? "text-pos" : a.defPct <= 33 ? "text-neg" : "text-ink-3")}>{ordinal(Math.round(a.defPct))}</Num></td>
                 </tr>
               ))}
             </tbody>

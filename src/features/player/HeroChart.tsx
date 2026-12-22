@@ -119,7 +119,11 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
     const soft = (x: number) => (hi > lo ? (up ? (x - lo) / (hi - lo) : (hi - x) / (hi - lo)) : 0.5);
     const asc = rows.slice().sort((a, b) => soft(a.allowed) - soft(b.allowed)).map((r) => r.id);
     const byTeam = new Map(rows.map((r) => [r.id, { allowed: r.allowed, rank: asc.indexOf(r.id) + 1, y: soft(r.allowed) }]));
-    return { byTeam };
+    // The yellow scale on the right: toughest at the bottom, softest at the top.
+    const f = (x: number) => (metric?.fmt === "pct" ? `${x.toFixed(0)}%` : Math.abs(x) >= 100 ? x.toFixed(0) : x.toFixed(1));
+    const [bot, top] = up ? [lo, hi] : [hi, lo];
+    const axis: [string, string, string] = [f(bot), f((lo + hi) / 2), f(top)];
+    return { byTeam, axis };
   }, [dvp.data, market, metric]);
   const defOn = prefs.def && !yes && prefs.type !== "dist" && !!def;
   const groupName = adapter.positionNames[group] ?? ({ G: "guards", F: "forwards", C: "centres" } as Record<string, string>)[group] ?? `${group}s`;
@@ -328,7 +332,7 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
                 const val = market.value(g.stats);
                 return {
                   key: g.id, value: val, date: g.date, opp: v.teams[g.opp], home: g.home, outline: g.opp === v.data.opponent.id, ...ghostFor(market.id, g),
-                  title: `${shortDate(g.date, tz)} ${g.home ? "v" : "@"} ${v.teams[g.opp]?.abbr ?? ""}: ${val} ${market.short} in ${g.minutes}${ui.min.unit}${ui.min.unit === "%" ? " of snaps" : ""}${market.id === "rec" ? ` on ${g.stats.tgt ?? 0} targets` : market.id === "cmp" ? ` on ${g.stats.att ?? 0} attempts` : ""}`,
+                  title: `${shortDate(g.date, tz)} ${g.home ? "v" : "@"} ${v.teams[g.opp]?.abbr ?? ""}: ${val} ${market.short} in ${g.minutes}${ui.min.unit}${ui.min.unit === "%" ? " of snaps" : ""}${market.id === "rec" ? ` on ${g.stats.tgt ?? 0} targets` : market.id === "cmp" ? ` on ${g.stats.att ?? 0} attempts` : market.id === "dsk" ? `: ${g.stats.dsk ?? 0} sacks, ${g.stats.qbh ?? 0} QB hits` : ""}`,
                 };
               })}
               line={line}
@@ -339,7 +343,8 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
               avg={yes ? undefined : sum.avg}
               selected={sel}
               onSelect={setSel}
-              next={Date.parse(v.data.game.startsAt) > Date.now() - 4 * 3600e3 ? { opp: v.data.opponent, home: v.data.game.homeId === v.data.team.id, date: v.data.game.startsAt, card: <NextGameCard />, defY: defOn ? tonightDef?.y : undefined } : undefined}
+              next={Date.parse(v.data.game.startsAt) > Date.now() - 4 * 3600e3 ? { opp: v.data.opponent, home: v.data.game.homeId === v.data.team.id, date: v.data.game.startsAt, card: <NextGameCard />, defY: defOn ? tonightDef?.y : undefined, defFrom: defOn && chronological.length ? def?.byTeam.get(chronological[chronological.length - 1].opp)?.y ?? 0.5 : undefined } : undefined}
+              defAxis={defOn ? def?.axis : undefined}
               layers={overlayOn || defOn ? () => [...(defOn && def ? [
                 <polyline
                   key="def"

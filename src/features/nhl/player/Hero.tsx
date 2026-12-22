@@ -6,7 +6,7 @@ import { modelFor } from "../common";
 import { Link } from "react-router-dom";
 import { BarChart3, BedDouble, Layers, MapPin, Swords, Timer, Trophy, LineChart, Minus, Plus, RotateCcw, Shield, SlidersHorizontal, Sigma, X } from "lucide-react";
 import { Num, PANEL, Segmented } from "@/components/ui";
-import { ModelCells, chanceTone, type ModelCell } from "@/features/common/ModelCells";
+import { ModelCells, chanceTone, defAxisFrom, type ModelCell } from "@/features/common/ModelCells";
 import { TeamLogo } from "@/components/media";
 import { cn } from "@/lib/cn";
 import { formatLine, shortDate, signed, tipOff } from "@/lib/format";
@@ -257,7 +257,8 @@ export function Hero({ onOpenFilters }: { onOpenFilters: () => void }) {
               avg={sum.avg}
               selected={sel}
               onSelect={setSel}
-              next={v.next && v.nextOpp != null ? { opp: v.asTeam(v.nextOpp), home: v.next.h === v.team, date: new Date(v.next.t * 1000).toISOString(), card: <NextGameCard />, defY: defOn ? v.def(v.nextOpp)?.y : undefined } : undefined}
+              next={v.next && v.nextOpp != null ? { opp: v.asTeam(v.nextOpp), home: v.next.h === v.team, date: new Date(v.next.t * 1000).toISOString(), card: <NextGameCard />, defY: defOn ? v.def(v.nextOpp)?.y : undefined, defFrom: defOn && chronological.length ? v.def(chronological[chronological.length - 1].opp)?.y ?? 0.5 : undefined } : undefined}
+              defAxis={defOn ? defAxisFrom(chronological.map((g) => v.def(g.opp))) : undefined}
               layers={overlayOn || defOn ? () => [
                 ...(defOn ? [
                   <polyline

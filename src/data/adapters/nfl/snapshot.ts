@@ -17,7 +17,7 @@ import { fairOdds, lineProbs, modelLine, summarise, type GameRecord } from "@/st
 import { bySeason, side, verdict, type Impact, type ImpactGame, type MateShift } from "@/stats/impact";
 import { hitRates } from "../../derive";
 import { gradeFromRank, slugify } from "../nba/snapshot";
-import { DVP_FOR, NFL_DVP_STATS, NFL_MARKETS, NFL_MARKET_MAP, NFL_STATS, POS_STATS, nflEligible, scrimmageTds } from "./markets";
+import { DVP_FOR, NFL_DEF, NFL_DVP_STATS, NFL_MARKETS, NFL_MARKET_MAP, NFL_STATS, POS_STATS, nflEligible, scrimmageTds } from "./markets";
 
 /* ---------------------------------------------------------------- file format */
 
@@ -46,7 +46,7 @@ interface Raw {
 
 /* ---------------------------------------------------------------- world */
 
-export const NFL_POSITIONS = ["QB", "RB", "WR", "TE"];
+export const NFL_POSITIONS = ["QB", "RB", "WR", "TE", "DL", "LB"];
 export const NFL_POSITION_GROUPS = [{ key: "QB", label: "Quarterbacks" }, { key: "RB", label: "Running backs" }, { key: "WR", label: "Receivers" }, { key: "TE", label: "Tight ends" }];
 export const NFL_STYLE_GROUPS = [
   { key: "rb1", label: "Lead backs" }, { key: "rb2", label: "Other backs" },
@@ -195,7 +195,7 @@ function build(raw: Raw): World {
   const byTeamPos = new Map<string, { id: string; v: number }[]>();
   for (const p of Object.values(players)) {
     const log = (logs[p.id] ?? []).filter((g) => records[p.id]?.find((r) => r.date === g.date)?.teamId === p.teamId);
-    if (log.length < 2 || p.position === "QB") continue;
+    if (log.length < 2 || p.position === "QB" || NFL_DEF.has(p.position)) continue;
     const v = avg(log.map((g) => (p.position === "RB" ? g.stats.car : p.position === "WR" ? g.stats.tgt : g.stats.min)));
     const key = `${p.teamId}|${p.position}`;
     byTeamPos.set(key, [...(byTeamPos.get(key) ?? []), { id: p.id, v }]);
@@ -301,7 +301,7 @@ function leagueAllowed(w: World, by: DvpGroupBy, group: string, stat: string, wi
 
 /* ---------------------------------------------------------------- props */
 
-const STAT_KEYS = ["min", "snaps", "cmp", "att", "pyd", "ptd", "int", "sk", "car", "ryd", "rtd", "rec", "tgt", "recyd", "rectd", "fuml", "fpts", "airyd", "tshare", "td", "yds"];
+const STAT_KEYS = ["dsk", "qbh", "tkl", "tfl", "min", "snaps", "cmp", "att", "pyd", "ptd", "int", "sk", "car", "ryd", "rtd", "rec", "tgt", "recyd", "rectd", "fuml", "fpts", "airyd", "tshare", "td", "yds"];
 function averages(list: { stats: StatLine }[]): StatLine {
   return Object.fromEntries(STAT_KEYS.map((key) => [key, avg(list.map((g) => g.stats[key] ?? 0))]));
 }
@@ -349,8 +349,10 @@ function buildProps(w: World): Prop[] {
           const spreadSd = Math.max(0.8, sd(vals));
           if (yes) {
             // Touchdowns: a Poisson rate from his scoring, blended with how often he has done it.
-            const rate = (0.6 * avg(log.slice(0, 8).map((g) => g.stats.td)) + 0.4 * avg(log.map((g) => g.stats.td))) * matchup * scr;
-            const pPois = m.id === "atd" ? 1 - Math.exp(-rate) : 1 - Math.exp(-rate) * (1 + rate);
+            // Sacks: games with a sack, counted as events; touchdowns: scrimmage touchdowns.
+            const ev = (g: { stats: StatLine }) => (m.id === "dsk" ? (g.stats.dsk > 0 ? Math.max(1, g.stats.dsk) : 0) : g.stats.td);
+            const rate = (0.6 * avg(log.slice(0, 8).map(ev)) + 0.4 * avg(log.map(ev))) * matchup * scr;
+            const pPois = m.id === "atd" || m.id === "dsk" ? 1 - Math.exp(-rate) : 1 - Math.exp(-rate) * (1 + rate);
             const emp = (vals.filter((v) => v > 0).length + 1) / (vals.length + 2);
             pOver = 0.65 * pPois + 0.35 * emp;
             projection = pOver;
@@ -898,10 +900,11 @@ const NFL_FOR: Record<string, string[]> = {
   rtd: ["td", "ryd"],
   rectd: ["td", "recyd"],
   fpts: ["fpts", "td"],
+  dsk: ["dsk", "qbh"],
 };
 /** Plays their defence makes, not yards it gives up. */
 const DEF_MADE = new Set(["int", "sk"]);
-const NFL_LABEL: Record<string, string> = { pyd: "Passing yards", ptd: "Passing TDs", cmp: "Completions", att: "Pass attempts", int: "Interceptions", sk: "Sacks", ryd: "Rushing yards", car: "Carries", rec: "Receptions", recyd: "Receiving yards", tgt: "Targets", td: "Touchdowns", fpts: "Fantasy points" };
+const NFL_LABEL: Record<string, string> = { pyd: "Passing yards", ptd: "Passing TDs", cmp: "Completions", att: "Pass attempts", int: "Interceptions", sk: "Sacks", ryd: "Rushing yards", car: "Carries", rec: "Receptions", recyd: "Receiving yards", tgt: "Targets", td: "Touchdowns", fpts: "Fantasy points", dsk: "Sacks", qbh: "QB hits" };
 
 export async function getMatchupTable(pos: string, marketId: string): Promise<MatchupMetric[]> {
   const w = await world();
@@ -922,6 +925,7 @@ export async function getMatchupTable(pos: string, marketId: string): Promise<Ma
     const up = !(["int", "sk"].includes(k) && !stats.includes(k));
     out.push({ key: k, label: DEF_MADE.has(k) ? (k === "sk" ? "Sacks" : "INT") : `${NFL_LABEL[k] ?? k} allowed`, fmt: "dec", up, scope: "pos", values: Object.fromEntries(teams.map((t) => [t, allowedAvg(w, "pos", t, pos, k, "szn")])) });
   }
+  if (NFL_DEF.has(pos)) return out;
   // The game around it: points they allow, and how much their own offence scores.
   const per = (t: string, f: "pf" | "pa") => { const s = w.standings[t]; return s?.gp ? s[f] / s.gp : 0; };
   out.push({ key: "pa", label: "Points allowed", fmt: "dec", up: true, scope: "team", values: Object.fromEntries(teams.map((t) => [t, per(t, "pa")])) });
@@ -990,6 +994,8 @@ const WEB: Record<string, [string, string][]> = {
   TE: [["tgt", "Targets"], ["rec", "Receptions"], ["recyd", "Rec yards"], ["airyd", "Air yards"], ["yac", "Yards after catch"], ["rzt", "Red-zone targets"]],
   RB: [["car", "Carries"], ["ryd", "Rush yards"], ["rzc", "Red-zone carries"], ["tgt", "Targets"], ["recyd", "Rec yards"], ["td", "Touchdowns"]],
   QB: [["att", "Pass attempts"], ["cmp", "Completions"], ["pyd", "Pass yards"], ["ptd", "Pass TDs"], ["car", "Carries"], ["ryd", "Rush yards"]],
+  DL: [["dsk", "Sacks"], ["qbh", "QB hits"], ["tfl", "Tackles for loss"], ["tkl", "Tackles"]],
+  LB: [["dsk", "Sacks"], ["qbh", "QB hits"], ["tfl", "Tackles for loss"], ["tkl", "Tackles"]],
 };
 interface WebSums { games: number; s: Record<string, number> }
 const webCache = new WeakMap<World, { players: Record<string, WebSums>; defs: Record<string, Record<string, WebSums>> }>();
@@ -1012,7 +1018,7 @@ function webSums(w: World) {
       const pos = posKey(w, r.pid);
       const d = opp && pos ? ((defs[opp] ??= {})[pos] ??= { games: 0, s: {} }) : null;
       if (opp) (defGames[opp] ??= new Set()).add(gi);
-      for (const k of ["tgt", "rec", "recyd", "airyd", "car", "ryd", "att", "cmp", "pyd", "ptd"]) { add(p, k, r.stats[k] ?? 0); if (d) add(d, k, r.stats[k] ?? 0); }
+      for (const k of ["tgt", "rec", "recyd", "airyd", "car", "ryd", "att", "cmp", "pyd", "ptd", "dsk", "qbh", "tkl", "tfl", "min"]) { add(p, k, r.stats[k] ?? 0); if (d) add(d, k, r.stats[k] ?? 0); }
       const td = (r.stats.rtd ?? 0) + (r.stats.rectd ?? 0);
       add(p, "td", td); if (d) add(d, "td", td);
     }
@@ -1050,8 +1056,8 @@ export async function getStatWeb(pid: string, oppId: string): Promise<{ pos: str
   const me = players[pid];
   if (!me?.games) return null;
   // The pool: regulars at his position, so backups don't drag the scale down.
-  const lead = pos === "QB" ? "att" : pos === "RB" ? "car" : "tgt";
-  const floor = pos === "QB" ? 15 : pos === "RB" ? 6 : 3;
+  const lead = pos === "QB" ? "att" : pos === "RB" ? "car" : NFL_DEF.has(pos ?? "") ? "min" : "tgt";
+  const floor = pos === "QB" ? 15 : pos === "RB" ? 6 : NFL_DEF.has(pos ?? "") ? 40 : 3;
   const pool = Object.entries(players).filter(([id, p]) => posKey(w, id) === pos && p.games >= 3 && (p.s[lead] ?? 0) / p.games >= floor);
   const pct = (x: number, vals: number[]) => (vals.length > 1 ? (vals.filter((v) => v < x).length / (vals.length - 1)) * 100 : 50);
   const out: WebAxis[] = axes.map(([key, label]) => {

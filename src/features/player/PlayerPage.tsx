@@ -281,7 +281,7 @@ function Report({ data }: { data: PlayerDetail }) {
         <div className="min-h-[70vh] pt-3 pb-1">
           {tabs.filter((t) => visited.includes(t.value) || t.value === tab).map((t) => (
             <div key={t.value} hidden={t.value !== tab} role="tabpanel">
-              {t.value === "matchup" && <><VsOpponentSection />{adapter.sport === "nfl" && <><NflStatWebSection /><NflZonesSection /><NflUsageSection /></>}<MatchupSection data={data} /><AveragesCarousel data={data} market={market} /></>}
+              {t.value === "matchup" && <><VsOpponentSection />{adapter.sport === "nfl" && <><NflStatWebSection />{!["DL", "LB"].includes(player.position) && <><NflZonesSection /><NflUsageSection /></>}</>}<MatchupSection data={data} /><AveragesCarousel data={data} market={market} /></>}
               {t.value === "splits" && <Card><SplitsSection /></Card>}
               {t.value === "log" && <Card><GameLogSection /></Card>}
               {t.value === "teammates" && <Card><TeammatesSection /></Card>}
