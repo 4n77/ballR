@@ -9,9 +9,10 @@
  * - "Minutes" are offensive snap share in per cent.
  */
 import type {
-  Absence, BoxLine, BoxMissing, Defender, DepthChart, DepthPlayer, DepthPos, DvpGroupBy, DvpRow, DvpTeamRow, Game, GameBox, GameLogEntry, GameOdds,
+  Absence, BoxLine, BoxMissing, Defender, DepthChart, DepthPlayer, DepthPos, DvpGroupBy, DvpRow, DvpTeamRow, Game, GameBox, GameLogEntry, GameOdds, MatchupMetric, MatchupStat,
   InjuryReport, InjuryStatus, Player, PlayerDetail, Prop, RankingRow, SimilarRow, Slate, StatLine, Team, TeamContext, Trait,
 } from "../../types";
+import { statsFromTable } from "../../types";
 import { fairOdds, lineProbs, modelLine, summarise, type GameRecord } from "@/stats/engine";
 import { bySeason, side, verdict, type Impact, type ImpactGame, type MateShift } from "@/stats/impact";
 import { hitRates } from "../../derive";
@@ -831,4 +832,53 @@ export async function getTeamUsage(teamId: string, last: number | null): Promise
   }
   const rows = Object.values(by).filter((u) => u.tgt + u.car > 0 && w.players[u.id]).map((u) => ({ ...u, snap: u.gp ? u.snap / u.gp : 0, tgtShare: den[u.id]?.tgt ? u.tgt / den[u.id].tgt : 0, carShare: den[u.id]?.car ? u.car / den[u.id].car : 0 }));
   return { games: tg.length, tgt, car, rows };
+}
+
+/** Defence numbers that bear on each stat, most direct first. */
+const NFL_FOR: Record<string, string[]> = {
+  pyd: ["pyd", "cmp", "att", "ptd", "int", "sk"],
+  ptd: ["ptd", "pyd", "int"],
+  cmp: ["cmp", "att", "pyd", "int"],
+  att: ["att", "cmp", "sk"],
+  int: ["int", "sk", "att"],
+  sk: ["sk", "att"],
+  ryd: ["ryd", "car", "td"],
+  car: ["car", "ryd"],
+  rec: ["rec", "tgt", "recyd"],
+  recyd: ["recyd", "rec", "tgt", "td"],
+  tgt: ["tgt", "rec"],
+  rtd: ["td", "ryd"],
+  rectd: ["td", "recyd"],
+  fpts: ["fpts", "td"],
+};
+const NFL_LABEL: Record<string, string> = { pyd: "Passing yards", ptd: "Passing TDs", cmp: "Completions", att: "Pass attempts", int: "Interceptions", sk: "Sacks", ryd: "Rushing yards", car: "Carries", rec: "Receptions", recyd: "Receiving yards", tgt: "Targets", td: "Touchdowns", fpts: "Fantasy points" };
+
+export async function getMatchupTable(pos: string, marketId: string): Promise<MatchupMetric[]> {
+  const w = await world();
+  const m = NFL_MARKET_MAP[marketId];
+  if (!m) return [];
+  const comps = Object.keys(NFL_FOR).filter((k) => m.value({ [k]: 1 }) > 0);
+  const stats = comps.length ? comps : [m.primaryStat];
+  const teams = Object.keys(w.allowed.pos).filter((t) => w.teams[t]);
+  const seen = new Set<string>();
+  const out: MatchupMetric[] = [];
+  const lists = stats.map((s) => NFL_FOR[s] ?? [s]);
+  const depth = Math.max(0, ...lists.map((l) => l.length));
+  for (let i = 0; i < depth; i++) for (const l of lists) {
+    const k = l[i];
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    // Sacks and interceptions hurt a quarterback's yards; for their own markets more is the over.
+    const up = !(["int", "sk"].includes(k) && !stats.includes(k));
+    out.push({ key: k, label: `${NFL_LABEL[k] ?? k} allowed`, fmt: "dec", up, scope: "pos", values: Object.fromEntries(teams.map((t) => [t, allowedAvg(w, "pos", t, pos, k, "szn")])) });
+  }
+  // The game around it: points they allow, and how much their own offence scores.
+  const per = (t: string, f: "pf" | "pa") => { const s = w.standings[t]; return s?.gp ? s[f] / s.gp : 0; };
+  out.push({ key: "pa", label: "Points allowed", fmt: "dec", up: true, scope: "team", values: Object.fromEntries(teams.map((t) => [t, per(t, "pa")])) });
+  out.push({ key: "pf", label: "Their scoring", fmt: "dec", up: true, scope: "them", values: Object.fromEntries(teams.map((t) => [t, per(t, "pf")])) });
+  return out;
+}
+
+export async function getMatchupStats(oppId: string, pos: string, marketId: string): Promise<MatchupStat[]> {
+  return statsFromTable(oppId, await getMatchupTable(pos, marketId));
 }

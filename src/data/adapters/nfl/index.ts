@@ -26,6 +26,8 @@ export const nflAdapter: SportAdapter = {
   getDefenseVsPosition: data.getDvp,
   getDefenseWindow: data.getDvpWindow,
   getDvpTable: data.getDvpTable,
+  getMatchupStats: data.getMatchupStats,
+    getMatchupTable: data.getMatchupTable,
   getDefenders: data.getDefenders,
   getPlayedGameIds: data.getPlayedGameIds,
   getSimilar: data.getSimilar,

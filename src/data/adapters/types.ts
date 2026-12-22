@@ -1,7 +1,7 @@
 import type { Impact } from "@/stats/impact";
 import type {
   GameBox,
-  Absence, Bookmaker, ShotData, InjuryReport, InjuryHistory, Defender, DepthChart, DvpGroupBy, DvpRow, DvpTeamRow, GameOdds, MarketDef, PlayerDetail, RankingRow, SimilarRow, Slate, SportId, TeamContext, Trait,
+  Absence, Bookmaker, ShotData, InjuryReport, InjuryHistory, Defender, DepthChart, DvpGroupBy, DvpRow, DvpTeamRow, MatchupMetric, MatchupStat, GameOdds, MarketDef, PlayerDetail, RankingRow, SimilarRow, Slate, SportId, TeamContext, Trait,
 } from "../types";
 
 /**
@@ -42,6 +42,10 @@ export interface SportAdapter {
   getDefenseVsPosition(teamId: string, position: string): Promise<DvpRow[]>;
   getDefenseWindow(teamId: string, group: string, window: "szn" | "l10" | "l5", by?: DvpGroupBy): Promise<Record<string, number>>;
   getDvpTable(by: DvpGroupBy, group: string, window: "szn" | "l10" | "l5"): Promise<DvpTeamRow[]>;
+  /** The opponent numbers that bear on one market, most direct first. */
+  getMatchupStats?(oppId: string, pos: string, marketId: string): Promise<MatchupStat[]>;
+  /** The same numbers for every team, for drawing the defence line. */
+  getMatchupTable?(pos: string, marketId: string): Promise<MatchupMetric[]>;
   getDefenders(playerId: string, opponentId: string): Promise<Defender[]>;
   /** Game ids in which a player took the floor. */
   getPlayedGameIds(playerId: string): Promise<Set<string>>;

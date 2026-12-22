@@ -36,6 +36,8 @@ function basketball(league: BasketLeague): SportAdapter {
     getDefenseVsPosition: L(data.getDvp),
     getDefenseWindow: L(data.getDvpWindow),
     getDvpTable: L(data.getDvpTable),
+    getMatchupStats: L(data.getMatchupStats),
+    getMatchupTable: L(data.getMatchupTable),
     getDefenders: L(data.getDefenders),
     getPlayedGameIds: L(data.getPlayedGameIds),
     getSimilar: L(data.getSimilar),

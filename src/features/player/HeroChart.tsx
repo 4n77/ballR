@@ -1,7 +1,7 @@
 import { leagueTeams, r30 } from "@/components/ui";
 import type { ReactNode } from "react";
 import { useMemo, useRef, useState } from "react";
-import { BarChart3, BedDouble, MapPin, Swords, Timer, Trophy, Bookmark, BookmarkCheck, Layers, LineChart, Minus, Plus, RotateCcw, Shield, SlidersHorizontal, Sigma, X } from "lucide-react";
+import { ChevronDown, BarChart3, BedDouble, MapPin, Swords, Timer, Trophy, Bookmark, BookmarkCheck, Layers, LineChart, Minus, Plus, RotateCcw, Shield, SlidersHorizontal, Sigma, X } from "lucide-react";
 import { Num, PANEL, Segmented, StrengthTag, strengthFromRank } from "@/components/ui";
 import { useAdapter, useAsync } from "@/data/hooks";
 import { ordinal } from "@/lib/format";
@@ -86,23 +86,34 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
   const adapter = useAdapter();
   const pos0 = v.data.player.position;
   const group = v.sport === "nfl" ? pos0 : ["G", "F", "C"].includes(pos0[0]) ? pos0[0] : "G";
-  const dvp = useAsync(() => (prefs.def && !yes ? adapter.getDvpTable("pos", group, "szn") : Promise.resolve(null)), [prefs.def, yes, group, adapter.sport]);
+  // The market's own "allowed" numbers when the sport has them (rebounds allowed, 3PA allowed...), else the DvP table.
+  const table = useAsync(() => (prefs.def && !yes && adapter.getMatchupTable ? adapter.getMatchupTable(pos0, market.id) : Promise.resolve(null)), [prefs.def, yes, pos0, market.id, adapter.sport]);
+  const [defPick, setDefPick] = useState<string | null>(null);
+  const metric = table.data?.find((m) => m.key === defPick) ?? table.data?.[0] ?? null;
+  const dvp = useAsync(() => (prefs.def && !yes && !adapter.getMatchupTable ? adapter.getDvpTable("pos", group, "szn") : Promise.resolve(null)), [prefs.def, yes, group, adapter.sport]);
   const def = useMemo(() => {
-    if (!dvp.data?.length) return null;
-    const rows = dvp.data.map((r) => {
-      const x = market.value(Object.fromEntries(Object.entries(r.stats).map(([k, s]) => [k, s.allowed])));
-      return { id: r.teamId, allowed: Number.isFinite(x) ? x : 0 };
-    });
-    const lg = rows.reduce((a, r) => a + r.allowed, 0) / rows.length;
-    if (!lg) return null;
-    const asc = rows.slice().sort((a, b) => a.allowed - b.allowed).map((r) => r.id);
-    // Height on the chart: the toughest defence sits at the bottom, the softest at the top, and
-    // everyone else in between by how much they actually allow.
+    let rows: { id: string; allowed: number }[];
+    let up = true;
+    if (metric) {
+      rows = Object.entries(metric.values).map(([id, x]) => ({ id, allowed: x }));
+      up = metric.up;
+    } else {
+      if (!dvp.data?.length) return null;
+      rows = dvp.data.map((r) => {
+        const x = market.value(Object.fromEntries(Object.entries(r.stats).map(([k, s]) => [k, s.allowed])));
+        return { id: r.teamId, allowed: Number.isFinite(x) ? x : 0 };
+      });
+    }
+    if (!rows.length) return null;
+    // Height on the chart: the toughest spot for the over sits at the bottom, the softest at the top,
+    // everyone else in between by the actual number. Rank 1 is the toughest.
     const lo = Math.min(...rows.map((r) => r.allowed));
     const hi = Math.max(...rows.map((r) => r.allowed));
-    const byTeam = new Map(rows.map((r) => [r.id, { allowed: r.allowed, rank: asc.indexOf(r.id) + 1, y: hi > lo ? (r.allowed - lo) / (hi - lo) : 0.5 }]));
+    const soft = (x: number) => (hi > lo ? (up ? (x - lo) / (hi - lo) : (hi - x) / (hi - lo)) : 0.5);
+    const asc = rows.slice().sort((a, b) => soft(a.allowed) - soft(b.allowed)).map((r) => r.id);
+    const byTeam = new Map(rows.map((r) => [r.id, { allowed: r.allowed, rank: asc.indexOf(r.id) + 1, y: soft(r.allowed) }]));
     return { byTeam };
-  }, [dvp.data, market]);
+  }, [dvp.data, market, metric]);
   const defOn = prefs.def && !yes && prefs.type !== "dist" && !!def;
   const groupName = adapter.positionNames[group] ?? ({ G: "guards", F: "forwards", C: "centres" } as Record<string, string>)[group] ?? `${group}s`;
   const tonightDef = def?.byTeam.get(v.data.opponent.id);
@@ -178,8 +189,17 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
                 aria-label="Show opponents' defence on the chart"
                 className={cn("inline-flex h-8 items-center gap-1 rounded-[6px] border px-2 text-xs transition-colors", prefs.def ? "border-yellow bg-yellow-soft text-yellow" : "border-line-2 text-ink-2 hover:text-ink")}
               >
-                <Shield size={13} /> <span className="hidden min-[400px]:inline">Def</span>
+                <Shield size={13} /> {!(prefs.def && (table.data?.length ?? 0) > 1) && <span className="hidden max-w-40 truncate min-[400px]:inline">{prefs.def && metric ? metric.label : `${market.short} allowed`}</span>}
               </button>
+            )}
+            {!yes && prefs.type !== "dist" && prefs.def && (table.data?.length ?? 0) > 1 && (
+              <label className="relative inline-flex h-8 items-center rounded-[6px] border border-yellow/60 text-xs text-yellow">
+                <span className="sr-only">Defence line stat</span>
+                <select value={metric?.key ?? ""} onChange={(e) => setDefPick(e.target.value)} className="h-full w-7 cursor-pointer appearance-none bg-transparent pl-1 text-transparent outline-none sm:w-auto sm:max-w-44 sm:pr-6 sm:pl-2 sm:text-yellow">
+                  {table.data!.map((m) => <option key={m.key} value={m.key} className="bg-card text-ink">{m.label}{m.scope === "them" ? "" : m.scope === "team" ? " (team)" : ""}</option>)}
+                </select>
+                <ChevronDown size={13} className="pointer-events-none absolute right-1.5" />
+              </label>
             )}
             <button
               onClick={() => setOptions(!options)}
@@ -346,8 +366,9 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
             <p className="mt-2 flex items-start gap-2 text-[11px] leading-snug text-ink-3">
               <span aria-hidden className="mt-1.5 h-0.5 w-4 shrink-0 rounded-full bg-yellow" />
               <span>
-                Def: what each opponent allows {groupName} in {market.short}. Bottom is the toughest defence, top the softest.
-                {tonightDef ? <> {v.data.opponent.abbr} allows <Num className="text-ink-2">{tonightDef.allowed.toFixed(1)}</Num> a game, <span className="text-ink-2">{rankWords(tonightDef.rank, def.byTeam.size)}</span>.</> : null}
+                {metric ? <>Def: each opponent's <span className="text-ink-2">{metric.label.toLowerCase()}</span>{metric.scope === "pos" ? ` (${groupName})` : metric.scope === "team" ? " (whole team)" : ""}, per game this season. Bottom is the toughest spot for the over, top the softest.</>
+                  : <>Def: what each opponent allows {groupName} in {market.short}. Bottom is the toughest defence, top the softest.</>}
+                {tonightDef ? <> {v.data.opponent.abbr}: <Num className="text-ink-2">{metric?.fmt === "pct" ? `${tonightDef.allowed.toFixed(1)}%` : tonightDef.allowed.toFixed(1)}</Num>, <span className="text-ink-2">{rankWords(tonightDef.rank, def.byTeam.size)}</span>.</> : null}
               </span>
             </p>
           )}

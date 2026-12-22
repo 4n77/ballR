@@ -11,9 +11,10 @@ import { bySeason, side, verdict, type Impact, type ImpactGame, type MateShift }
  * - Positions come as G, F or C only.
  */
 import type {
-  Absence, BoxLine, BoxMissing, Defender, GameBox, InjuryHistory, InjuryStint, DepthChart, DepthPlayer, DepthPos, DvpGroupBy, DvpRow, DvpTeamRow, Game, GameLogEntry, GameOdds, Grade, Movement, Player,
+  Absence, BoxLine, BoxMissing, Defender, GameBox, InjuryHistory, InjuryStint, DepthChart, DepthPlayer, DepthPos, DvpGroupBy, DvpRow, DvpTeamRow, Game, GameLogEntry, MatchupMetric, MatchupStat, GameOdds, Grade, Movement, Player,
   PlayerDetail, Prop, RankingRow, SimilarRow, Slate, StatLine, Team, TeamContext, Trait,
 } from "../../types";
+import { statsFromTable } from "../../types";
 import { fairOdds, lineProbs, modelLine, summarise, yesProbs, type GameRecord } from "@/stats/engine";
 import { NBA_MARKETS, NBA_MARKET_MAP, NBA_STATS, DVP_STATS } from "./markets";
 import { NBA_TEAMS, TEAM_TZ, VENUES, headshotUrl } from "./teams";
@@ -1157,4 +1158,124 @@ export async function getGameOdds(gameId: string): Promise<GameOdds | null> {
     total: o?.total ? { line: o.total.line, prices: pick(o.total.sel, o.total.prices, ["OVER", "UNDER"]).map((x) => ({ book: x.book, over: x.a[0], moveOver: x.a[1], under: x.b[0], moveUnder: x.b[1] })) } : null,
     prediction: u.pred ? { home: u.pred.home, away: u.pred.away, confidence: u.pred.confidence } : null,
   };
+}
+
+/* ------------------------------------------------------------------ matchup numbers per market */
+
+interface TeamSums { games: number; opp: StatLine; own: StatLine; pos: Record<string, StatLine> }
+const sumsCache = new WeakMap<World, Record<string, TeamSums>>();
+/** Season totals per team: what opponents put up against them (all and by position) and their own box. */
+function teamSums(w: World): Record<string, TeamSums> {
+  const hit = sumsCache.get(w);
+  if (hit) return hit;
+  const out: Record<string, TeamSums> = {};
+  const add = (into: StatLine, s: StatLine) => { for (const k of STAT_KEYS) into[k] = (into[k] ?? 0) + (s[k] ?? 0); };
+  for (const [team, list] of Object.entries(w.teamGamesNow)) {
+    const t: TeamSums = { games: 0, opp: {}, own: {}, pos: { G: {}, F: {}, C: {} } };
+    for (const g of list) {
+      const rows = w.rowsByGame.get(g.gi);
+      if (!rows?.length) continue;
+      t.games++;
+      for (const r of rows) {
+        if (r.team === team) add(t.own, r.stats);
+        else { add(t.opp, r.stats); add(t.pos[w.players[r.pid]?.position ?? "F"] ??= {}, r.stats); }
+      }
+    }
+    out[team] = t;
+  }
+  sumsCache.set(w, out);
+  return out;
+}
+
+type Metric = { key: string; label: string; scope: MatchupStat["scope"]; fmt?: "pct"; /** Higher helps the over. */ up: boolean; get: (t: TeamSums, pos: string) => number | null };
+const per = (k: string) => (t: TeamSums) => (t.games ? (t.opp[k] ?? 0) / t.games : null);
+const perPos = (k: string) => (t: TeamSums, pos: string) => (t.games ? (t.pos[pos]?.[k] ?? 0) / t.games : null);
+const own = (k: string) => (t: TeamSums) => (t.games ? (t.own[k] ?? 0) / t.games : null);
+const ratio = (src: "opp" | "own", a: string, b: string) => (t: TeamSums) => ((t[src][b] ?? 0) ? (t[src][a] ?? 0) / t[src][b] : null);
+const posRatio = (a: string, b: string) => (t: TeamSums, pos: string) => ((t.pos[pos]?.[b] ?? 0) ? t.pos[pos][a] / t.pos[pos][b] : null);
+const sub = (f: (t: TeamSums, pos: string) => number | null, g: (t: TeamSums, pos: string) => number | null) => (t: TeamSums, pos: string) => { const x = f(t, pos), y = g(t, pos); return x == null || y == null ? null : x - y; };
+
+const M: Record<string, Metric> = {
+  posPts: { key: "posPts", label: "Points allowed to his position", scope: "pos", up: true, get: perPos("pts") },
+  teamPts: { key: "teamPts", label: "Points allowed", scope: "team", up: true, get: per("pts") },
+  oppFg: { key: "oppFg", label: "FG% allowed", scope: "team", fmt: "pct", up: true, get: ratio("opp", "fgm", "fga") },
+  posFg: { key: "posFg", label: "FG% allowed to his position", scope: "pos", fmt: "pct", up: true, get: posRatio("fgm", "fga") },
+  oppFta: { key: "oppFta", label: "FTA allowed", scope: "team", up: true, get: per("fta") },
+  posFta: { key: "posFta", label: "FTA allowed to his position", scope: "pos", up: true, get: perPos("fta") },
+  posReb: { key: "posReb", label: "Rebounds allowed to his position", scope: "pos", up: true, get: perPos("reb") },
+  posOreb: { key: "posOreb", label: "Off rebounds allowed to his position", scope: "pos", up: true, get: perPos("oreb") },
+  posDreb: { key: "posDreb", label: "Def rebounds allowed to his position", scope: "pos", up: true, get: sub(perPos("reb"), perPos("oreb")) },
+  teamReb: { key: "teamReb", label: "Rebounds allowed", scope: "team", up: true, get: per("reb") },
+  teamOreb: { key: "teamOreb", label: "Off rebounds allowed", scope: "team", up: true, get: per("oreb") },
+  teamDreb: { key: "teamDreb", label: "Def rebounds allowed", scope: "team", up: true, get: sub(per("reb"), per("oreb")) },
+  theirMiss: { key: "theirMiss", label: "Their missed shots", scope: "them", up: true, get: (t) => (t.games ? ((t.own.fga ?? 0) - (t.own.fgm ?? 0)) / t.games : null) },
+  theirFg: { key: "theirFg", label: "Their own FG%", scope: "them", fmt: "pct", up: false, get: ratio("own", "fgm", "fga") },
+  theirReb: { key: "theirReb", label: "Their own rebounds", scope: "them", up: false, get: own("reb") },
+  theirOreb: { key: "theirOreb", label: "Their offensive rebounds", scope: "them", up: false, get: own("oreb") },
+  posAst: { key: "posAst", label: "Assists allowed to his position", scope: "pos", up: true, get: perPos("ast") },
+  teamAst: { key: "teamAst", label: "Assists allowed", scope: "team", up: true, get: per("ast") },
+  oppFgm: { key: "oppFgm", label: "Made shots allowed", scope: "team", up: true, get: per("fgm") },
+  forced: { key: "forced", label: "Turnovers they force", scope: "team", up: false, get: per("tov") },
+  theirStl: { key: "theirStl", label: "Their steals", scope: "them", up: false, get: own("stl") },
+  posTov: { key: "posTov", label: "Turnovers forced from his position", scope: "pos", up: true, get: perPos("tov") },
+  theirStlUp: { key: "theirStlUp", label: "Their steals", scope: "them", up: true, get: own("stl") },
+  forcedUp: { key: "forcedUp", label: "Turnovers they force", scope: "team", up: true, get: per("tov") },
+  posFg3m: { key: "posFg3m", label: "3PM allowed to his position", scope: "pos", up: true, get: perPos("fg3m") },
+  posFg3a: { key: "posFg3a", label: "3PA allowed to his position", scope: "pos", up: true, get: perPos("fg3a") },
+  posFg3p: { key: "posFg3p", label: "3P% allowed to his position", scope: "pos", fmt: "pct", up: true, get: posRatio("fg3m", "fg3a") },
+  teamFg3m: { key: "teamFg3m", label: "3PM allowed", scope: "team", up: true, get: per("fg3m") },
+  teamFg3a: { key: "teamFg3a", label: "3PA allowed", scope: "team", up: true, get: per("fg3a") },
+  teamFg3p: { key: "teamFg3p", label: "3P% allowed", scope: "team", fmt: "pct", up: true, get: ratio("opp", "fg3m", "fg3a") },
+  posStl: { key: "posStl", label: "Steals by his position against them", scope: "pos", up: true, get: perPos("stl") },
+  theirTov: { key: "theirTov", label: "Their turnovers", scope: "them", up: true, get: own("tov") },
+  posBlk: { key: "posBlk", label: "Blocks by his position against them", scope: "pos", up: true, get: perPos("blk") },
+  theirFga: { key: "theirFga", label: "Their shot attempts", scope: "them", up: true, get: own("fga") },
+  theirFta: { key: "theirFta", label: "Their FTA drawn", scope: "them", up: true, get: own("fta") },
+  posPf: { key: "posPf", label: "Fouls by his position against them", scope: "pos", up: true, get: perPos("pf") },
+  theirPf: { key: "theirPf", label: "Their fouls", scope: "them", up: true, get: own("pf") },
+};
+
+/** Opponent numbers for each stat, most direct first. */
+const FOR_STAT: Record<string, string[]> = {
+  pts: ["posPts", "teamPts", "posFg", "oppFg", "teamFg3m", "posFta", "oppFta"],
+  reb: ["posReb", "posDreb", "posOreb", "teamReb", "teamDreb", "teamOreb", "theirMiss", "theirFg", "theirReb", "theirOreb"],
+  ast: ["posAst", "teamAst", "oppFgm", "oppFg", "forced", "theirStl"],
+  fg3m: ["posFg3m", "posFg3a", "posFg3p", "teamFg3m", "teamFg3a", "teamFg3p"],
+  stl: ["posStl", "theirTov"],
+  blk: ["posBlk", "theirFga"],
+  tov: ["posTov", "forcedUp", "theirStlUp"],
+  pf: ["posPf", "theirFta"],
+  fta: ["posFta", "oppFta", "theirPf"],
+  ftm: ["posFta", "oppFta", "theirPf"],
+  fgm: ["posFg", "oppFg", "oppFgm"],
+};
+
+/** Every opponent number that bears on a market, with each team's value. Higher "up" values help the over. */
+export async function getMatchupTable(pos: string, marketId: string): Promise<MatchupMetric[]> {
+  const w = await world();
+  const m = NBA_MARKET_MAP[marketId];
+  if (!m) return [];
+  const comps = Object.keys(FOR_STAT).filter((k) => m.value({ [k]: 1 }) > 0);
+  const stats = comps.length ? comps : [m.primaryStat];
+  const sums = teamSums(w);
+  const teams = Object.keys(sums).filter((t) => sums[t].games && w.teams[t]);
+  const seen = new Set<string>();
+  const out: MatchupMetric[] = [];
+  // Interleave so a combo market shows each part's best numbers before the rest.
+  const lists = stats.map((s) => FOR_STAT[s] ?? []);
+  const depth = Math.max(0, ...lists.map((l) => l.length));
+  for (let i = 0; i < depth; i++) for (const l of lists) {
+    const k = l[i];
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    const metric = M[k];
+    const values: Record<string, number> = {};
+    for (const t of teams) { const x = metric.get(sums[t], pos); if (x != null) values[t] = metric.fmt === "pct" ? x * 100 : x; }
+    out.push({ key: k, label: metric.label.replace(" to his position", "").replace(/ against them$/, ""), fmt: metric.fmt === "pct" ? "pct" : "dec", up: metric.up, scope: metric.scope, values });
+  }
+  return out.slice(0, 12);
+}
+
+export async function getMatchupStats(oppId: string, pos: string, marketId: string): Promise<MatchupStat[]> {
+  return statsFromTable(oppId, await getMatchupTable(pos, marketId));
 }

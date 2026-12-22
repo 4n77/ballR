@@ -270,6 +270,41 @@ export interface PlayerDetail {
 
 export type DvpGroupBy = "pos" | "style";
 
+/** One opponent number for every team, for a market. */
+export interface MatchupMetric {
+  key: string;
+  label: string;
+  fmt: "dec" | "pct";
+  /** Higher helps the over. */
+  up: boolean;
+  scope: "pos" | "team" | "them";
+  values: Record<string, number>;
+}
+
+/** Rank one team on each metric: 1 is the toughest spot for the over. */
+export function statsFromTable(teamId: string, table: MatchupMetric[]): MatchupStat[] {
+  return table.flatMap((m) => {
+    const mine = m.values[teamId];
+    if (mine == null) return [];
+    const vals = Object.values(m.values);
+    const rank = vals.filter((x) => (m.up ? x < mine : x > mine)).length + 1;
+    return [{ key: m.key, label: m.label, value: mine, fmt: m.fmt, rank, n: vals.length, scope: m.scope }];
+  });
+}
+
+/** One opponent number that bears on a market, ranked so 1 is the worst spot for the over. */
+export interface MatchupStat {
+  key: string;
+  label: string;
+  value: number;
+  fmt: "dec" | "pct";
+  /** 1 is the toughest spot for the over, n the softest. */
+  rank: number;
+  n: number;
+  /** pos: allowed to his position; team: allowed to everyone; them: their own play. */
+  scope: "pos" | "team" | "them";
+}
+
 export interface DvpTeamRow {
   teamId: string;
   games: number;

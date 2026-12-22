@@ -102,7 +102,7 @@ export function BarChart({
     return () => ro.disconnect();
   }, []);
   const col = width && n ? width / (n + (next ? 1 : 0)) : 40;
-  const nextW = Math.min(64, Math.max(compact ? 14 : 22, col));
+  const nextW = col;
   const [nextOpen, setNextOpen] = useState(false);
   const valueSize = compact ? (col >= 14 ? 9 : 0) : col >= 24 ? 13 : col >= 15 ? 10 : 0;
   const every = Math.max(1, Math.ceil((compact ? 22 : 40) / col));
@@ -311,7 +311,7 @@ export function BarChart({
             <div className="group/next relative shrink-0" style={{ width: nextW }} onMouseEnter={() => setNextOpen(true)} onMouseLeave={() => setNextOpen(false)}>
               <button type="button" aria-label="Next game details" aria-expanded={nextOpen} onClick={() => setNextOpen((o) => !o)} className="relative block w-full" style={{ height }}>
                 <span
-                  className={cn("absolute bottom-0 left-1/2 flex -translate-x-1/2 items-start justify-center rounded-t-[5px] border-2 border-b-0 border-dashed border-ink-3 transition-colors group-hover/next:border-accent", compact ? "w-[calc(100%-4px)]" : "w-[calc(100%-6px)]", nextOpen && "border-accent")}
+                  className={cn("absolute bottom-0 left-1/2 flex -translate-x-1/2 items-start justify-center rounded-t-[5px] border-2 border-b-0 border-dashed border-ink-3 transition-colors group-hover/next:border-accent", compact ? "w-[calc(100%-4px)] max-w-[40px]" : "w-[calc(100%-3px)] max-w-[56px] sm:w-[calc(100%-8px)]", nextOpen && "border-accent")}
                   style={{ height: `${Math.max(pct(line), 12)}%` }}
                 >
                   <span className={cn("mt-1 leading-none text-ink-2", compact ? "text-[10px]" : "text-sm")}>?</span>

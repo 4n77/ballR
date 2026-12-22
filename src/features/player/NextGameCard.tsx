@@ -30,6 +30,7 @@ export function NextGameCard() {
   const n = leagueTeams;
 
   const dvp = useAsync(() => adapter.getDefenseVsPosition(opp.id, pos), [opp.id, pos, adapter.sport]);
+  const rel = useAsync(() => adapter.getMatchupStats?.(opp.id, pos, market.id) ?? Promise.resolve(null), [opp.id, pos, market.id, adapter.sport]);
   const ctx = useAsync(() => adapter.getTeamContext(opp.id, data.game.startsAt), [opp.id, adapter.sport]);
   const odds = useAsync(() => adapter.getGameOdds(data.game.id), [data.game.id, adapter.sport]);
 
@@ -77,10 +78,37 @@ export function NextGameCard() {
 
       <div className="px-3 py-2">
         <div className="mb-1 flex items-center justify-between text-[10px] text-ink-3 uppercase">
-          <span>{opp.abbr} v {posName}</span>
+          <span>{opp.abbr} and {market.label.toLowerCase()}</span>
           <span className="shrink-0 normal-case">#1 toughest</span>
         </div>
-        {!dvp.data ? <div className="h-24 animate-pulse rounded bg-card-2" /> : (
+        {!rel.data && !dvp.data ? <div className="h-24 animate-pulse rounded bg-card-2" /> : rel.data?.length ? (
+          <>
+            {(["pos", "team", "them"] as const).map((sc) => {
+              const list = rel.data!.filter((r) => r.scope === sc);
+              if (!list.length) return null;
+              return (
+                <div key={sc} className="mt-1 first:mt-0">
+                  <div className="px-1 text-[9px] tracking-wide text-ink-3 uppercase">{sc === "pos" ? `Against ${posName}` : sc === "team" ? "Against everyone" : `${opp.abbr}'s own game`}</div>
+                  <ul className="space-y-0.5">
+                    {list.map((r, i) => (
+                      <li key={r.key} className={cn("flex items-center gap-2 rounded px-1 py-0.5", sc === "pos" && i === 0 && "bg-card-2")}>
+                        <span className={cn("min-w-0 flex-1 truncate", sc === "pos" && i === 0 ? "text-ink" : "text-ink-2")}>{r.label.replace(" to his position", "").replace(/ against them$/, "")}</span>
+                        <Num className="w-11 text-right text-ink-2">{r.fmt === "pct" ? `${r.value.toFixed(1)}%` : r.value.toFixed(1)}</Num>
+                        <RankChip rank={r.rank} n={r.n} />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
+            {!nfl && ctx.data && (
+              <div className="mt-1 flex items-center gap-2 border-t border-line px-1 pt-1">
+                <span className="min-w-0 flex-1 truncate text-ink-2">Pace</span>
+                <RankChip rank={n + 1 - ctx.data.paceRank} n={n} />
+              </div>
+            )}
+          </>
+        ) : (
           <ul className="space-y-0.5">
             {ordered.map((r) => (
               <li key={r.stat} className={cn("flex items-center gap-2 rounded px-1 py-0.5", focus.has(r.stat) && "bg-card-2")}>
@@ -89,21 +117,9 @@ export function NextGameCard() {
                 <RankChip rank={r.rank.szn} n={n} />
               </li>
             ))}
-            {ctx.data && (
-              <>
-                <li className="flex items-center gap-2 border-t border-line px-1 pt-1">
-                  <span className="min-w-0 flex-1 truncate text-ink-2">Points allowed (team)</span>
-                  <RankChip rank={ctx.data.defRank} n={n} />
-                </li>
-                <li className="flex items-center gap-2 px-1">
-                  <span className="min-w-0 flex-1 truncate text-ink-2">{nfl ? "Their scoring" : "Pace"}</span>
-                  <RankChip rank={n + 1 - ctx.data.paceRank} n={n} />
-                </li>
-              </>
-            )}
           </ul>
         )}
-        <p className="mt-1.5 text-[10px] text-ink-3">Allowed a game to {posName} this season. Highlighted rows feed this market. Pace and scoring: the higher the number, the more points in their games.</p>
+        <p className="mt-1.5 text-[10px] text-ink-3">Per game this season. Ranks are from the over's side: green helps the over, red hurts it{nfl ? "" : ", so a team that grabs lots of its own rebounds ranks red for a rebounds over"}.</p>
       </div>
     </div>
   );
