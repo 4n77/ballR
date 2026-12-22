@@ -4,7 +4,7 @@ import { cn } from "@/lib/cn";
 import { ordinal } from "@/lib/format";
 import type { NhlWorld } from "@/data/nhl/world";
 import type { RawFixture } from "@/data/nhl/types";
-import { ZONES, shotProfiles, zoneOf, type ZoneKey } from "@/data/nhl/analysis";
+import { ZONES, posKey, shotProfiles, zoneOf, type PosKey, type ZoneKey } from "@/data/nhl/analysis";
 import { heatN } from "@/features/soccer/SoccerDvp";
 import { PanelHead } from "@/features/soccer/match/parts";
 import { nick, useNhlShots } from "../common";
@@ -37,23 +37,25 @@ const rect = ([y0, y1, x0, x1]: Box) => ({ x: px(y1), y: py(x1), width: y1 - y0,
 const OUTLINE = `M 0 ${H} L 0 28 Q 0 0 28 0 L ${W - 28} 0 Q ${W} 0 ${W} 28 L ${W} ${H} Z`;
 
 /** Where a team shoots from, or lets opponents shoot from: zones shaded by league rank, or the goals and recent shots as dots. */
-export function Rink({ w, f }: { w: NhlWorld; f: RawFixture }) {
+export function Rink({ w, f, dvp }: { w: NhlWorld; f?: RawFixture; dvp?: { team: number; pos: PosKey; plural: string } }) {
   const shots = useNhlShots();
   const [team, setTeam] = useState<"h" | "a">("a");
-  const [mode, setMode] = useState<"against" | "for">("against");
+  const [modeSel, setMode] = useState<"against" | "for">("against");
+  // On the DvP page: one team, what it allows to one position.
+  const mode = dvp ? "against" : modeSel;
   const [view, setView] = useState<"zones" | "goals" | "recent">("zones");
   const [zone, setZone] = useState<ZoneKey | null>(null);
-  const tid = team === "h" ? f.h : f.a;
-  const other = team === "h" ? f.a : f.h;
-  const profiles = useMemo(() => (shots.data ? shotProfiles(w, shots.data, mode === "against") : null), [w, shots.data, mode]);
-  const opp = useMemo(() => (shots.data ? shotProfiles(w, shots.data, mode !== "against") : null), [w, shots.data, mode]);
+  const tid = dvp ? dvp.team : team === "h" ? f!.h : f!.a;
+  const other = dvp ? null : team === "h" ? f!.a : f!.h;
+  const profiles = useMemo(() => (shots.data ? shotProfiles(w, shots.data, mode === "against", false, dvp?.pos) : null), [w, shots.data, mode, dvp?.pos]);
+  const opp = useMemo(() => (shots.data && !dvp ? shotProfiles(w, shots.data, mode !== "against") : null), [w, shots.data, mode, dvp]);
   const avg = useMemo(() => {
     if (!profiles?.size) return null;
     const list = [...profiles.values()];
     return Object.fromEntries(ZONES.map((z) => [z.key, list.reduce((s, p) => s + p.zones[z.key].shots, 0) / list.length])) as Record<ZoneKey, number>;
   }, [profiles]);
   const p = profiles?.get(tid);
-  const o = opp?.get(other);
+  const o = other != null ? opp?.get(other) : undefined;
   const verb = mode === "against" ? "allow" : "take";
   const top = p ? Math.max(...ZONES.map((z) => Math.max(p.zones[z.key].shots, avg?.[z.key] ?? 0))) : 1;
   // Dots: every goal this season, or every shot on goal in the last five games.
@@ -65,17 +67,24 @@ export function Rink({ w, f }: { w: NhlWorld; f: RawFixture }) {
     for (const id of recentIds) {
       const g = w.game.get(id)!;
       const home = g.h === tid;
-      for (const s of shots.data.shots[id] ?? []) if (s[2] <= 1 && s[0] >= 25 && ((s[4] === 1) === home) !== (mode === "against")) out.push(s);
+      for (const s of shots.data.shots[id] ?? []) {
+        if (!(s[2] <= 1 && s[0] >= 25 && ((s[4] === 1) === home) !== (mode === "against"))) continue;
+        if (dvp && (dvp.pos === "C" || dvp.pos === "W" || dvp.pos === "D") && posKey(w.players.get(s[3])?.pos ?? "") !== dvp.pos) continue;
+        out.push(s);
+      }
     }
     return out;
-  }, [p, shots.data, view, recentIds, w, tid, mode]).filter((s) => !zone || zoneOf(s[0], s[1]) === zone);
+  }, [p, shots.data, view, recentIds, w, tid, mode, dvp]).filter((s) => !zone || zoneOf(s[0], s[1]) === zone);
 
   return (
     <section className={PANEL}>
-      <PanelHead title="Rink shot map" note={`Where the ${nick(w, tid)} ${mode === "against" ? "let opponents shoot from" : "shoot from"}: shots on goal a game by zone, ranked against all 32 teams.`} />
+      <PanelHead
+        title={dvp ? `${nick(w, tid)} rink map v ${dvp.plural}` : "Rink shot map"}
+        note={dvp ? `Where the ${nick(w, tid)} let ${dvp.plural} shoot from: shots on goal a game by zone, ranked against all 32 teams.` : `Where the ${nick(w, tid)} ${mode === "against" ? "let opponents shoot from" : "shoot from"}: shots on goal a game by zone, ranked against all 32 teams.`}
+      />
       <div className="flex flex-wrap items-center gap-2 px-3.5 pt-3">
-        <Segmented size="sm" value={team} onChange={(t) => { setTeam(t); setZone(null); }} options={[{ value: "a", label: nick(w, f.a) }, { value: "h", label: nick(w, f.h) }]} />
-        <Segmented size="sm" value={mode} onChange={(m) => { setMode(m); setZone(null); }} options={[{ value: "against", label: "Allowed" }, { value: "for", label: "Taken" }]} />
+        {f && !dvp && <Segmented size="sm" value={team} onChange={(t) => { setTeam(t); setZone(null); }} options={[{ value: "a", label: nick(w, f.a) }, { value: "h", label: nick(w, f.h) }]} />}
+        {!dvp && <Segmented size="sm" value={mode} onChange={(m) => { setMode(m); setZone(null); }} options={[{ value: "against", label: "Allowed" }, { value: "for", label: "Taken" }]} />}
         <Segmented size="sm" value={view} onChange={setView} options={[{ value: "zones", label: "Zones" }, { value: "goals", label: "Goals" }, { value: "recent", label: "Last 5" }]} />
       </div>
       {shots.loading ? <Skeleton className="m-3.5 h-64" /> : !p ? (
@@ -177,7 +186,7 @@ export function Rink({ w, f }: { w: NhlWorld; f: RawFixture }) {
                         {avg && <span className="absolute -top-0.5 h-2.5 w-0.5 rounded-full bg-ink" style={{ left: `${(avg[z.key] / top) * 100}%` }} title="League average" />}
                       </span>
                     </button>
-                    {zone === z.key && ro && (
+                    {zone === z.key && ro && other != null && (
                       <p className="px-1.5 pt-1 pb-1 text-[11px] leading-snug text-ink-3">
                         The {nick(w, tid)} {verb} <Num className="text-ink">{r.shots.toFixed(1)}</Num> a game here, {ordinal(r.rank)} most of {r.n}, and <Num className="text-ink">{`${Math.round(conv * 100)}%`}</Num> go in.
                         {" "}The {nick(w, other)} {mode === "against" ? "take" : "allow"} <Num className="text-ink">{ro.shots.toFixed(1)}</Num> from here, {ordinal(ro.rank)} most.

@@ -11,6 +11,8 @@ import { cn } from "@/lib/cn";
 import { ordinal } from "@/lib/format";
 import type { DvpGroupBy, DvpTeamRow } from "@/data/types";
 import { DvpWeb } from "./DvpWeb";
+import { NflDvpFields } from "@/features/player/sections/NflZones";
+import { ShotsAllowedPanel } from "@/features/player/sections/Shooting";
 import { DvpGamesSheet } from "./DvpGamesSheet";
 import { LONG } from "@/features/player/sections/Defense";
 
@@ -164,6 +166,17 @@ export function DvpPage() {
               stats={cols.map((s) => ({ key: s.key, label: s.label, long: LONG[s.key] }))}
               defaults={cols.slice(0, 6).map((s) => s.key)}
             />
+          )}
+          {/* The chart for the team on the web: shots allowed by zone, or for the NFL the target and run maps. */}
+          {radarRow && (
+            <div className="px-4 pt-3">
+              {nfl ? (
+                <NflDvpFields teamId={radarRow.teamId} abbr={slate?.teams[radarRow.teamId]?.abbr ?? ""} group={g.slice(0, 2).toUpperCase()}
+                  posName={adapter.positionNames[g.slice(0, 2).toUpperCase()] ?? label.toLowerCase()} last={win === "szn" ? null : win === "l10" ? 10 : 5} />
+              ) : by === "pos" && (
+                <ShotsAllowedPanel teamId={radarRow.teamId} teamAbbr={slate?.teams[radarRow.teamId]?.abbr ?? ""} pos={g} />
+              )}
+            </div>
           )}
           {sheet && (() => {
             const row = rows.data?.find((r) => r.teamId === sheet.team);

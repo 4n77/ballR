@@ -394,3 +394,72 @@ export function NflPassTypesSection() {
     </Card>
   );
 }
+
+/**
+ * The DvP page's fields for one defence: where it gives up targets to a position (every pass for
+ * quarterbacks), and for running backs and quarterbacks, rushing yards by lane. Rank 1 allows the least.
+ */
+export function NflDvpFields({ teamId, abbr, group, posName, last }: { teamId: string; abbr: string; group: string; posName: string; last: number | null }) {
+  const qb = group === "QB";
+  const runs = group === "RB" || qb;
+  const z = useAsync(() => snapshot().then((m) => m.getTargetZones(null, teamId, last, group)), [teamId, group, last]);
+  const r = useAsync(() => (runs ? snapshot().then((m) => m.getRushLanes(null, teamId, last, group)) : Promise.resolve(null)), [teamId, group, last, runs]);
+  const cells = z.data?.cells ?? [];
+  const lanes = r.data?.lanes ?? [];
+  const n = z.data?.teams ?? r.data?.teams ?? 32;
+  const name = (c: { depth: number; dir: number }) => `${DEPTHS[c.depth]}, ${DIRS[c.dir].replace("Outside", "outside").replace("Middle", "middle")}`;
+  // Zones the position barely sees anywhere (deep balls to backs, say) rank on ties of zero: leave them neutral.
+  const live = (c: Cell) => c.lgAllowed >= 0.25;
+  const softZ = cells.filter(live).sort((a, b) => b.rank - a.rank)[0];
+  const toughZ = cells.filter(live).sort((a, b) => a.rank - b.rank)[0];
+  const softL = lanes.slice().sort((a, b) => b.rank - a.rank)[0];
+  const maxAllowed = Math.max(1, ...lanes.map((c) => Math.max(c.allowed, c.lgAllowed)));
+  const heat = (c: Cell) => { if (!live(c)) return { colour: "255,255,255", a: 0.03 }; const k = (c.rank * 30) / n; return k >= 19 ? { colour: "52,211,153", a: 0.12 + ((k - 19) / 11) * 0.45 } : k <= 11 ? { colour: "248,113,113", a: 0.12 + ((11 - k) / 11) * 0.4 } : { colour: "255,255,255", a: 0.04 }; };
+  const span = last ? `its last ${last} games` : "the season";
+  if (z.data === null && r.data === null) return null;
+  return (
+    <Card>
+      <SectionHeader
+        title={qb ? `${abbr} pass and run defence` : runs ? `${abbr} run and target maps v ${posName}` : `${abbr} target map v ${posName}`}
+        sub={`Where ${abbr} gives up ${qb ? "passes" : `targets to ${posName}`}${runs ? ", and rushing yards by lane" : ""}, over ${span}. Green: allows a lot there; red: very little.`}
+      />
+      {z.loading || (runs && r.loading) ? <Skeleton className="mx-4 mb-4 h-72" /> : (
+        <div className="px-4 pb-4">
+          <div className="mb-3 grid grid-cols-3 gap-2">
+            <Tile k="Softest zone" v={softZ ? name(softZ) : "-"} sub={softZ ? `${softZ.allowed.toFixed(1)} ${qb ? "passes" : "tgts"} a game, #${softZ.rank} of ${n}` : ""} tone="text-pos" />
+            <Tile k="Toughest zone" v={toughZ ? name(toughZ) : "-"} sub={toughZ ? `${toughZ.allowed.toFixed(1)} ${qb ? "passes" : "tgts"} a game, #${toughZ.rank} of ${n}` : ""} tone="text-neg" />
+            {runs
+              ? <Tile k="Softest lane" v={softL ? LANES[softL.lane] : "-"} sub={softL ? `${softL.allowed.toFixed(1)} rush yds a game, #${softL.rank} of ${n}` : ""} tone="text-def" />
+              : <Tile k="Targets faced" v={z.data ? `${(z.data.dTotal / Math.max(1, z.data.dGames)).toFixed(1)} a game` : "-"} sub={z.data ? `${z.data.dTotal} to ${posName} in ${z.data.dGames} games` : ""} tone="text-def" />}
+          </div>
+          <div className={cn("grid grid-cols-1 gap-3", runs && "lg:grid-cols-2")}>
+            {z.data && (
+              <Field
+                title={qb ? `${abbr} pass defence` : `${abbr} v ${posName}: targets`} badge={`${z.data.dTotal} ${qb ? "att" : "tgts"} · ${z.data.dGames} gms`}
+                cells={cells} heat={heat}
+                main={(c) => c.allowed.toFixed(1)}
+                sub={(c) => { const vs = c.lgAllowed ? c.allowed / c.lgAllowed - 1 : 0; return [`${vs > 0 ? "+" : ""}${Math.round(vs * 100)}% v avg`, qb ? `${Math.round(c.dCatch * 100)}% comp · ${c.dYpt.toFixed(1)} Y/A` : `${Math.round(c.dCatch * 100)}% caught · ${c.dYpt.toFixed(1)} Y/T`]; }}
+                chip={(c) => (live(c) ? <RankChip rank={c.rank} n={n} /> : null)}
+                tip={(c) => `${name(c)}: ${abbr} allows ${c.allowed.toFixed(2)} ${qb ? "passes a game" : `targets a game to ${posName}`} (league ${c.lgAllowed.toFixed(2)}). #${c.rank} of ${n}, #1 allows the fewest.`}
+              />
+            )}
+            {runs && r.data && (
+              <RushField
+                title={`${abbr} run defence v ${posName}`} badge={`${r.data.dTotal} car · ${r.data.dGames} gms`} lanes={lanes}
+                h={(c) => c.allowed / maxAllowed} lg={(c) => c.lgAllowed / maxAllowed}
+                colour={(c) => { const k = (c.rank * 30) / n; return k >= 19 ? "rgba(52,211,153,.85)" : k <= 11 ? "rgba(248,113,113,.85)" : "rgba(255,255,255,.45)"; }}
+                main={(c) => c.allowed.toFixed(1)}
+                chip={(c) => <RankChip rank={c.rank} n={n} />}
+                sub={(c) => { const vs = c.lgAllowed ? c.allowed / c.lgAllowed - 1 : 0; return [`${c.dYpc.toFixed(1)} YPC`, `${vs > 0 ? "+" : ""}${Math.round(vs * 100)}% v avg`]; }}
+                tip={(c) => `${LANES[c.lane]}: ${abbr} allows ${c.allowed.toFixed(1)} rushing yards a game to ${posName} here (league ${c.lgAllowed.toFixed(1)}) on ${c.dCar.toFixed(1)} carries. #${c.rank} of ${n}, #1 allows the fewest.`}
+              />
+            )}
+          </div>
+          <p className="mt-2 text-[10px] leading-snug text-ink-3">
+            From play-by-play. Field: {qb ? "passes" : "targets"} a game per zone by air yards past the line and side, from the offence's view. {runs ? "Run map: rushing yards a game per lane; the white tick is the league average. " : ""}Chips: #1 allows the fewest, green the most; zones the position rarely sees anywhere are left grey.
+          </p>
+        </div>
+      )}
+    </Card>
+  );
+}

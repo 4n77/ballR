@@ -316,7 +316,9 @@ export interface ZoneRow { shots: number; goals: number; rank: number; n: number
 export interface ShotProfile { games: number; zones: Record<ZoneKey, ZoneRow>; total: ZoneRow; shots: RawShot[] }
 
 /** Shots on goal (goals included) each team took or faced, per game by zone, ranked in the league (1 = most). */
-export function shotProfiles(w: NhlWorld, data: RawNhlShots, against: boolean, attempts = false): Map<number, ShotProfile> {
+/** `pos` keeps only shots by skaters at that position (C, W or D). */
+export function shotProfiles(w: NhlWorld, data: RawNhlShots, against: boolean, attempts = false, pos?: PosKey): Map<number, ShotProfile> {
+  const only = pos === "C" || pos === "W" || pos === "D" ? pos : null;
   const out = new Map<number, ShotProfile>();
   for (const [team, all] of w.byTeam) {
     const gs = all.filter((g) => !g.po && data.shots[g.id]);
@@ -328,6 +330,7 @@ export function shotProfiles(w: NhlWorld, data: RawNhlShots, against: boolean, a
       const home = g.h === team;
       for (const s of data.shots[g.id]) {
         if (!attempts && s[2] > 1) continue;
+        if (only) { const sp = w.players.get(s[3])?.pos; if (!sp || posKey(sp) !== only) continue; }
         const mine = (s[4] === 1) === home;
         if (mine === against) continue;
         const z = zones[zoneOf(s[0], s[1])];

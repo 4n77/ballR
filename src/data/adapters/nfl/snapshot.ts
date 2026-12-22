@@ -971,19 +971,20 @@ export interface ZoneCell {
  * Where his targets go, by depth and side of the field, and what tonight's defence allows to his position there.
  * `last` counts his last N games and each defence's last N games alike. Rank 1 allows the fewest targets a game in that zone.
  */
-export async function getTargetZones(pid: string, oppId: string, last: number | null): Promise<{ total: number; games: number; teams: number; dTotal: number; dGames: number; cells: ZoneCell[] } | null> {
+export async function getTargetZones(pid: string | null, oppId: string, last: number | null, group?: string): Promise<{ total: number; games: number; teams: number; dTotal: number; dGames: number; cells: ZoneCell[] } | null> {
   const w = await world();
   const all = w.raw.targets;
   if (!all?.length) return null;
-  const pos = posKey(w, pid);
+  // With no player, a defence alone: what it allows to `group` (QB, RB, WR or TE).
+  const pos = pid ? posKey(w, pid) : group;
   const cur = (gi: number) => w.raw.games[gi]?.[1] === w.season;
   const when = (gi: number) => w.raw.games[gi]?.[4] ?? 0;
   const lastN = <T,>(ids: Iterable<T>, key: (x: T) => number) => new Set([...new Set(ids)].sort((a, b) => key(b) - key(a)).slice(0, last ?? 99));
   // A quarterback: his team's passes in games he threw at least five times. The defence side then counts every pass.
   const qb = pos === "QB";
-  const team = w.players[pid]?.teamId;
-  const played = qb ? new Set([...w.rowsByGame].filter(([gi, rows]) => cur(gi) && rows.some((r) => r.pid === pid && (r.stats.att ?? 0) >= 5)).map(([gi]) => gi)) : null;
-  const mine = all.filter((t) => (qb ? played!.has(t[0]) && t[2] === team : t[1] === pid) && cur(t[0]) && t[5] != null && t[4] != null);
+  const team = pid ? w.players[pid]?.teamId : undefined;
+  const played = qb && pid ? new Set([...w.rowsByGame].filter(([gi, rows]) => cur(gi) && rows.some((r) => r.pid === pid && (r.stats.att ?? 0) >= 5)).map(([gi]) => gi)) : null;
+  const mine = !pid ? [] : all.filter((t) => (qb ? played!.has(t[0]) && t[2] === team : t[1] === pid) && cur(t[0]) && t[5] != null && t[4] != null);
   const keep = lastN(mine.map((t) => t[0]), when);
   const list = mine.filter((t) => keep.has(t[0]));
   // Each defence, over its own last N games: targets to this position by zone.
@@ -1040,15 +1041,15 @@ export interface RushProfileRow {
  * Where he runs, by lane along the line (left end to right end, from the offence's view), and what tonight's
  * defence allows to his position in each lane. `last` counts his last N games and each defence's last N games.
  */
-export async function getRushLanes(pid: string, oppId: string, last: number | null): Promise<{ total: number; games: number; teams: number; dTotal: number; dGames: number; scrambles: number; lanes: LaneCell[]; profile: RushProfileRow[] } | null> {
+export async function getRushLanes(pid: string | null, oppId: string, last: number | null, group?: string): Promise<{ total: number; games: number; teams: number; dTotal: number; dGames: number; scrambles: number; lanes: LaneCell[]; profile: RushProfileRow[] } | null> {
   const w = await world();
   const all = w.raw.carries;
   if (!all?.length || all[0].length < 8) return null;
-  const pos = posKey(w, pid);
+  const pos = pid ? posKey(w, pid) : group;
   const cur = (gi: number) => w.raw.games[gi]?.[1] === w.season;
   const when = (gi: number) => w.raw.games[gi]?.[4] ?? 0;
   const lastN = (ids: Iterable<number>) => new Set([...new Set(ids)].sort((a, b) => when(b) - when(a)).slice(0, last ?? 99));
-  const mine = all.filter((c) => c[1] === pid && cur(c[0]));
+  const mine = pid ? all.filter((c) => c[1] === pid && cur(c[0])) : [];
   const keep = lastN(mine.map((c) => c[0]));
   const list = mine.filter((c) => keep.has(c[0]));
   const games: Record<string, number[]> = {};

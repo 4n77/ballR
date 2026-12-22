@@ -9,6 +9,7 @@ import { DvpGamesSheet } from "@/features/dvp/DvpGamesSheet";
 import { heatN } from "@/features/soccer/SoccerDvp";
 import { Crest, nick, useNhl } from "./common";
 import { DvpWeb } from "@/features/dvp/DvpWeb";
+import { Rink } from "./match/Rink";
 
 type Win = "szn" | "10" | "5";
 const NHL_LONG: Record<string, string> = { goals: "Goals", assists: "Assists", points: "Points", sog: "Shots on goal", hits: "Hits", blocks: "Blocked shots", ppp: "PP points", fow: "Faceoffs won", ppg: "PP goals", pim: "Penalty mins", saves: "Saves", ga: "Goals against", so: "Shutouts" };
@@ -140,6 +141,8 @@ export function NhlDvp() {
               defaults={stats.slice(0, 6).map((s) => s.key)}
             />
           )}
+          {/* The rink for the team on the web: where it lets this position shoot from. */}
+          {wt != null && <div className="mt-3"><Rink w={w} dvp={{ team: wt, pos, plural: pos === "T" || pos === "G" ? "opponents" : posLabel.plural }} /></div>}
         </>
       )}
     </div>

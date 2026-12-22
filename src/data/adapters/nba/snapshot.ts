@@ -133,13 +133,25 @@ function teamFor(name: string): Team | null {
 /** nba-periods.json, from scripts/build-shots.mjs: per game, each player's first-quarter and first-half lines and the first basket. */
 interface Periods { games: Record<string, { p: Record<string, number[]>; fb: number | null }> }
 
+/** EuroLeague clubs' usual three-letter codes, matched on the club's name. */
+const CLUB_ABBR: [RegExp, string][] = [
+  [/olympiacos/i, "OLY"], [/fenerbah/i, "FEN"], [/panathinaikos/i, "PAN"], [/valencia/i, "VAL"], [/dubai/i, "DUB"],
+  [/crvena|zvezda/i, "CZV"], [/real madrid/i, "RMB"], [/partizan/i, "PAR"], [/žalgiris|zalgiris/i, "ZAL"], [/paris/i, "PRS"],
+  [/virtus/i, "VIR"], [/hapoel/i, "HTA"], [/barça|barca|barcelona/i, "BAR"], [/milano|olimpia/i, "MIL"], [/efes/i, "EFS"],
+  [/baskonia/i, "BKN"], [/beşiktaş|besiktas/i, "BJK"], [/bayern/i, "BAY"], [/maccabi/i, "MTA"], [/asvel/i, "ASV"], [/monaco/i, "MCO"],
+];
+function clubAbbr(name: string, short: string) {
+  for (const [re, a] of CLUB_ABBR) if (re.test(name)) return a;
+  return short.replace(/[^\p{L}]/gu, "").slice(0, 3).toUpperCase();
+}
+
 function build(snap: Snapshot, league: BasketLeague, periods: Periods | null = null): World {
   const now = Date.parse(snap.generatedAt);
   const seasonStart = Date.parse(snap.season.start ?? `${snap.season.year}-09-20`) / 1000;
   const tid = new Map<number, string>();
   const teams: Record<string, Team> = {};
   for (const t of snap.teams) {
-    const team = (league === "nba" ? teamFor(t.name) : null) ?? { id: `t${t.id}`, abbr: t.short.slice(0, 3).toUpperCase(), city: t.name.replace(` ${t.short}`, ""), name: t.short };
+    const team = (league === "nba" ? teamFor(t.name) : null) ?? { id: `t${t.id}`, abbr: clubAbbr(t.name, t.short), city: t.name.replace(` ${t.short}`, ""), name: t.short };
     tid.set(t.id, team.id);
     // Logos from Bzzoiro's image API (same ids as the data), the NBA's CDN as a fallback.
     teams[team.id] = { ...team, logo: bzzImage("team", t.id), logoAlt: team.logo };
@@ -262,6 +274,7 @@ function build(snap: Snapshot, league: BasketLeague, periods: Periods | null = n
   // What each team allowed per game, by opposing position and by play style. Current season.
   const allowed: World["allowed"] = { pos: {}, style: {} };
   for (const [team, list] of Object.entries(teamGamesNow)) {
+    if (!list.length) continue; // not in this season's competition
     allowed.pos[team] = { G: [], F: [], C: [] };
     allowed.style[team] = Object.fromEntries(STYLE_GROUPS.map((s) => [s.key, [] as StatLine[]]));
     for (const g of list) {
@@ -286,6 +299,7 @@ function build(snap: Snapshot, league: BasketLeague, periods: Periods | null = n
   // Pace: estimated possessions per team per game, last 20 games this season.
   const pace: Record<string, number> = {};
   for (const [team, list] of Object.entries(teamGamesNow)) {
+    if (!list.length) continue;
     pace[team] = avg(list.slice(0, 20).map((g) => {
       const rows = rowsByGame.get(g.gi) ?? [];
       const poss = (mine: boolean) => {
