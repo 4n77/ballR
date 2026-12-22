@@ -1,6 +1,6 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Ambulance, Crosshair, Flame, Goal, History, Shield, Swords, Timer, Trophy } from "lucide-react";
+import { Ambulance, ChevronRight, Crosshair, Flame, Goal, History, Shield, Swords, Timer, Trophy } from "lucide-react";
 import { Num, PANEL } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { dayMonth, ordinal } from "@/lib/format";
@@ -15,6 +15,7 @@ import { ImpactCard } from "@/features/common/ImpactCard";
 import { nhlImpact } from "@/data/nhl/impact";
 import { Crest, Face, injLabel, isOut, nick, propsFor } from "../common";
 import { Rink } from "./Rink";
+import { NhlBoxSheet } from "../BoxSheet";
 
 export function Overview({ w, f, m, onTab }: { w: NhlWorld; f: RawFixture; m: NhlModel; onTab: (t: string) => void }) {
   return (
@@ -253,6 +254,7 @@ function Periods({ w, f }: { w: NhlWorld; f: RawFixture }) {
 
 function H2H({ w, f }: { w: NhlWorld; f: RawFixture }) {
   const tz = useTimeZone();
+  const [open, setOpen] = useState<number | null>(null);
   // This season's meetings from our own games; earlier ones from the odds feed's record.
   const mine = (w.byTeam.get(f.h) ?? []).filter((g) => g.h === f.a || g.a === f.a);
   const seen = new Set(mine.map((g) => Math.round(g.t / 86400)));
@@ -266,13 +268,14 @@ function H2H({ w, f }: { w: NhlWorld; f: RawFixture }) {
           {mine.map((g) => {
             const hw = g.s[0] > g.s[1];
             return (
-              <li key={g.id} className="flex items-center gap-2 px-3.5 py-2 text-xs">
+              <li key={g.id}><button onClick={() => setOpen(g.id)} className="flex w-full items-center gap-2 px-3.5 py-2 text-left text-xs transition-colors hover:bg-card-2">
                 <span className="w-12 text-ink-3"><Num>{dayMonth(new Date(g.t * 1000).toISOString(), tz)}</Num></span>
                 <Crest w={w} id={g.a} size={18} /><span className={cn("w-10", !hw ? "text-ink" : "text-ink-3")}>{w.teams.get(g.a)?.abbr}</span>
                 <Num className="text-sm text-ink">{`${g.s[1]} - ${g.s[0]}`}</Num>
                 <span className={cn("w-10 text-right", hw ? "text-ink" : "text-ink-3")}>{w.teams.get(g.h)?.abbr}</span><Crest w={w} id={g.h} size={18} />
                 {g.ot ? <span className="ml-auto rounded-[3px] bg-yellow-soft px-1 text-[10px] text-yellow">{g.ot === 2 ? "SO" : "OT"}</span> : null}
-              </li>
+                <ChevronRight size={13} className={cn("shrink-0 text-ink-3", !g.ot && "ml-auto")} />
+              </button></li>
             );
           })}
           {older.slice(0, 5).map((r) => (
@@ -285,6 +288,7 @@ function H2H({ w, f }: { w: NhlWorld; f: RawFixture }) {
           ))}
         </ul>
       )}
+      {open != null && <NhlBoxSheet w={w} gameId={open} onClose={() => setOpen(null)} />}
     </section>
   );
 }
@@ -292,9 +296,11 @@ function H2H({ w, f }: { w: NhlWorld; f: RawFixture }) {
 /* ------------------------------------------------------------------ form */
 
 function Form({ w, f }: { w: NhlWorld; f: RawFixture }) {
+  const [open, setOpen] = useState<{ id: number; team: number } | null>(null);
   return (
     <section className={PANEL}>
-      <PanelHead title="Last 10" note="Newest on the right. O is an overtime or shootout loss." right={<Trophy size={15} className="text-ink-3" />} />
+      {open && <NhlBoxSheet w={w} gameId={open.id} team={open.team} onClose={() => setOpen(null)} />}
+      <PanelHead title="Last 10" note="Newest on the right. O is an overtime or shootout loss. Tap one for the box score." right={<Trophy size={15} className="text-ink-3" />} />
       <div className="space-y-3 px-3.5 py-3">
         {[f.a, f.h].map((team) => {
           const gs = (w.byTeam.get(team) ?? []).slice(0, 10).reverse();
@@ -311,11 +317,11 @@ function Form({ w, f }: { w: NhlWorld; f: RawFixture }) {
                   const [me, them] = home ? [g.s[0], g.s[1]] : [g.s[1], g.s[0]];
                   const r = me > them ? "W" : g.ot ? "O" : "L";
                   return (
-                    <span key={g.id} className={cn("flex min-w-0 flex-1 flex-col items-center rounded-[4px] py-1", r === "W" ? "bg-pos-soft text-pos" : r === "O" ? "bg-yellow-soft text-yellow" : "bg-neg-soft text-neg")}
+                    <button key={g.id} onClick={() => setOpen({ id: g.id, team })} className={cn("flex min-w-0 flex-1 flex-col items-center rounded-[4px] py-1 transition hover:brightness-125", r === "W" ? "bg-pos-soft text-pos" : r === "O" ? "bg-yellow-soft text-yellow" : "bg-neg-soft text-neg")}
                       title={`${home ? "v" : "@"} ${w.teams.get(home ? g.a : g.h)?.abbr} ${me}-${them}`}>
                       <span className="text-[10px]">{r}</span>
                       <Num className="text-[9px] opacity-80">{`${me}-${them}`}</Num>
-                    </span>
+                    </button>
                   );
                 })}
               </div>

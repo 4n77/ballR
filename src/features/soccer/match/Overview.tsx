@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Num, PANEL } from "@/components/ui";
 import { cn } from "@/lib/cn";
@@ -12,6 +12,7 @@ import { ImpactCard } from "@/features/common/ImpactCard";
 import { soccerImpact } from "@/data/soccer/impact";
 import { ChanceBar, Compare, HOME_C, AWAY_C, PanelHead, pctS } from "./parts";
 import { ShotMap } from "./ShotMap";
+import { SoccerBoxSheet, findMatch } from "../BoxSheet";
 
 /** Everything about the match that isn't a price: numbers with hit rates, goals, head to head, style, shots, team news, form. */
 export function Overview({ w, f, m, onTab }: { w: SoccerWorld; f: RawFixture; m: MatchModel; onTab: (t: string) => void }) {
@@ -250,6 +251,7 @@ function H2H({ w, f }: { w: SoccerWorld; f: RawFixture }) {
 }
 
 function Meetings({ w, f, list }: { w: SoccerWorld; f: RawFixture; list: [number, number, number, number, number][] }) {
+  const [open, setOpen] = useState<number | null>(null);
   const over = list.filter((r) => r[3] + r[4] > 2.5).length;
   const btts = list.filter((r) => r[3] > 0 && r[4] > 0).length;
   return (
@@ -259,7 +261,8 @@ function Meetings({ w, f, list }: { w: SoccerWorld; f: RawFixture; list: [number
           const winner = hs > as ? h : as > hs ? a : null;
           const col = winner === f.h ? HOME_C : winner === f.a ? AWAY_C : "var(--text-3)";
           return (
-            <li key={`${t}${h}`} className="grid grid-cols-[52px_1fr_auto_1fr] items-center gap-2 px-3.5 py-1.5 text-xs">
+            <li key={`${t}${h}`} onClick={() => { const m = findMatch(w, t, h, a); if (m) setOpen(m.id); }}
+              className={cn("grid grid-cols-[52px_1fr_auto_1fr] items-center gap-2 px-3.5 py-1.5 text-xs", findMatch(w, t, h, a) && "cursor-pointer hover:bg-card-2")}>
               <span className="text-ink-3">{new Date(t * 1000).toLocaleDateString("en-AU", { month: "short", year: "2-digit" })}</span>
               <span className="flex min-w-0 items-center justify-end gap-1.5 truncate text-right text-ink-2">{clubName(w.teams.get(h)?.name ?? "")}<Crest w={w} id={h} size={14} /></span>
               <span className="rounded-[4px] px-1.5 py-0.5 text-center text-ink" style={{ boxShadow: `inset 0 -2px 0 ${col}` }}><Num>{`${hs}-${as}`}</Num></span>
@@ -268,6 +271,7 @@ function Meetings({ w, f, list }: { w: SoccerWorld; f: RawFixture; list: [number
           );
         })}
       </ul>
+      {open != null && <SoccerBoxSheet w={w} matchId={open} team={f.h} onClose={() => setOpen(null)} />}
       {list.length > 0 && (
         <p className="border-t border-line px-3.5 py-2 text-[11px] text-ink-3">
           Last {list.length}: over 2.5 in <Num className="text-ink">{`${over}/${list.length}`}</Num>, both scored in <Num className="text-ink">{`${btts}/${list.length}`}</Num>.
@@ -381,6 +385,7 @@ function Table({ w, f }: { w: SoccerWorld; f: RawFixture }) {
 
 /** Last ten: results, and goals for and against per game as bars. */
 export function TeamForm({ w, team, home }: { w: SoccerWorld; team: number; home: boolean }) {
+  const [open, setOpen] = useState<number | null>(null);
   const ms = (w.byTeam.get(team) ?? []).slice(0, 10);
   const col = home ? HOME_C : AWAY_C;
   const top = Math.max(3, ...ms.map((m) => Math.max(m.s[0], m.s[1])));
@@ -397,7 +402,7 @@ export function TeamForm({ w, team, home }: { w: SoccerWorld; team: number; home
           const gf = h ? m.s[0] : m.s[1], ga = h ? m.s[1] : m.s[0];
           const r = gf > ga ? "W" : gf === ga ? "D" : "L";
           return (
-            <div key={m.id} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-0.5" title={`${gf}-${ga} ${h ? "v" : "@"} ${clubName(w.teams.get(h ? m.a : m.h)?.name ?? "")}`}>
+            <div key={m.id} onClick={() => setOpen(m.id)} className="flex h-full min-w-0 flex-1 cursor-pointer flex-col items-center justify-end gap-0.5 hover:opacity-80" title={`${gf}-${ga} ${h ? "v" : "@"} ${clubName(w.teams.get(h ? m.a : m.h)?.name ?? "")}`}>
               <div className="flex w-full items-end justify-center gap-px" style={{ height: 60 }}>
                 <span className="w-1/2 max-w-[10px] rounded-t-[2px]" style={{ height: `${(gf / top) * 100}%`, minHeight: 2, background: col }} />
                 <span className="w-1/2 max-w-[10px] rounded-t-[2px] bg-neg/70" style={{ height: `${(ga / top) * 100}%`, minHeight: 2 }} />
@@ -408,12 +413,13 @@ export function TeamForm({ w, team, home }: { w: SoccerWorld; team: number; home
           );
         })}
       </div>
-      <p className="px-3.5 pt-1.5 pb-2.5 text-[10px] text-ink-3">Bars: goals scored in their colour, conceded in red. Oldest on the left.</p>
+      {open != null && <SoccerBoxSheet w={w} matchId={open} team={team} onClose={() => setOpen(null)} />}
+      <p className="px-3.5 pt-1.5 pb-2.5 text-[10px] text-ink-3">Bars: goals scored in their colour, conceded in red. Oldest on the left. Tap a match for the box score.</p>
       <ul className="border-t border-line">
         {ms.slice(0, 6).map((m) => {
           const h = m.h === team;
           return (
-            <li key={m.id} className="flex items-center gap-2 px-3.5 py-1.5 text-xs">
+            <li key={m.id} onClick={() => setOpen(m.id)} className="flex cursor-pointer items-center gap-2 px-3.5 py-1.5 text-xs hover:bg-card-2">
               <span className="w-12 text-ink-3">{new Date(m.t * 1000).toLocaleDateString("en-AU", { day: "numeric", month: "short" })}</span>
               <span className="text-ink-3">{h ? "v" : "@"}</span>
               <Crest w={w} id={h ? m.a : m.h} size={16} />

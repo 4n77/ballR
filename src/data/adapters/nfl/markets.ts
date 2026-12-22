@@ -77,7 +77,9 @@ export const NFL_DVP_STATS: { key: string; label: string }[] = [
   { key: "pyd", label: "PASS YD" },
   { key: "ptd", label: "PASS TD" },
   { key: "cmp", label: "COMP" },
+  { key: "att", label: "ATT" },
   { key: "int", label: "INT" },
+  { key: "sk", label: "SACK" },
   { key: "ryd", label: "RUSH YD" },
   { key: "car", label: "CAR" },
   { key: "tgt", label: "TGT" },
@@ -87,7 +89,7 @@ export const NFL_DVP_STATS: { key: string; label: string }[] = [
 ];
 /** DvP columns worth showing for each group (QBs catch nothing; receivers rarely throw). */
 export const DVP_FOR: Record<string, string[]> = {
-  QB: ["fpts", "pyd", "ptd", "cmp", "int", "ryd", "car", "td"],
+  QB: ["fpts", "pyd", "ptd", "cmp", "att", "int", "sk", "ryd", "car", "td"],
   RB: ["fpts", "ryd", "car", "tgt", "rec", "recyd", "td"],
   WR: ["fpts", "tgt", "rec", "recyd", "td"],
   TE: ["fpts", "tgt", "rec", "recyd", "td"],

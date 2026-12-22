@@ -7,6 +7,9 @@ import { useTimeZone } from "@/store/settings";
 import { summarise } from "@/stats/engine";
 import { useView } from "../view";
 import { sportUi } from "@/data/sportUi";
+import { useState } from "react";
+import { ChevronRight } from "lucide-react";
+import { PlayerGameSheet } from "../GameSheet";
 
 const inches = (cm: number) => `${Math.floor(Math.round(cm / 2.54) / 12)}'${Math.round(cm / 2.54) % 12}"`;
 
@@ -19,6 +22,8 @@ export function VsOpponentSection() {
   const h2h = data.games.filter((g) => g.opp === opp.id);
   const vals = h2h.map((g) => market.value(g.stats));
   const sum = summarise(vals, line);
+  const [open, setOpen] = useState<string | null>(null);
+  const openGame = h2h.find((g) => g.id === open);
 
   return (
     <>
@@ -42,21 +47,25 @@ export function VsOpponentSection() {
               {h2h.map((g, i) => {
                 const side = vals[i] > line ? "text-pos" : vals[i] < line ? "text-neg" : "text-ink-3";
                 return (
-                  <li key={g.id} className="flex items-center gap-3 border-b border-line px-4 py-2.5 text-sm last:border-b-0">
+                  <li key={g.id} className="border-b border-line last:border-b-0">
+                    <button onClick={() => setOpen(g.id)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm transition-colors hover:bg-card-2">
                     <span className="w-14 text-ink-2"><Num>{shortDate(g.date, tz)}</Num></span>
                     <span className="w-6 text-ink-3">{g.home ? "v" : "@"}</span>
                     <span className={cn("inline-flex h-4 w-4 items-center justify-center rounded-[3px] text-[10px]", g.win ? "bg-pos-soft text-pos" : "bg-neg-soft text-neg")}>{g.win ? "W" : "L"}</span>
                     <Num className="text-ink-3">{`${g.teamScore}-${g.oppScore}`}</Num>
                     <span className="ml-auto text-xs text-ink-3"><Num>{`${g.minutes}${sportUi(v.sport).min.unit}`}</Num></span>
                     <span className={cn("w-10 text-right", side)}><Num>{String(vals[i])}</Num></span>
+                    <ChevronRight size={14} className="-mr-1 shrink-0 text-ink-3" />
+                    </button>
                   </li>
                 );
               })}
             </ul>
           </>
         )}
+        {h2h.length > 0 && <p className="px-4 pb-3 text-[10px] text-ink-3">Tap a game for both box scores.</p>}
       </Card>
-
+      {openGame && <PlayerGameSheet g={openGame} onClose={() => setOpen(null)} />}
     </>
   );
 }

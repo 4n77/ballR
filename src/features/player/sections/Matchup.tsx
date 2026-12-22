@@ -5,6 +5,7 @@ import { PlayerFace } from "@/components/media";
 import { playerHref } from "@/lib/links";
 import { useView } from "../view";
 import { sportUi } from "@/data/sportUi";
+import { GameSheet } from "../GameSheet";
 import { Card, Empty, InjuryTag, Num, Segmented, SectionHeader, Skeleton } from "@/components/ui";
 import { useAdapter, useAsync, useInjuries, useSlate } from "@/data/hooks";
 import { useTimeZone } from "@/store/settings";
@@ -17,6 +18,7 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
   const { data: slate } = useSlate();
   const { team, opponent, game, player } = data;
   const [side, setSide] = useState<string>(team.id);
+  const [openGame, setOpenGame] = useState<string | null>(null);
   const tz = useTimeZone();
   const view = useView();
   const ui = sportUi(adapter.sport);
@@ -42,7 +44,7 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
         {ctx.data ? (
           <div className="no-scrollbar flex gap-1.5 overflow-x-auto px-4 pb-4">
             {ctx.data[0].last.map((g) => (
-              <div key={g.date} className="w-[74px] shrink-0 rounded-md border border-line bg-card-2 px-2 py-2 text-center">
+              <button key={g.date} disabled={!g.gameId} onClick={() => g.gameId && setOpenGame(g.gameId)} className="w-[74px] shrink-0 rounded-md border border-line bg-card-2 px-2 py-2 text-center transition-colors enabled:hover:border-accent">
                 <div className="text-[10px] text-ink-3">{shortDate(g.date, tz)}</div>
                 <div className="mt-0.5 text-sm text-ink">
                   {g.home ? "" : "@"}
@@ -51,12 +53,13 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
                 <div className={cn("mt-1 text-xs", g.result === "W" ? "text-pos" : "text-neg")}>
                   {g.result} <Num>{g.score}</Num>
                 </div>
-              </div>
+              </button>
             ))}
           </div>
         ) : (
           <Skeleton className="mx-4 mb-4 h-16" />
         )}
+        {openGame && <GameSheet gameId={openGame} teamId={team.id} highlight={player.id} onClose={() => setOpenGame(null)} />}
       </Card>
 
       <Card>

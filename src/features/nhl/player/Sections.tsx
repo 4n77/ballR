@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Num, PANEL } from "@/components/ui";
 import { TeamLogo } from "@/components/media";
 import { cn } from "@/lib/cn";
@@ -7,6 +7,7 @@ import { useTimeZone } from "@/store/settings";
 import { REST, applyFilter, summarise, tierOf, type Game } from "@/data/nhl/analysis";
 import { Face, injLabel, isOut } from "../common";
 import { useNv } from "./view";
+import { NhlBoxSheet } from "../BoxSheet";
 
 const pct = (h: number, n: number) => (n ? Math.round((h / n) * 100) : null);
 const tone = (r: number | null) => (r == null ? "text-ink-3" : r >= 60 ? "text-pos" : r <= 40 ? "text-neg" : "text-ink");
@@ -142,6 +143,7 @@ export function TeamNews() {
 /** Every filtered game, newest first, with the stat on screen highlighted. */
 export function GameLog() {
   const v = useNv();
+  const [open, setOpen] = useState<Game | null>(null);
   const tz = useTimeZone();
   const cols: { k: keyof Game["stats"]; h: string; d?: number }[] = v.goalie
     ? [{ k: "sa", h: "SA" }, { k: "saves", h: "SV" }, { k: "ga", h: "GA" }, { k: "toi", h: "TOI", d: 1 }]
@@ -163,8 +165,8 @@ export function GameLog() {
           </thead>
           <tbody>
             {v.games.map((g) => (
-              <tr key={g.game} className="border-b border-line last:border-b-0">
-                <td className="sticky left-0 bg-card py-1.5 pr-2 pl-3.5">
+              <tr key={g.game} onClick={() => setOpen(g)} className="group cursor-pointer border-b border-line last:border-b-0 hover:bg-card-2">
+                <td className="sticky left-0 bg-card py-1.5 pr-2 pl-3.5 group-hover:bg-card-2">
                   <span className="flex items-center gap-1.5 whitespace-nowrap">
                     <span className="w-10 text-ink-3"><Num>{dayMonth(new Date(g.t * 1000).toISOString(), tz)}</Num></span>
                     <span className="w-3 text-ink-3">{g.home ? "v" : "@"}</span>
@@ -184,7 +186,8 @@ export function GameLog() {
           </tbody>
         </table>
       </div>
-      <p className="px-3.5 py-2 text-[10px] text-ink-3">O is an overtime or shootout loss. B2B: second night of a back-to-back.</p>
+      <p className="px-3.5 py-2 text-[10px] text-ink-3">O is an overtime or shootout loss. B2B: second night of a back-to-back. Tap a game for the box score.</p>
+      {open && <NhlBoxSheet w={v.w} gameId={open.game} team={open.team} highlight={v.pid} onClose={() => setOpen(null)} />}
     </section>
   );
 }

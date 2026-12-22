@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Num, PANEL } from "@/components/ui";
 import { TeamLogo } from "@/components/media";
 import { cn } from "@/lib/cn";
@@ -7,6 +7,7 @@ import { useTimeZone } from "@/store/settings";
 import { EUROPE, NIGHT_FROM, REST, applyFilter, summarise, tierOf, type Game } from "@/data/soccer/analysis";
 import { Face } from "../common";
 import { useSv } from "./view";
+import { SoccerBoxSheet } from "../BoxSheet";
 
 const pct = (h: number, n: number) => (n ? Math.round((h / n) * 100) : null);
 const tone = (r: number | null) => (r == null ? "text-ink-3" : r >= 60 ? "text-pos" : r <= 40 ? "text-neg" : "text-ink");
@@ -154,6 +155,7 @@ export const label = (inj: [string, string | null, string | null]) =>
 /** Every filtered game, newest first, with the stat on screen highlighted. */
 export function GameLog() {
   const v = useSv();
+  const [open, setOpen] = useState<Game | null>(null);
   const tz = useTimeZone();
   const cols: { k: keyof Game["stats"]; h: string; d?: number }[] = [
     { k: "goals", h: "G" }, { k: "assists", h: "A" }, { k: "shots", h: "SH" }, { k: "sot", h: "SOT" }, { k: "xg", h: "xG", d: 2 },
@@ -174,8 +176,8 @@ export function GameLog() {
           </thead>
           <tbody>
             {v.games.map((g) => (
-              <tr key={g.match} className="border-b border-line last:border-b-0">
-                <td className="sticky left-0 bg-card py-1.5 pr-2 pl-3.5">
+              <tr key={g.match} onClick={() => setOpen(g)} className="group cursor-pointer border-b border-line last:border-b-0 hover:bg-card-2">
+                <td className="sticky left-0 bg-card py-1.5 pr-2 pl-3.5 group-hover:bg-card-2">
                   <span className="flex items-center gap-1.5 whitespace-nowrap">
                     <span className="w-10 text-ink-3"><Num>{dayMonth(new Date(g.t * 1000).toISOString(), tz)}</Num></span>
                     <span className="w-3 text-ink-3">{g.home ? "v" : "@"}</span>
@@ -195,7 +197,8 @@ export function GameLog() {
           </tbody>
         </table>
       </div>
-      <p className="px-3.5 py-2 text-[10px] text-ink-3">Minutes in orange were off the bench.</p>
+      <p className="px-3.5 py-2 text-[10px] text-ink-3">Minutes in orange were off the bench. Tap a match for both line-ups.</p>
+      {open && <SoccerBoxSheet w={v.w} matchId={open.match} team={open.team} highlight={v.pid} onClose={() => setOpen(null)} />}
     </section>
   );
 }

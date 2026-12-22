@@ -5,6 +5,7 @@ import { formatLine, shortName, signed } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { bookMeta } from "../../feed/PropCard";
 import { PlayerFace } from "@/components/media";
+import { GameSheet } from "../GameSheet";
 import type { MarketDef, PlayerDetail } from "@/data/types";
 
 
@@ -12,6 +13,7 @@ export function SimilarSection({ data, market }: { data: PlayerDetail; market: M
   const adapter = useAdapter();
   const { data: slate } = useSlate();
   const [pos, setPos] = useState(data.player.position);
+  const [open, setOpen] = useState<{ gameId: string; playerId: string; teamId?: string } | null>(null);
   const rows = useAsync(() => adapter.getSimilar(data.player.id, data.opponent.id, pos, market.id), [data.player.id, pos, market.id]);
   const opp = data.opponent.abbr;
 
@@ -60,7 +62,7 @@ export function SimilarSection({ data, market }: { data: PlayerDetail; market: M
             const b = r.book && r.book !== "model" ? bookMeta(adapter.books, r.book) : null;
             const pctBar = r.line ? Math.min(100, (r.value / (r.line * 1.6)) * 100) : 0;
             return (
-              <div key={i} className="grid grid-cols-[1fr_44px_104px] items-center border-t border-line px-4 py-3">
+              <button key={i} disabled={!r.gameId} onClick={() => r.gameId && setOpen({ gameId: r.gameId, playerId: r.playerId, teamId: p?.teamId })} className="grid w-full grid-cols-[1fr_44px_104px] items-center border-t border-line px-4 py-3 text-left transition-colors enabled:hover:bg-card-2">
                 <div className="flex min-w-0 items-center gap-3">
                   <PlayerFace player={p} team={team} size={36} />
                   <div className="min-w-0">
@@ -91,11 +93,12 @@ export function SimilarSection({ data, market }: { data: PlayerDetail; market: M
                     {b && <BookBadge code={b.code} name={b.name} size={14} />}
                   </span>
                 </div>
-              </div>
+              </button>
             );
           })}
         </div>
       )}
+      {open && <GameSheet gameId={open.gameId} teamId={open.teamId} highlight={open.playerId} onClose={() => setOpen(null)} />}
       <div className="flex justify-center gap-5 border-t border-line px-4 py-3 text-xs text-ink-3">
         <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-pos" /> Beat their average</span>
         <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-neg" /> Fell short</span>

@@ -13,6 +13,7 @@ import { BarChart, SideToggle } from "@/features/player/BarChart";
 import { ChoiceButton, MinutesButton, OpponentButton, type OppTeam } from "@/features/player/FilterBar";
 import { EUROPE, NIGHT_FROM, POSITIONS, RANGES, REST, applyFilter, rankWords, summarise, tierOf, type Game } from "@/data/soccer/analysis";
 import { useSv } from "./view";
+import { SoccerBoxSheet } from "../BoxSheet";
 
 const PLOT_H = 280;
 const DASH = ["4 3", "1.5 2.5", "7 3 1.5 3", "2 5"];
@@ -425,13 +426,16 @@ function GameDetail({ g, onClose }: { g: Game; onClose: () => void }) {
   const sd = value > v.line ? "over" : "under";
   const d = v.def(g.opp, g.league);
   const lg = v.w.league.get(g.league);
+  const [box, setBox] = useState(false);
   return (
     <div className="anim-fade mt-3 rounded-md bg-card-2 px-3 py-2.5">
+      {box && <SoccerBoxSheet w={v.w} matchId={g.match} team={g.team} highlight={v.pid} onClose={() => setBox(false)} />}
       <div className="flex items-center gap-2">
         <TeamLogo team={v.asTeam(g.opp)} size={20} />
         <span className="min-w-0 truncate text-sm text-ink">{g.home ? "v" : "@"} {v.asTeam(g.opp).name} · {shortDate(new Date(g.t * 1000).toISOString(), tz)}</span>
         <span className={cn("shrink-0 rounded-[4px] px-1.5 text-[10px] leading-5", g.result === "W" ? "bg-pos-soft text-pos" : g.result === "L" ? "bg-neg-soft text-neg" : "bg-card-3 text-ink-2")}>{g.result} <Num>{`${g.gf}-${g.gaa}`}</Num></span>
-        <button onClick={onClose} aria-label="Close" className="ml-auto text-ink-3 hover:text-ink"><X size={14} /></button>
+        <button onClick={() => setBox(true)} className="ml-auto h-7 shrink-0 rounded-[6px] border border-line-2 px-2 text-[11px] text-ink hover:border-accent">Box score</button>
+        <button onClick={onClose} aria-label="Close" className="text-ink-3 hover:text-ink"><X size={14} /></button>
       </div>
       <div className="mt-2 grid grid-cols-4 gap-y-1.5 text-xs sm:grid-cols-8">
         <Cell k={v.stat.short} val={formatLine(value)} tone={TEXT[sd]} />

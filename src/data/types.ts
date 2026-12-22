@@ -208,6 +208,7 @@ export interface DvpRow {
 }
 
 export interface SimilarRow {
+  gameId?: string;
   playerId: string;
   daysAgo: number;
   minutes: number;
@@ -237,6 +238,7 @@ export interface GameOdds {
 }
 
 export interface ScheduleItem {
+  gameId?: string;
   date: string;
   opponentId: string;
   home: boolean;

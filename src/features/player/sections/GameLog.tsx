@@ -8,6 +8,7 @@ import { useTimeZone } from "@/store/settings";
 import type { GameRecord } from "@/stats/engine";
 import { useView } from "../view";
 import { sportUi } from "@/data/sportUi";
+import { PlayerGameSheet } from "../GameSheet";
 
 type Col = { key: string; label: string; get: (g: GameRecord) => number; fmt?: (g: GameRecord) => string };
 
@@ -17,6 +18,7 @@ export function GameLogSection() {
   const tz = useTimeZone();
   const { market, line } = v;
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 }>({ key: "date", dir: -1 });
+  const [open, setOpen] = useState<GameRecord | null>(null);
   const s = (k: string) => (g: GameRecord) => g.stats[k] ?? 0;
   const cols: Col[] = v.sport === "nfl" ? [
     { key: "mkt", label: market.short, get: (g) => market.value(g.stats) },
@@ -86,8 +88,8 @@ export function GameLogSection() {
               const val = market.value(g.stats);
               const side = val > line ? "over" : val < line ? "under" : "push";
               return (
-                <tr key={g.id} className="border-b border-line">
-                  <td className="sticky left-0 z-10 bg-card py-2 pr-2 pl-4 whitespace-nowrap text-ink-2">
+                <tr key={g.id} onClick={() => setOpen(g)} className="group cursor-pointer border-b border-line hover:bg-card-2">
+                  <td className="sticky left-0 z-10 bg-card py-2 group-hover:bg-card-2 pr-2 pl-4 whitespace-nowrap text-ink-2">
                     <Num>{shortDate(g.date, tz)}</Num>
                     {g.season === "last" && <span className="ml-1 text-[10px] text-ink-3">LS</span>}
                   </td>
@@ -120,6 +122,7 @@ export function GameLogSection() {
           </tbody>
         </table>
       </div>
+      {open && <PlayerGameSheet g={open} onClose={() => setOpen(null)} />}
     </div>
   );
 }

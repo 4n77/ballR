@@ -5,10 +5,7 @@ import { BarChart3, BedDouble, MapPin, Swords, Timer, Trophy, Bookmark, Bookmark
 import { Num, PANEL, Segmented, StrengthTag, strengthFromRank } from "@/components/ui";
 import { useAdapter, useAsync } from "@/data/hooks";
 import { ordinal } from "@/lib/format";
-import { PlayerFace, TeamLogo } from "@/components/media";
-import { Link } from "react-router-dom";
-import { playerHref } from "@/lib/links";
-import type { SportId } from "@/data/types";
+import { TeamLogo } from "@/components/media";
 import { Sheet } from "@/components/Sheet";
 import { cn } from "@/lib/cn";
 import { formatLine, formatOdds, shortDate, signed } from "@/lib/format";
@@ -21,6 +18,7 @@ import { useUi } from "@/store/ui";
 import { RANGES, activeChips, applyFilter, summarise, type GameRecord, type RestKey } from "@/stats/engine";
 import { BarChart, SideToggle, STEP_PX } from "./BarChart";
 import { useView } from "./view";
+import { PlayerGameSheet } from "./GameSheet";
 import { ChoiceButton, MinutesButton, OpponentButton, type OppTeam } from "./FilterBar";
 
 const PLOT_H = 280;
@@ -85,8 +83,9 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
   // Defence line: what each opponent allows this stat to his position group, scaled to his own
   // season average so it sits on the bars' scale. Above his average = a softer defence than usual.
   const adapter = useAdapter();
-  const group = ["G", "F", "C"].includes(v.data.player.position[0]) ? v.data.player.position[0] : "G";
-  const dvp = useAsync(() => (prefs.def && !yes ? adapter.getDvpTable("pos", group, "szn") : Promise.resolve(null)), [prefs.def, yes, group]);
+  const pos0 = v.data.player.position;
+  const group = v.sport === "nfl" ? pos0 : ["G", "F", "C"].includes(pos0[0]) ? pos0[0] : "G";
+  const dvp = useAsync(() => (prefs.def && !yes ? adapter.getDvpTable("pos", group, "szn") : Promise.resolve(null)), [prefs.def, yes, group, adapter.sport]);
   const def = useMemo(() => {
     if (!dvp.data?.length) return null;
     const rows = dvp.data.map((r) => {
@@ -104,7 +103,7 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
     return { byTeam };
   }, [dvp.data, market]);
   const defOn = prefs.def && !yes && prefs.type !== "dist" && !!def;
-  const groupName = { G: "guards", F: "forwards", C: "centres" }[group];
+  const groupName = adapter.positionNames[group] ?? ({ G: "guards", F: "forwards", C: "centres" } as Record<string, string>)[group] ?? `${group}s`;
   const tonightDef = def?.byTeam.get(v.data.opponent.id);
 
   return (
@@ -350,7 +349,7 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
               </span>
             </p>
           )}
-          {selected && <GameDetail g={selected} tz={tz} onClose={() => setSel(null)} />}
+          {selected && <PlayerGameSheet g={selected} onClose={() => setSel(null)} />}
         </div>
         <div className="px-3.5 pb-3.5">
   <dl className="mt-2 grid grid-cols-4 gap-px overflow-hidden rounded-md border border-line bg-line text-center">
@@ -397,11 +396,16 @@ function MatchupStrip() {
       <div className="flex items-center gap-2">
         <TeamLogo team={opp} size={18} />
         <span className="min-w-0 flex-1 truncate text-sm text-ink">{opp.abbr} v {posName}</span>
+        <span className={cn("inline-flex items-baseline gap-0.5 rounded-[4px] px-1.5 py-0.5 text-[11px] leading-none", soft ? "bg-pos-soft text-pos" : tough ? "bg-neg-soft text-neg" : "bg-card-3 text-ink")}
+          title={`Rank ${rank} of ${leagueTeams}: 1 allows the least`}>
+          <Num className="text-sm">{String(rank <= leagueTeams / 2 ? rank : leagueTeams + 1 - rank)}</Num><Num className="opacity-70">{`/${leagueTeams}`}</Num>
+          <span className="ml-1">{rank <= leagueTeams / 2 ? "toughest" : "softest"}</span>
+        </span>
         <StrengthTag value={strength} />
       </div>
       <p className="mt-1.5 text-xs text-ink-2">
         {row ? <>Allows <Num>{row.allowed.toFixed(1)}</Num> {statName} a game{vs !== null && vs !== 0 ? <>, <span className={vs > 0 ? "text-pos" : "text-neg"}><Num>{`${Math.abs(vs)}%`}</Num> {vs > 0 ? "more" : "less"}</span> than average</> : null}. </> : null}
-        <span className="text-ink-3"><Num>{rankWords(rank, leagueTeams)}</Num>.</span>{" "}
+        <span className={cn("font-medium", soft ? "text-pos" : tough ? "text-neg" : "text-ink")}><Num>{rankWords(rank, leagueTeams)}</Num>.</span>{" "}
         <span className={helps ? "text-pos" : hurts ? "text-neg" : "text-ink-2"}>{verdict}.</span>
       </p>
     </div>
@@ -511,145 +515,6 @@ function overlayValue(o: Overlay, g: GameRecord, oppRank: (t: string) => number)
   if (o === "min") return g.minutes;
   if (o === "dvp") return oppRank(g.opp);
   return g.stats[o] ?? 0;
-}
-
-/** A past game as a popup: his line, both box scores and who was missing on each side. Tap outside to close. */
-function GameDetail({ g, tz, onClose }: { g: GameRecord; tz: string; onClose: () => void }) {
-  const v = useView();
-  const adapter = useAdapter();
-  const { data: box, loading } = useAsync(() => adapter.getGameBox?.(g.id) ?? Promise.resolve(null), [g.id, adapter.sport]);
-  const [side, setSide] = useState<string>(g.teamId);
-  const value = v.market.value(g.stats);
-  const s = g.stats;
-  const sd = value > v.line ? "over" : value < v.line ? "under" : "push";
-  const me = v.data.player.id;
-  const ui = sportUi(v.sport);
-  const nfl = v.sport === "nfl";
-  const sideIds = box ? [box.awayId, box.homeId] : [];
-  const cur = box?.sides[side] ?? (box ? box.sides[sideIds[0]] : undefined);
-  const team = (id: string) => v.teams[id];
-  return (
-    <Sheet open onClose={onClose} size="lg"
-      title={<span className="flex items-center gap-2"><TeamLogo team={team(g.opp)} size={20} />{g.home ? "v" : "@"} {team(g.opp)?.abbr} · {shortDate(g.date, tz)}</span>}
-      subtitle={<span className={g.win ? "text-pos" : "text-neg"}>{g.win ? "Won" : "Lost"} <Num>{`${g.teamScore}-${g.oppScore}`}</Num>{g.postseason ? " · playoffs" : ""}</span>}>
-      <div className="space-y-4 pb-2">
-        {box && (
-          <div className="flex items-center justify-center gap-4 rounded-lg bg-card-2 py-3">
-            {[box.awayId, box.homeId].map((id, i) => {
-              const sc = id === box.homeId ? box.homeScore : box.awayScore;
-              const won = sc > (id === box.homeId ? box.awayScore : box.homeScore);
-              return (
-                <div key={id} className={cn("flex items-center gap-2", i === 1 && "flex-row-reverse")}>
-                  <TeamLogo team={team(id)} size={30} />
-                  <span className={cn("text-center", i === 1 && "text-right")}>
-                    <span className="block text-[11px] text-ink-3">{team(id)?.abbr}{i === 1 ? " · home" : ""}</span>
-                    <Num className={cn("block text-2xl", won ? "text-ink" : "text-ink-3")}>{String(sc)}</Num>
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        <div className="rounded-lg border border-line px-3 py-2.5">
-          <div className="mb-1.5 text-[10px] text-ink-3 uppercase">{v.data.player.name}</div>
-          <div className="grid grid-cols-4 gap-y-1.5 text-xs sm:grid-cols-8">
-            <Cell k={v.market.short} val={formatLine(value)} tone={TEXT[sd]} />
-            {ui.cells(s, g).map(([k, val]) => <Cell key={k} k={k} val={val} />)}
-            <Cell k="Opp DvP" val={`#${v.oppRank(g.opp)}`} />
-            <Cell k="Rest" val={g.rest === null ? "-" : !nfl && g.rest === 0 ? "B2B" : nfl && g.rest >= 10 ? "Bye" : `${g.rest}d`} />
-            <Cell k="Role" val={g.starter ? "Start" : "Bench"} />
-          </div>
-        </div>
-
-        {loading && !box ? <div className="h-40 animate-pulse rounded-lg bg-card-2" /> : !box ? (
-          <p className="text-xs text-ink-3">No box score for this game in the data.</p>
-        ) : (
-          <>
-            <div>
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <h3 className="text-sm text-ink">Missing</h3>
-                <span className="text-[10px] text-ink-3">Regulars who didn't play</span>
-              </div>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {sideIds.map((id) => {
-                  const list = box.sides[id]?.missing ?? [];
-                  return (
-                    <div key={id} className="rounded-lg bg-card-2 p-2.5">
-                      <div className="mb-1.5 flex items-center gap-1.5 text-xs text-ink-2"><TeamLogo team={team(id)} size={16} /> {team(id)?.abbr}</div>
-                      {list.length ? (
-                        <ul className="space-y-1">
-                          {list.map((m) => (
-                            <li key={m.playerId} className="flex items-center gap-2 text-xs">
-                              <span className={cn("rounded-[3px] px-1 text-[9px] leading-4", m.status === "DNP" ? "bg-card-3 text-ink-2" : "bg-neg-soft text-neg")}>{m.status}</span>
-                              <span className="min-w-0 flex-1 truncate text-ink">{m.name}</span>
-                              <span className="shrink-0 truncate text-[10px] text-ink-3">{m.reason ?? ""}</span>
-                              <Num className="w-14 shrink-0 text-right text-[10px] text-ink-3">{nfl ? `${Math.round(m.mpg)}% snaps` : `${m.mpg} mpg`}</Num>
-                            </li>
-                          ))}
-                        </ul>
-                      ) : <p className="text-[11px] text-ink-3">Full strength.</p>}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div>
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <h3 className="text-sm text-ink">Box score</h3>
-                <Segmented size="sm" value={cur ? (box.sides[side] ? side : sideIds[0]) : side} onChange={setSide}
-                  options={sideIds.map((id) => ({ value: id, label: team(id)?.abbr ?? id }))} />
-              </div>
-              <div className="-mx-1 overflow-x-auto">
-                <table className="w-full min-w-[620px] text-xs">
-                  <thead>
-                    <tr className="border-b border-line text-[10px] text-ink-3">
-                      <th className="py-1.5 pl-1 text-left font-normal">Player</th>
-                      {[...ui.box.map((b) => b.label), ...(nfl ? [] : ["+/-"])].map((h) => <th key={h} className="px-1 text-right font-normal">{h}</th>)}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(cur?.players ?? []).map((p, i, arr) => {
-                      const st = p.stats;
-                      const pl = v.players[p.playerId];
-                      const mine = p.playerId === me;
-                      return (
-                        <tr key={p.playerId} className={cn("border-b border-line last:border-b-0", mine && "bg-accent-soft", i > 0 && arr[i - 1].starter && !p.starter && "border-t-2 border-t-line-2")}>
-                          <td className="py-1.5 pl-1"><span className="flex items-center gap-1">
-                            {pl ? (
-                              <Link to={playerHref(v.sport as SportId, pl)} onClick={onClose} className={cn("flex items-center gap-1.5 hover:underline", mine ? "text-accent" : "text-ink")}>
-                                <PlayerFace player={pl} team={team(pl.teamId)} size={20} badge={false} /> <span className="max-w-32 truncate">{p.name}</span>
-                              </Link>
-                            ) : <span className="text-ink">{p.name}</span>}
-                            {(p.starter || nfl) && <span className="text-[9px] text-ink-3">{p.position}</span>}
-                          </span></td>
-                          {ui.box.map((b) => b.get(st)).map((x, k) => (
-                            <td key={k} className={cn("px-1 text-right tabular-nums", k === 1 ? "text-ink" : "text-ink-2")}><Num>{String(x ?? 0)}</Num></td>
-                          ))}
-                          {!nfl && <td className={cn("px-1 text-right tabular-nums", (st.pm ?? 0) > 0 ? "text-pos" : (st.pm ?? 0) < 0 ? "text-neg" : "text-ink-3")}><Num>{signed(Math.round(st.pm ?? 0), 0)}</Num></td>}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-              <p className="mt-1.5 text-[10px] text-ink-3">{nfl ? "Quarterbacks, backs, receivers and tight ends, most snaps first." : "Starters first, then the bench by minutes."} Tap a name to open that player.</p>
-            </div>
-          </>
-        )}
-      </div>
-    </Sheet>
-  );
-}
-
-function Cell({ k, val, tone }: { k: string; val: string; tone?: string }) {
-  return (
-    <div>
-      <div className="text-[10px] text-ink-3">{k}</div>
-      <div className={tone ?? "text-ink"}><Num>{val}</Num></div>
-    </div>
-  );
 }
 
 /** Drag handler for the distribution chart: half a point per STEP_PX of sideways travel, from where the press started. */

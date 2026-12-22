@@ -896,7 +896,7 @@ export async function getTeamContext(teamId: string, gameStartsAt: string): Prom
   return {
     teamId, record: `${wins}-${losses}`, restDays: rest, backToBack: rest === 0,
     paceRank: rank((t) => w.pace[t] ?? 0, true), defRank: rank(allowedPts, false),
-    last: tg.slice(0, 8).map((g) => ({ date: g.date, opponentId: g.opp, home: g.home, result: g.ts_ > g.os ? "W" : "L", score: `${g.ts_}-${g.os}` })),
+    last: tg.slice(0, 8).map((g) => ({ gameId: g.id, date: g.date, opponentId: g.opp, home: g.home, result: g.ts_ > g.os ? "W" : "L", score: `${g.ts_}-${g.os}` })),
   };
 }
 
@@ -997,7 +997,7 @@ export async function getSimilar(playerId: string, oppId: string, position: stri
       if (daysAgo > 40) return;
       const before = log.slice(i + 1).map((x) => m.value(x.stats));
       const line = m.kind === "yesno" ? 0.5 : before.length >= 3 ? Math.max(0.5, Math.floor(avg(before)) + 0.5) : null;
-      rows.push({ t, playerId: p.id, daysAgo, minutes: g.minutes, value: m.value(g.stats), line, book: line === null ? null : "model", result: g.result, home: g.home });
+      rows.push({ t, gameId: w.records[p.id]?.find((x) => x.date === g.date)?.id, playerId: p.id, daysAgo, minutes: g.minutes, value: m.value(g.stats), line, book: line === null ? null : "model", result: g.result, home: g.home });
     });
   }
   return rows.sort((a, b) => b.t - a.t).slice(0, 12).map(({ t: _t, ...rest }) => rest);
