@@ -13,6 +13,7 @@ import { useSettings, useTimeZone } from "@/store/settings";
 import { useChartPrefs, type ChartType, type Overlay } from "@/store/player";
 import { foulText, foulTrouble, sportUi } from "@/data/sportUi";
 import { nflVenues } from "@/data/adapters/nfl/snapshot";
+import { getReportHistory, type ReportHistory } from "@/data/adapters/nba/injuries";
 import { useFavourites, pickKey } from "@/store/favourites";
 import { useUi } from "@/store/ui";
 import { RANGES, activeChips, applyFilter, summarise, type GameRecord, type RestKey } from "@/stats/engine";
@@ -84,6 +85,8 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
   }), [v.data.games, filter, market, line, side, v.oppRank]);
 
   const chronological = useMemo(() => games.slice().reverse(), [games]);
+  // The league's injury reports through the season (NBA only), to name what cut a night short.
+  const hist = useAsync(() => (v.sport === "nba" ? getReportHistory() : Promise.resolve(null)), [v.sport]);
   // His usual minutes over the timeframe, to spot a night cut short.
   const usualMin = useMemo(() => {
     const m = v.pool.map((g) => g.minutes).filter((x) => x > 0).sort((a, b) => a - b);
@@ -337,7 +340,7 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
               bars={chronological.map((g) => {
                 const val = market.value(g.stats);
                 return {
-                  key: g.id, value: val, date: g.date, opp: v.teams[g.opp], home: g.home, outline: g.opp === v.data.opponent.id, ...ghostFor(market, g, adapter.markets), flag: v.sport !== "nfl" ? gameNote(g, usualMin, v.sport) : undefined,
+                  key: g.id, value: val, date: g.date, opp: v.teams[g.opp], home: g.home, outline: g.opp === v.data.opponent.id, ...ghostFor(market, g, adapter.markets), flag: v.sport !== "nfl" ? gameNote(g, usualMin, v.sport, injuryAround(hist.data, v.data.player.id, g.date)) : undefined,
                   title: `${shortDate(g.date, tz)} ${g.home ? "v" : "@"} ${v.teams[g.opp]?.abbr ?? ""}: ${val} ${market.short} in ${g.minutes}${ui.min.unit}${ui.min.unit === "%" ? " of snaps" : ""}${market.id === "rec" ? ` on ${g.stats.tgt ?? 0} targets` : market.id === "cmp" ? ` on ${g.stats.att ?? 0} attempts` : market.id === "dsk" ? `: ${g.stats.dsk ?? 0} sacks, ${g.stats.qbh ?? 0} QB hits` : ""}${v.sport !== "nfl" && g.stats.pf != null ? `. Fouls: ${foulText(g.stats)}${(g.stats.pf ?? 0) >= 5 ? ", foul trouble" : ""}` : ""}`,
                 };
               })}
@@ -545,22 +548,62 @@ function LineStepper() {
 }
 
 /** NFL: the chances behind the count, drawn as a grey bar: targets behind receptions, attempts behind completions. */
+/** The game's date as the league's reports file it: Eastern time. */
+const etDay = (iso: string, plus = 0) => new Date(Date.parse(iso) + plus * 864e5).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+
+// Listings that are about rest or a known problem being managed, not a knock from the game itself.
+const MANAGED = /management|recovery|rest\b|g league|not with team|personal|suspension|conditioning/i;
+
+interface InjuryNote { before?: [string, string]; after?: [string, string, number] }
+
+/**
+ * What the injury reports said around a game: his listing on the game-day report, and the first listing in the
+ * three days after it that is new (not on the game-day report, or for another reason), with that report's date.
+ */
+function injuryAround(h: ReportHistory | null | undefined, pid: string, iso: string): InjuryNote | undefined {
+  if (!h) return undefined;
+  const on = h.days.get(etDay(iso))?.get(pid);
+  const before = on ? ([on[0], on[1]] as [string, string]) : undefined;
+  for (let d = 1; d <= 3; d++) {
+    const day = etDay(iso, d);
+    const e = h.days.get(day)?.get(pid);
+    if (!e || !e[1] || MANAGED.test(e[1])) continue;
+    if (before && before[1] === e[1]) break;
+    return { before, after: [e[0], e[1], d] };
+  }
+  return before ? { before } : undefined;
+}
+
+const when = (d: number) => (d === 1 ? "the next day's report" : `the report ${d} days later`);
+
 /**
  * Why a game might not count like the others: foul trouble, or minutes well under his usual without
  * foul trouble or a blowout to explain them (often a knock, sometimes a benching). Basketball only.
  */
-function gameNote(g: GameRecord, usual: number, sport: string): { title: string; body: string } | undefined {
+function gameNote(g: GameRecord, usual: number, sport: string, inj?: InjuryNote): { title: string; body: string } | undefined {
   const s = g.stats;
+  const before = inj?.before ? ` Listed ${inj.before[0].toLowerCase()} before the game (${inj.before[1].toLowerCase()}).` : "";
   const pf = s.pf ?? 0;
   const out = sport === "euroleague" ? 5 : 6;
   const mins = `Played ${g.minutes} min, against his usual ${usual}.`;
+  const short = usual >= 20 && g.minutes > 0;
+  // A new listing straight after a game with clearly fewer minutes: he most likely got hurt in it.
+  if (short && inj?.after && g.minutes < usual * 0.8) {
+    const fouls = foulTrouble(s) ? ` He also had ${pf} fouls${s.q1pf != null ? ` (${s.q1pf} in the first quarter)` : ""}.` : "";
+    return { title: `Likely hurt: ${inj.after[1]}`, body: `${mins} He was then listed ${inj.after[0].toLowerCase()} with ${inj.after[1].toLowerCase()} on ${when(inj.after[2])}, so he most likely picked it up in this game.${fouls}${before}` };
+  }
+  const after = inj?.after ? ` Then listed ${inj.after[0].toLowerCase()} with ${inj.after[1].toLowerCase()} on ${when(inj.after[2])}.` : "";
   if (foulTrouble(s)) {
     const split = s.q1pf != null ? ` ${s.q1pf} in the first quarter and ${s.h1pf ?? 0} by half-time.` : "";
-    return { title: pf >= out ? "Fouled out" : "Foul trouble", body: `${pf} fouls${pf >= out ? ", fouled out" : ""}.${split} ${mins}` };
+    return { title: pf >= out ? "Fouled out" : "Foul trouble", body: `${pf} fouls${pf >= out ? ", fouled out" : ""}.${split} ${mins}${after}` };
   }
   const margin = Math.abs(g.teamScore - g.oppScore);
-  if (usual >= 20 && g.minutes > 0 && g.minutes < usual * 0.6 && margin < 20) {
-    return { title: "Short night", body: `${mins} No foul trouble and the game was close (${g.teamScore}-${g.oppScore}), so he may have left hurt or been benched.` };
+  // Already on the report before tip-off and played well under his usual: playing through it.
+  if (short && inj?.before && g.minutes < usual * 0.8) {
+    return { title: `Played through: ${inj.before[1]}`, body: `${mins} He was listed ${inj.before[0].toLowerCase()} with ${inj.before[1].toLowerCase()} before the game.` };
+  }
+  if (short && g.minutes < usual * 0.6 && margin < 20) {
+    return { title: "Short night", body: `${mins} No foul trouble, the game was close (${g.teamScore}-${g.oppScore}) and no injury report named him, so he may have been benched or hurt.` };
   }
   return undefined;
 }

@@ -36,6 +36,17 @@ export interface ChartBar {
   flag?: { title: string; body: string };
 }
 
+/** A filled circle with an exclamation mark, drawn so the mark sits dead centre. */
+function Bang({ size }: { size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden className="block">
+      <circle cx="8" cy="8" r="8" fill="currentColor" />
+      <rect x="6.9" y="3.4" width="2.2" height="6.2" rx="1.1" fill="#0b0b0b" />
+      <circle cx="8" cy="12" r="1.25" fill="#0b0b0b" />
+    </svg>
+  );
+}
+
 const side = (v: number, line: number) => (v > line ? "over" : v < line ? "under" : "push");
 /** Colour by whether the bar hit the side picked: green hit, red missed, grey pushed. */
 const toneFor = (pick: "over" | "under") => (s: "over" | "under" | "push") => (pick === "over" || s === "push" ? s : s === "over" ? "under" : "over");
@@ -325,14 +336,14 @@ export function BarChart({
                   </>}
                   {b.flag && (
                     <button type="button" onClick={() => setFlagOpen(flagOpen === i ? null : i)} aria-label={`${b.flag.title}: what happened`} aria-expanded={flagOpen === i} title={b.flag.title}
-                      className={cn("mt-0.5 flex shrink-0 items-center justify-center rounded-full font-bold leading-none text-black transition-transform", flagOpen === i ? "scale-110 bg-ink" : "bg-warn hover:scale-110", compact ? "h-3 w-3 text-[8px]" : "h-4 w-4 text-[10px]")}>!</button>
+                      className={cn("mt-0.5 shrink-0 rounded-full transition-transform", flagOpen === i ? "scale-110 text-ink" : "text-warn hover:scale-110")}><Bang size={compact ? 12 : 16} /></button>
                   )}
                 </div>
               ))}
             </div>
             {flagged?.flag && (
               <div className="anim-fade mt-2 flex items-start gap-2 rounded-md border border-warn/40 bg-warn-soft px-2.5 py-2 text-xs">
-                <span className="mt-px flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-warn text-[10px] font-bold leading-none text-black">!</span>
+                <span className="mt-px shrink-0 text-warn"><Bang size={16} /></span>
                 <div className="min-w-0 flex-1">
                   <div className="text-warn">{flagged.flag.title} · {flagged.home === false ? "@" : "v "}{flagged.opp?.abbr ?? ""} <Num>{dayMonth(flagged.date, tz)}</Num></div>
                   <div className="mt-0.5 text-ink-2">{flagged.flag.body}</div>
