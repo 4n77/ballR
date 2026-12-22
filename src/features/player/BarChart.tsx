@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { GripHorizontal } from "lucide-react";
 import { Num } from "@/components/ui";
 import { TeamLogo } from "@/components/media";
@@ -103,7 +104,12 @@ export function BarChart({
   }, []);
   const col = width && n ? width / (n + (next ? 1 : 0)) : 40;
   const nextW = col;
-  const [nextOpen, setNextOpen] = useState(false);
+  const [nextOpen, setNextOpenRaw] = useState(false);
+  const nextRef = useRef<HTMLDivElement>(null);
+  const closeT = useRef<number | undefined>(undefined);
+  // A short grace period so the pointer can travel from the column to the card.
+  const setNextOpen = (o: boolean | ((x: boolean) => boolean)) => { window.clearTimeout(closeT.current); setNextOpenRaw(o); };
+  const closeSoon = () => { window.clearTimeout(closeT.current); closeT.current = window.setTimeout(() => setNextOpenRaw(false), 120); };
   const valueSize = compact ? (col >= 14 ? 9 : 0) : col >= 24 ? 13 : col >= 15 ? 10 : 0;
   const every = Math.max(1, Math.ceil((compact ? 22 : 40) / col));
   const labelled = (i: number) => (n - 1 - i) % every === 0;
@@ -308,8 +314,8 @@ export function BarChart({
             </div>
           </div>
           {next && (
-            <div className="group/next relative shrink-0" style={{ width: nextW }} onMouseEnter={() => setNextOpen(true)} onMouseLeave={() => setNextOpen(false)}>
-              <button type="button" aria-label="Next game details" aria-expanded={nextOpen} onClick={() => setNextOpen((o) => !o)} className="relative block w-full" style={{ height }}>
+            <div ref={nextRef} className="group/next relative shrink-0" style={{ width: nextW }} onPointerEnter={(e) => e.pointerType === "mouse" && setNextOpen(true)} onPointerLeave={(e) => e.pointerType === "mouse" && closeSoon()}>
+              <button type="button" aria-label="Next game details" aria-expanded={nextOpen} onClick={() => setNextOpen(true)} className="relative block w-full" style={{ height }}>
                 <span
                   className={cn("absolute bottom-0 left-1/2 flex -translate-x-1/2 items-start justify-center rounded-t-[5px] border-2 border-b-0 border-dashed border-ink-3 transition-colors group-hover/next:border-accent", compact ? "w-[calc(100%-4px)] max-w-[40px]" : "w-[calc(100%-3px)] max-w-[56px] sm:w-[calc(100%-8px)]", nextOpen && "border-accent")}
                   style={{ height: `${Math.max(pct(line), 12)}%` }}
@@ -325,11 +331,7 @@ export function BarChart({
                 <span className={cn("whitespace-nowrap text-accent", compact ? "text-[8px]" : "text-[9px]")}>{next.home === false ? "@" : ""}{next.opp?.abbr ?? ""}</span>
                 <span className={cn("whitespace-nowrap text-ink-3", compact ? "text-[8px]" : "text-[9px]")}><Num>{dayMonth(next.date, tz)}</Num></span>
               </div>
-              {nextOpen && (
-                <div className="anim-fade absolute top-0 right-full z-40 mr-1.5 max-h-[min(460px,80vh)] w-[min(280px,calc(100vw-48px))] overflow-y-auto rounded-lg border border-line-2 bg-card shadow-xl" onClick={(e) => e.stopPropagation()}>
-                  {next.card}
-                </div>
-              )}
+              {nextOpen && <NextPopover anchor={nextRef} onEnter={() => setNextOpen(true)} onLeave={closeSoon} onClose={() => setNextOpen(false)}>{next.card}</NextPopover>}
             </div>
           )}
         </div>
@@ -396,5 +398,49 @@ export function SideToggle({ side, onSide, yesNo }: { side: "over" | "under"; on
         </button>
       ))}
     </div>
+  );
+}
+
+/**
+ * The next-game card, drawn over the page (not inside the chart's scroll box) so it shows in full.
+ * It sits left of the column and is nudged up or down to stay on screen.
+ */
+function NextPopover({ anchor, children, onEnter, onLeave, onClose }: { anchor: React.RefObject<HTMLDivElement | null>; children: ReactNode; onEnter: () => void; onLeave: () => void; onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const place = () => {
+      const a = anchor.current?.getBoundingClientRect();
+      const el = box.current;
+      if (!a || !el) return;
+      const w = el.offsetWidth, h = el.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
+      const left = Math.max(8, Math.min(a.left - w - 6, vw - w - 8));
+      const top = Math.max(8, Math.min(a.top, vh - h - 8));
+      setPos({ left, top });
+    };
+    place();
+    const ro = new ResizeObserver(place);
+    if (box.current) ro.observe(box.current);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    // A tap anywhere else closes it.
+    const away = (e: PointerEvent) => { const t = e.target as Node; if (!box.current?.contains(t) && !anchor.current?.contains(t)) onClose(); };
+    window.addEventListener("keydown", esc);
+    document.addEventListener("pointerdown", away);
+    return () => { ro.disconnect(); window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); window.removeEventListener("keydown", esc); document.removeEventListener("pointerdown", away); };
+  }, [anchor, onClose]);
+  return createPortal(
+    <div
+      ref={box}
+      onPointerEnter={onEnter}
+      onPointerLeave={(e) => e.pointerType === "mouse" && onLeave()}
+      onClick={(e) => e.stopPropagation()}
+      className="anim-fade fixed z-50 max-h-[calc(100vh-16px)] w-[min(300px,calc(100vw-16px))] overflow-y-auto rounded-lg border border-line-2 bg-card shadow-xl"
+      style={pos ? { left: pos.left, top: pos.top } : { left: -9999, top: 0 }}
+    >
+      {children}
+    </div>,
+    document.body,
   );
 }

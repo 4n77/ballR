@@ -427,7 +427,7 @@ function MatchupStrip() {
         <StrengthTag value={strength} />
       </div>
       <p className="mt-1.5 text-xs text-ink-2">
-        {row ? <>Allows <Num>{row.allowed.toFixed(1)}</Num> {statName} a game{vs !== null && vs !== 0 ? <>, <span className={vs > 0 ? "text-pos" : "text-neg"}><Num>{`${Math.abs(vs)}%`}</Num> {vs > 0 ? "more" : "less"}</span> than average</> : null}. </> : null}
+        {row ? <>{adapter.sport === "nfl" && (stat === "int" || stat === "sk") ? "Makes" : "Allows"} <Num>{row.allowed.toFixed(1)}</Num> {statName} a game{vs !== null && vs !== 0 ? <>, <span className={vs > 0 ? "text-pos" : "text-neg"}><Num>{`${Math.abs(vs)}%`}</Num> {vs > 0 ? "more" : "less"}</span> than average</> : null}. </> : null}
         <span className={cn("font-medium", soft ? "text-pos" : tough ? "text-neg" : "text-ink")}><Num>{rankWords(rank, leagueTeams)}</Num>.</span>{" "}
         <span className={helps ? "text-pos" : hurts ? "text-neg" : "text-ink-2"}>{verdict}.</span>
       </p>

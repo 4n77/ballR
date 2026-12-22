@@ -851,6 +851,8 @@ const NFL_FOR: Record<string, string[]> = {
   rectd: ["td", "recyd"],
   fpts: ["fpts", "td"],
 };
+/** Plays their defence makes, not yards it gives up. */
+const DEF_MADE = new Set(["int", "sk"]);
 const NFL_LABEL: Record<string, string> = { pyd: "Passing yards", ptd: "Passing TDs", cmp: "Completions", att: "Pass attempts", int: "Interceptions", sk: "Sacks", ryd: "Rushing yards", car: "Carries", rec: "Receptions", recyd: "Receiving yards", tgt: "Targets", td: "Touchdowns", fpts: "Fantasy points" };
 
 export async function getMatchupTable(pos: string, marketId: string): Promise<MatchupMetric[]> {
@@ -870,7 +872,7 @@ export async function getMatchupTable(pos: string, marketId: string): Promise<Ma
     seen.add(k);
     // Sacks and interceptions hurt a quarterback's yards; for their own markets more is the over.
     const up = !(["int", "sk"].includes(k) && !stats.includes(k));
-    out.push({ key: k, label: `${NFL_LABEL[k] ?? k} allowed`, fmt: "dec", up, scope: "pos", values: Object.fromEntries(teams.map((t) => [t, allowedAvg(w, "pos", t, pos, k, "szn")])) });
+    out.push({ key: k, label: DEF_MADE.has(k) ? (k === "sk" ? "Sacks" : "INT") : `${NFL_LABEL[k] ?? k} allowed`, fmt: "dec", up, scope: "pos", values: Object.fromEntries(teams.map((t) => [t, allowedAvg(w, "pos", t, pos, k, "szn")])) });
   }
   // The game around it: points they allow, and how much their own offence scores.
   const per = (t: string, f: "pf" | "pa") => { const s = w.standings[t]; return s?.gp ? s[f] / s.gp : 0; };

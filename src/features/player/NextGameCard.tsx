@@ -89,9 +89,9 @@ export function NextGameCard() {
               return (
                 <div key={sc} className="mt-1 first:mt-0">
                   <div className="px-1 text-[9px] tracking-wide text-ink-3 uppercase">{sc === "pos" ? `Against ${posName}` : sc === "team" ? "Against everyone" : `${opp.abbr}'s own game`}</div>
-                  <ul className="space-y-0.5">
+                  <ul>
                     {list.map((r, i) => (
-                      <li key={r.key} className={cn("flex items-center gap-2 rounded px-1 py-0.5", sc === "pos" && i === 0 && "bg-card-2")}>
+                      <li key={r.key} className={cn("flex items-center gap-2 rounded px-1 py-px", sc === "pos" && i === 0 && "bg-card-2")}>
                         <span className={cn("min-w-0 flex-1 truncate", sc === "pos" && i === 0 ? "text-ink" : "text-ink-2")}>{r.label.replace(" to his position", "").replace(/ against them$/, "")}</span>
                         <Num className="w-11 text-right text-ink-2">{r.fmt === "pct" ? `${r.value.toFixed(1)}%` : r.value.toFixed(1)}</Num>
                         <RankChip rank={r.rank} n={r.n} />
@@ -109,9 +109,9 @@ export function NextGameCard() {
             )}
           </>
         ) : (
-          <ul className="space-y-0.5">
+          <ul>
             {ordered.map((r) => (
-              <li key={r.stat} className={cn("flex items-center gap-2 rounded px-1 py-0.5", focus.has(r.stat) && "bg-card-2")}>
+              <li key={r.stat} className={cn("flex items-center gap-2 rounded px-1 py-px", focus.has(r.stat) && "bg-card-2")}>
                 <span className={cn("min-w-0 flex-1 truncate", focus.has(r.stat) ? "text-ink" : "text-ink-2")}>{label(r.stat)} allowed</span>
                 <Num className="w-10 text-right text-ink-2">{r.allowed.toFixed(1)}</Num>
                 <RankChip rank={r.rank.szn} n={n} />
@@ -119,7 +119,7 @@ export function NextGameCard() {
             ))}
           </ul>
         )}
-        <p className="mt-1.5 text-[10px] text-ink-3">Per game this season. Ranks are from the over's side: green helps the over, red hurts it{nfl ? "" : ", so a team that grabs lots of its own rebounds ranks red for a rebounds over"}.</p>
+        <p className="mt-1 text-[10px] leading-snug text-ink-3">Per game this season. Green helps the over, red hurts it.</p>
       </div>
     </div>
   );
