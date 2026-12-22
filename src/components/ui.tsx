@@ -297,7 +297,7 @@ export function SectionHeader({ title, right, sub }: { title: ReactNode; right?:
     <div className="flex items-start justify-between gap-3 px-4 pt-3.5 pb-2.5">
       <div className="min-w-0">
         <h3 className="text-base text-ink">{title}</h3>
-        {sub && <div className="mt-1.5 flex flex-wrap gap-1.5">{sub}</div>}
+        {sub && (typeof sub === "string" ? <p className="mt-0.5 text-xs text-ink-3">{sub}</p> : <div className="mt-1.5 flex flex-wrap gap-1.5">{sub}</div>)}
       </div>
       {right && <div className="flex shrink-0 items-center gap-2">{right}</div>}
     </div>

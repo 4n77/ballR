@@ -24,7 +24,7 @@ import { ViewContext, useView, type PlayerView } from "./view";
 import { MatchupSection } from "./sections/Matchup";
 import { NflUsageSection } from "./sections/NflUsage";
 import { StatWebSection } from "./sections/StatWebSection";
-import { NflZonesSection } from "./sections/NflZones";
+import { NflPassTypesSection, NflZonesSection } from "./sections/NflZones";
 import { LikelyDefendersSection, VsOpponentSection } from "./sections/VsOpponent";
 import { OddsSection } from "./sections/Odds";
 import { DefenseSection } from "./sections/Defense";
@@ -282,7 +282,7 @@ function Report({ data }: { data: PlayerDetail }) {
         <div className="min-h-[70vh] pt-3 pb-1">
           {tabs.filter((t) => visited.includes(t.value) || t.value === tab).map((t) => (
             <div key={t.value} hidden={t.value !== tab} role="tabpanel">
-              {t.value === "matchup" && <><VsOpponentSection /><StatWebSection />{adapter.sport === "nfl" && !["DL", "LB"].includes(player.position) && <><NflZonesSection /><NflUsageSection /></>}<MatchupSection data={data} /><AveragesCarousel data={data} market={market} /></>}
+              {t.value === "matchup" && <><VsOpponentSection /><StatWebSection />{adapter.sport === "nfl" && !["DL", "LB"].includes(player.position) && <><NflZonesSection /><NflPassTypesSection /><NflUsageSection /></>}<MatchupSection data={data} /><AveragesCarousel data={data} market={market} /></>}
               {t.value === "splits" && <Card><SplitsSection /></Card>}
               {t.value === "log" && <Card><GameLogSection /></Card>}
               {t.value === "teammates" && <Card><TeammatesSection /></Card>}

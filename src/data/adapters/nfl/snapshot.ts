@@ -39,7 +39,7 @@ interface Raw {
   injuries: Record<string, [string, string, string, number]>;
   injWeeks?: Record<string, Record<string, [string, string]>>;
   /** [game index, receiver, offence, defence, air yards, direction 0 left 1 middle 2 right, caught, yards, td, yards to goal, first read 1/0/null] */
-  targets?: [number, string, string, string, number | null, number | null, number, number, number, number | null, number | null][];
+  targets?: [number, string, string, string, number | null, number | null, number, number, number, number | null, number | null, (number | null)?][];
   /** [game index, rusher, offence, defence, yards, yards to goal, td] */
   carries?: [number, string, string, string, number, number | null, number][];
 }
@@ -986,6 +986,74 @@ export async function getTargetZones(pid: string, oppId: string, last: number | 
     });
   }
   return { total: list.length, games: keep.size, teams: teams.length, cells };
+}
+
+type Tgt = NonNullable<Raw["targets"]>[number];
+/** Kinds of pass. Charted ones need FTN charting for the play; the rest come from play-by-play. */
+const PASS_TYPES: { key: string; label: string; charted: boolean; test: (t: Tgt) => boolean }[] = [
+  { key: "pa", label: "Play action", charted: true, test: (t) => ((t[11] ?? 0) & 1) > 0 },
+  { key: "screen", label: "Screens", charted: true, test: (t) => ((t[11] ?? 0) & 2) > 0 },
+  { key: "rpo", label: "RPO", charted: true, test: (t) => ((t[11] ?? 0) & 4) > 0 },
+  { key: "motion", label: "With motion", charted: true, test: (t) => ((t[11] ?? 0) & 8) > 0 },
+  { key: "blitz", label: "v the blitz", charted: true, test: (t) => ((t[11] ?? 0) & 16) > 0 },
+  { key: "oop", label: "QB on the move", charted: true, test: (t) => ((t[11] ?? 0) & 32) > 0 },
+  { key: "contest", label: "Contested", charted: true, test: (t) => ((t[11] ?? 0) & 64) > 0 },
+  { key: "deep", label: "Deep (20+ air yds)", charted: false, test: (t) => (t[4] ?? 0) >= 20 },
+  { key: "short", label: "Short (under 10)", charted: false, test: (t) => t[4] != null && t[4] >= 0 && t[4] < 10 },
+  { key: "behind", label: "Behind the line", charted: false, test: (t) => t[4] != null && t[4] < 0 },
+  { key: "rz", label: "Red zone", charted: false, test: (t) => t[9] != null && t[9] <= 20 },
+];
+export interface PassTypeRow {
+  key: string; label: string;
+  /** His targets (passes for a QB) of this kind, their share of his total, and the position's share league-wide. */
+  n: number; share: number; lgShare: number;
+  catch: number; ypt: number;
+  /** Per game, what tonight's defence allows of this kind to the position, the league average, and its rank (1 = fewest). */
+  allowed: number; lgAllowed: number; rank: number;
+}
+
+/**
+ * His targets split by kind of pass (play action, screens, against the blitz, deep...), and what the
+ * opponent allows of each kind to his position. A quarterback gets his team's passes in games he played.
+ */
+export async function getPassTypes(pid: string, oppId: string, last: number | null): Promise<{ total: number; charted: number; games: number; teams: number; rows: PassTypeRow[] } | null> {
+  const w = await world();
+  const all = w.raw.targets;
+  const p = w.players[pid];
+  if (!all?.length || !p) return null;
+  const pos = posKey(w, pid);
+  if (!pos || NFL_DEF.has(pos)) return null;
+  const qb = pos === "QB";
+  const cur = (gi: number) => w.raw.games[gi]?.[1] === w.season;
+  const played = qb ? new Set([...w.rowsByGame].filter(([gi, rows]) => cur(gi) && rows.some((r) => r.pid === pid && (r.stats.att ?? 0) >= 5)).map(([gi]) => gi)) : null;
+  const mineAll = all.filter((t) => cur(t[0]) && (qb ? played!.has(t[0]) && t[2] === p.teamId : t[1] === pid));
+  const order = [...new Set(mineAll.map((t) => t[0]))].sort((a, b) => w.raw.games[b][4] - w.raw.games[a][4]);
+  const keep = new Set(order.slice(0, last ?? 99));
+  const mine = mineAll.filter((t) => keep.has(t[0]));
+  if (mine.length < 5) return null;
+  // League: targets to the position (all targets for a QB), and each defence's per game.
+  const inPos = (t: Tgt) => qb || posKey(w, t[1]) === pos;
+  const lg = all.filter((t) => cur(t[0]) && inPos(t));
+  const defGames: Record<string, Set<number>> = {};
+  for (const t of all) if (cur(t[0])) (defGames[t[3]] ??= new Set()).add(t[0]);
+  const teams = Object.keys(defGames).filter((t) => w.teams[t]);
+  const charted = (list: Tgt[]) => list.filter((t) => t[11] != null);
+  const rows: PassTypeRow[] = PASS_TYPES.map((ty) => {
+    const base = ty.charted ? charted(mine) : mine;
+    const hits = base.filter(ty.test);
+    const lgBase = ty.charted ? charted(lg) : lg;
+    const lgHits = lgBase.filter(ty.test);
+    const per: Record<string, number> = {};
+    for (const t of lgHits) per[t[3]] = (per[t[3]] ?? 0) + 1;
+    const vals = teams.map((t) => (per[t] ?? 0) / Math.max(1, defGames[t].size));
+    const allowed = (per[oppId] ?? 0) / Math.max(1, defGames[oppId]?.size ?? 1);
+    return {
+      key: ty.key, label: ty.label, n: hits.length, share: base.length ? hits.length / base.length : 0, lgShare: lgBase.length ? lgHits.length / lgBase.length : 0,
+      catch: hits.length ? hits.reduce((a, t) => a + t[6], 0) / hits.length : 0, ypt: hits.length ? hits.reduce((a, t) => a + t[7], 0) / hits.length : 0,
+      allowed, lgAllowed: vals.reduce((a, b) => a + b, 0) / Math.max(1, vals.length), rank: vals.filter((x) => x < allowed).length + 1,
+    };
+  });
+  return { total: mine.length, charted: charted(mine).length, games: keep.size, teams: teams.length, rows };
 }
 
 const WEB: Record<string, [string, string][]> = {

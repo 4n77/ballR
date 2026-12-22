@@ -196,10 +196,17 @@ const lastWeek = Math.max(0, ...Object.values(inj).map((x) => x[3]));
 for (const [k, x] of Object.entries(inj)) if (x[3] < lastWeek) delete inj[k];
 
 // Every target and carry this season, for target zones, first reads and red-zone work.
-//   targets [game index, receiver, offence, defence, air yards, direction 0 left 1 middle 2 right, caught 1/0, yards, td 1/0, yards to goal, first read 1/0/null]
+//   targets [game index, receiver, offence, defence, air yards, direction 0 left 1 middle 2 right, caught 1/0, yards, td 1/0, yards to goal, first read 1/0/null, flags|null]
+//   flags (FTN charting, null when the play is not charted): 1 play action, 2 screen, 4 RPO, 8 motion, 16 blitz,
+//   32 QB out of pocket, 64 contested, 128 catchable, 256 drop, 512 created reception, 1024 seven or more in the box
 //   carries [game index, rusher, offence, defence, yards, yards to goal, td 1/0]
 // First read: FTN charting marks the throw as the first read or a designed throw (screens and the like).
 const readOf = new Map(ftn.map((r) => [`${r.nflverse_game_id}|${r.nflverse_play_id}`, r.read_thrown]));
+const T = (x) => x === "TRUE" || x === "1";
+const flagsOf = new Map(ftn.map((r) => [`${r.nflverse_game_id}|${r.nflverse_play_id}`,
+  (T(r.is_play_action) ? 1 : 0) | (T(r.is_screen_pass) ? 2 : 0) | (T(r.is_rpo) ? 4 : 0) | (T(r.is_motion) ? 8 : 0) | (Number(r.n_blitzers) > 0 ? 16 : 0)
+  | (T(r.is_qb_out_of_pocket) ? 32 : 0) | (T(r.is_contested_ball) ? 64 : 0) | (T(r.is_catchable_ball) ? 128 : 0) | (T(r.is_drop) ? 256 : 0)
+  | (T(r.is_created_reception) ? 512 : 0) | (Number(r.n_defense_box) >= 7 ? 1024 : 0)]));
 const targets = [], carries = [];
 for (const r of pbp) {
   const gi = gameIx.get(r.game_id);
@@ -208,7 +215,8 @@ for (const r of pbp) {
   if (r.play_type === "pass" && r.receiver_player_id && r.receiver_player_id !== "NA") {
     const rd = readOf.get(`${r.game_id}|${r.play_id}`);
     targets.push([gi, r.receiver_player_id, r.posteam, r.defteam, num(r.air_yards), { left: 0, middle: 1, right: 2 }[r.pass_location] ?? null,
-      r.complete_pass === "1" ? 1 : 0, n0(r.receiving_yards), r.pass_touchdown === "1" ? 1 : 0, yl, rd == null || rd === "" ? null : rd === "1" || rd === "DES" ? 1 : 0]);
+      r.complete_pass === "1" ? 1 : 0, n0(r.receiving_yards), r.pass_touchdown === "1" ? 1 : 0, yl, rd == null || rd === "" ? null : rd === "1" || rd === "DES" ? 1 : 0,
+      flagsOf.get(`${r.game_id}|${r.play_id}`) ?? null]);
   } else if (r.play_type === "run" && r.rusher_player_id && r.rusher_player_id !== "NA") {
     carries.push([gi, r.rusher_player_id, r.posteam, r.defteam, n0(r.rushing_yards), yl, r.rush_touchdown === "1" ? 1 : 0]);
   }
