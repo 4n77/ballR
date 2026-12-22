@@ -22,6 +22,8 @@ export interface PlayerView extends FilterContext {
   statLabel: (k: string) => string;
   /** Apply "without this teammate", or remove it when already applied, and bring the chart into view. */
   toggleWithout: (playerId: string) => void;
+  /** Apply "with this teammate", or remove it when already applied, and bring the chart into view. */
+  toggleWith: (playerId: string) => void;
   setTab: (tab: string) => void;
   sport: string;
   /** Over or under, shared with the feed. */

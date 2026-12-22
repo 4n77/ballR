@@ -44,7 +44,7 @@ export function TeammatesSection() {
     <div>
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3 pb-2.5">
         <p className="text-xs text-ink-3">
-          Over <Num>{formatLine(line)}</Num> {market.short} · <Num>{String(rows.n)}</Num> games · tap to chart without
+          Over <Num>{formatLine(line)}</Num> {market.short} · <Num>{String(rows.n)}</Num> games · tap W or W/O to chart games with or without
         </p>
         <div className="flex items-center gap-1.5 text-xs text-ink-3">
           {v.sport === "nfl" ? "Min. snap %" : "Min. minutes"}
@@ -71,13 +71,23 @@ export function TeammatesSection() {
               {rows.list.map((r) => {
                 const p = v.players[r.id];
                 const on = filter.without.includes(r.id);
+                const onWith = filter.with.includes(r.id);
                 return (
-                  <tr key={r.id} onClick={() => v.toggleWithout(r.id)} className={cn("cursor-pointer border-b border-line hover:bg-card-2", on && "bg-accent-soft")}>
+                  <tr key={r.id} onClick={() => v.toggleWithout(r.id)} className={cn("cursor-pointer border-b border-line hover:bg-card-2", (on || onWith) && "bg-accent-soft")}>
                     <td className="py-2.5 pl-4">
                       <div className="flex items-center gap-2.5">
                         <PlayerFace player={p} team={v.teams[p.teamId]} size={30} badge={false} className="hidden sm:inline-block" />
                         <div className="min-w-0">
-                          <div className={cn("truncate", on ? "text-accent" : "text-ink")}>{p.name}</div>
+                          <div className="flex items-center gap-2">
+                            <span className={cn("truncate", on || onWith ? "text-accent" : "text-ink")}>{p.name}</span>
+                            {/* Chart games with him, or without him. */}
+                            <span className="inline-flex shrink-0 overflow-hidden rounded-[5px] border border-line-2 text-[10px]" onClick={(e) => e.stopPropagation()}>
+                              <button onClick={() => v.toggleWith(r.id)} aria-pressed={onWith} title={`Chart games with ${p.name}`}
+                                className={cn("h-5 px-1.5", onWith ? "bg-accent text-accent-ink" : "text-ink-3 hover:text-ink")}>W</button>
+                              <button onClick={() => v.toggleWithout(r.id)} aria-pressed={on} title={`Chart games without ${p.name}`}
+                                className={cn("h-5 border-l border-line-2 px-1.5", on ? "bg-accent text-accent-ink" : "text-ink-3 hover:text-ink")}>W/O</button>
+                            </span>
+                          </div>
                           {out.has(r.id) && <span className="text-[10px] tracking-wider text-warn">RELEVANT TONIGHT · MISSED {out.get(r.id)}</span>}
                         </div>
                       </div>

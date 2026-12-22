@@ -209,6 +209,12 @@ function Report({ data }: { data: PlayerDetail }) {
         showToast(on ? `Removed: without ${players[pid]?.name ?? ""}` : `Showing games without ${players[pid]?.name ?? ""}`);
         chartRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       },
+      toggleWith: (pid) => {
+        const on = filter.with.includes(pid);
+        patchStore(player.id, { with: on ? filter.with.filter((x) => x !== pid) : [...filter.with, pid], without: filter.without.filter((x) => x !== pid) });
+        showToast(on ? `Removed: with ${players[pid]?.name ?? ""}` : `Showing games with ${players[pid]?.name ?? ""}`);
+        chartRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      },
       setTab: (t) => update({ tab: t }),
       sport: adapter.sport, side, setSide, probs, price,
     };
