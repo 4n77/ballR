@@ -45,7 +45,8 @@ export interface RawSoccer {
   v: 1;
   generatedAt: string;
   source: string;
-  leagues: { id: number; name: string; country: string; season: number; seasonName: string }[];
+  /** full: player stats, props and DvP are covered. Older files have no flag and are all full. */
+  leagues: { id: number; name: string; country: string; season: number; seasonName: string; full?: number; women?: number }[];
   teams: Record<string, { n: string }>;
   players: Record<string, { n: string; s: string; pos: string; t: number | null; inj: [string, string | null, string | null] | null; gone?: 1 }>;
   refs: Record<string, { n: string; m: number; y: number; r: number }>;

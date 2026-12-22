@@ -36,7 +36,7 @@ export function SportPicker() {
             >
               <span className="flex items-center justify-between gap-2"><span className="text-lg text-ink">{s.short}</span><SportLogo sport={s} size={30} /></span>
               <span className="flex items-center justify-between">
-                <span className="text-xs text-ink-3">{s.name}</span>
+                <span className="min-w-0 truncate text-xs text-ink-3">{s.name}</span>
                 {live && s.beta ? (
                   <span className="rounded-[4px] bg-[#8b5cf6]/20 px-1.5 py-0.5 text-[10px] tracking-wider text-[#9d7bff]">BETA</span>
                 ) : live ? (
@@ -44,7 +44,7 @@ export function SportPicker() {
                     {active ? "ACTIVE" : "LIVE"}
                   </span>
                 ) : s.starts ? (
-                  <span className="rounded-[4px] bg-yellow-soft px-1.5 py-0.5 text-[10px] tracking-wider text-yellow">STARTS {s.starts}</span>
+                  <span className="shrink-0 rounded-[4px] bg-yellow-soft px-1.5 py-0.5 text-[10px] tracking-wider whitespace-nowrap text-yellow">STARTS {s.starts}</span>
                 ) : (
                   <span className="inline-flex items-center gap-1 text-[10px] tracking-wider text-ink-3">
                     <Lock size={11} /> SOON

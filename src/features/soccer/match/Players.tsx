@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { Num, PANEL } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { PLAYER_STATS } from "@/data/soccer/markets";
-import type { SoccerWorld } from "@/data/soccer/world";
+import { isFull, type SoccerWorld } from "@/data/soccer/world";
 import type { PlayerStatKey, RawFixture } from "@/data/soccer/types";
 import { Face, propsFor, useOdds } from "../common";
 import { ChanceBar } from "./parts";
@@ -18,6 +18,16 @@ export function Players({ w, f, stat, line, onPick }: { w: SoccerWorld; f: RawFi
   const rows = useMemo(() => props.filter((p) => p.stat === def.key).map((p) => ({ p, l: p.lines.find((x) => x.line === ln) }))
     .filter((r) => r.l).sort((a, b) => b.l!.p - a.l!.p).slice(0, 40), [props, def.key, ln]);
   const lineup = f.lineup ? (f.lineup.st === "confirmed" ? "Confirmed lineups" : "Predicted lineups") : "No lineups yet: minutes from recent games";
+  if (!isFull(w, f.l) && !props.length) {
+    return (
+      <div className="px-3">
+        <section className={PANEL + " p-4"}>
+          <h2 className="text-sm text-ink">No player stats for {w.league.get(f.l)?.name}</h2>
+          <p className="mt-1 text-xs text-ink-3">The data feed covers this competition's results, team stats, shots and odds, but not player box scores, so there are no player props here. Match markets, the overview and live all work.</p>
+        </section>
+      </div>
+    );
+  }
   return (
     <div className="space-y-3 px-3">
       <div className="no-scrollbar -mx-3 flex gap-1.5 overflow-x-auto px-3">

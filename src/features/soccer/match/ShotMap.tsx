@@ -20,7 +20,7 @@ const WID = 0.68;
  * by where they rank in the league, and every shot as a dot. Goals are filled.
  */
 export function ShotMap({ w, f }: { w: SoccerWorld; f: RawFixture }) {
-  const shots = useAsync(() => soccerShots(), []);
+  const shots = useAsync(() => soccerShots(f.l), [f.l]);
   const [team, setTeam] = useState<"h" | "a">("a");
   const [mode, setMode] = useState<"against" | "for">("against");
   const [view, setView] = useState<"zones" | "shots">("zones");
@@ -73,16 +73,11 @@ export function ShotMap({ w, f }: { w: SoccerWorld; f: RawFixture }) {
               {view === "zones" && ZONES.map((z) => {
                 const r = p.zones[z.key];
                 const x0 = z.y[0] * WID, x1 = z.y[1] * WID, y0 = z.x[0] * LEN, y1 = Math.min(H, z.x[1] * LEN);
-                const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-                const small = z.key === "six";
                 const dim = zone && zone !== z.key;
                 return (
                   <g key={z.key} onClick={() => setZone(zone === z.key ? null : z.key)} className="cursor-pointer" opacity={dim ? 0.35 : 1}>
                     <rect x={x0} y={y0} width={x1 - x0} height={y1 - y0} fill={heatN(r.n + 1 - r.rank, r.n).background} style={{ stroke: "var(--card)" }} strokeWidth={0.7} />
                     {zone === z.key && <rect x={x0 + 0.5} y={y0 + 0.5} width={x1 - x0 - 1} height={y1 - y0 - 1} fill="none" style={{ stroke: "var(--accent)" }} strokeWidth={0.5} />}
-                    <rect x={cx - (small ? 3.4 : 4.6)} y={cy - (small ? 1.6 : 2.9)} width={small ? 6.8 : 9.2} height={small ? 3.2 : 5.8} rx={1} style={{ fill: "var(--card)" }} opacity={0.88} />
-                    <text x={cx} y={small ? cy + 0.1 : cy - 0.9} textAnchor="middle" dominantBaseline="middle" fontSize={small ? 1.8 : 2.6} style={{ fill: "var(--text)" }}>{r.shots.toFixed(1)}</text>
-                    {!small && <text x={cx} y={cy + 1.6} textAnchor="middle" dominantBaseline="middle" fontSize={1.5} style={{ fill: "var(--text-2)" }}>{ordinal(r.rank)}</text>}
                   </g>
                 );
               })}
@@ -95,6 +90,20 @@ export function ShotMap({ w, f }: { w: SoccerWorld; f: RawFixture }) {
                 <circle cx={W / 2} cy={11} r={0.3} style={{ fill: "var(--text-3)" }} />
                 <rect x={(W - 7.32) / 2} y={-1} width={7.32} height={1} style={{ fill: "var(--text-3)" }} />
               </g>
+              {/* Numbers on top of the lines */}
+              {view === "zones" && ZONES.map((z) => {
+                const r = p.zones[z.key];
+                const x0 = z.y[0] * WID, x1 = z.y[1] * WID, y0 = z.x[0] * LEN, y1 = Math.min(H, z.x[1] * LEN);
+                const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+                const small = z.key === "six";
+                return (
+                  <g key={z.key} pointerEvents="none" opacity={zone && zone !== z.key ? 0.35 : 1}>
+                    <rect x={cx - (small ? 3.4 : 4.6)} y={cy - (small ? 1.6 : 2.9)} width={small ? 6.8 : 9.2} height={small ? 3.2 : 5.8} rx={1} style={{ fill: "var(--card)" }} opacity={0.92} />
+                    <text x={cx} y={small ? cy + 0.1 : cy - 0.9} textAnchor="middle" dominantBaseline="middle" fontSize={small ? 1.8 : 2.6} style={{ fill: "var(--text)" }}>{r.shots.toFixed(1)}</text>
+                    {!small && <text x={cx} y={cy + 1.6} textAnchor="middle" dominantBaseline="middle" fontSize={1.5} style={{ fill: "var(--text-2)" }}>{ordinal(r.rank)}</text>}
+                  </g>
+                );
+              })}
               {view === "shots" && (
                 <g pointerEvents="none">
                   {dots.filter((s) => s[4] !== 0).map((s, i) => (

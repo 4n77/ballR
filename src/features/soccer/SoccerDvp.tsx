@@ -61,7 +61,7 @@ export function SoccerDvp() {
 
       <div className="space-y-2.5 px-4 pb-4">
         <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4">
-          {w.leagues.map((l) => (
+          {w.leagues.filter((l) => (l.full ?? 1) === 1).map((l) => (
             <button key={l.id} onClick={() => setLeague(l.id)}
               className={cn("inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border pr-3 pl-1.5 text-xs", league === l.id ? "border-accent bg-accent-soft text-accent" : "border-line-2 text-ink-2 hover:text-ink")}>
               <img src={leagueLogo(l.id)} alt="" className="h-5 w-5 rounded-full bg-white object-contain p-0.5" /> {l.name}

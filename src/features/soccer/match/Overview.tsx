@@ -249,7 +249,7 @@ function TeamNews({ w, f }: { w: SoccerWorld; f: RawFixture }) {
                           <span className="block truncate text-xs text-ink">{p.short} <span className="text-ink-3">{p.pos}</span></span>
                           <span className="block truncate text-[10px] text-neg">{p.inj ? injLabel(p.inj) : "Left out of the lineup"}</span>
                         </span>
-                        <Num className="text-[10px] text-ink-3">{`${Math.round(mins)}'`}</Num>
+                        {mins > 0 && <Num className="text-[10px] text-ink-3">{`${Math.round(mins)}'`}</Num>}
                       </Link>
                     </li>
                   ))}

@@ -7,7 +7,7 @@
 //
 // Finished matches never change, so each one's team stats, incidents and player stats are cached
 // in .cache/soccer/ between runs. Only new matches cost API calls.
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 
 const KEY = process.env.BZZ_API_KEY;
@@ -22,8 +22,14 @@ const OUT = "public/data/soccer.json";
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
 const AHEAD = 7 * DAY;
-// Competitions covered, in display order.
-const LEAGUES = [1, 3, 4, 5, 6, 7, 8, 12, 104];
+// Competitions with full player stats (props, player pages, DvP), in display order. Every other
+// league the feed covers that is in season gets results, team stats, shots, odds and tables.
+const FULL = [1, 3, 4, 5, 6, 7, 8, 12, 104, 10, 2, 11, 13, 14, 83];
+// Friendlies have no table and little to model.
+const SKIP = new Set([31, 79]);
+// Stop fetching new match details after this long, so the run always finishes and saves its cache.
+// What's left is fetched on the next run.
+const BUDGET = Date.now() + 38 * 60_000;
 
 let calls = 0;
 async function get(path, params = {}, tries = 4) {
@@ -96,13 +102,21 @@ const now = Date.now();
 /* ------------------------------------------------------------ leagues and seasons */
 
 const leagueList = await cached("leagues", 7 * DAY, () => all("/leagues/"));
+// In season: a match in the last three weeks or the next ten days.
+const order = [...FULL, ...leagueList.filter((l) => !FULL.includes(l.id)).sort((a, b) => a.country.localeCompare(b.country) || a.id - b.id).map((l) => l.id)];
+const active = await pool(order, 6, async (id) => {
+  if (SKIP.has(id) || !leagueList.some((x) => x.id === id)) return false;
+  if (FULL.includes(id)) return true;
+  const page = await cached(`active-${id}`, 12 * HOUR, () => get("/events/", { league_id: id, date_from: new Date(now - 21 * DAY).toISOString(), date_to: new Date(now + 10 * DAY).toISOString(), limit: 1 }));
+  return (page?.count ?? 0) > 0;
+});
 const leagues = [];
-for (const id of LEAGUES) {
+for (const [i, id] of order.entries()) {
+  if (!active[i]) continue;
   const l = leagueList.find((x) => x.id === id);
-  if (!l) continue;
   const s = await cached(`season-${id}`, DAY, () => get(`/leagues/${id}/season/`));
   if (!s?.season?.id) continue;
-  leagues.push({ id, name: l.name, country: l.country, season: s.season.id, seasonName: s.season.name });
+  leagues.push({ id, name: l.name, country: l.country, season: s.season.id, seasonName: s.season.name, full: FULL.includes(id) ? 1 : 0, women: l.is_women ? 1 : 0 });
 }
 console.log("leagues", leagues.map((l) => l.name).join(", "));
 
@@ -135,11 +149,11 @@ function shots(map) {
     SHOT_TYPE[x.type] ?? 2, SHOT_SIT(x.sit ?? ""), x.player_id ?? 0, n(x.min),
   ]);
 }
-async function matchDetail(e) {
+async function matchDetail(e, full) {
   const [stats, inc, ps] = await Promise.all([
     get(`/events/${e.id}/stats/`),
     get(`/events/${e.id}/incidents/`),
-    get(`/events/${e.id}/player-stats/`),
+    full ? get(`/events/${e.id}/player-stats/`) : null,
   ]);
   const incidents = inc?.incidents ?? [];
   const subsIn = new Set(incidents.filter((i) => i.type === "substitution").map((i) => i.player_in_id));
@@ -166,7 +180,7 @@ async function matchDetail(e) {
     st: st.home ? [style(st.home), style(st.away)] : null,
     shots: shots(stats?.shotmap),
     pens, goals: goals.sort((x, y) => x[0] - y[0]), players,
-    ok: Boolean(st.home && players.length),
+    ok: Boolean(st.home && (players.length || !full)),
   };
 }
 
@@ -174,10 +188,12 @@ const matches = [];
 for (const l of leagues) {
   const evs = await all("/events/", { league_id: l.id, season_id: l.season, status: "finished" });
   console.log(l.name, "finished", evs.length);
+  const full = Boolean(l.full);
+  let skipped = 0;
   const details = await pool(evs, 8, async (e) => {
     const ts = Date.parse(e.event_date);
     const settled = now - ts > 8 * HOUR;
-    const name = `ev3-${e.id}`;
+    const name = `${full ? "ev3" : "ev3l"}-${e.id}`;
     if (settled) {
       const file = `${CACHE}/${name}.json`;
       if (existsSync(file)) {
@@ -185,10 +201,13 @@ for (const l of leagues) {
         if (d.ok) return d;
       }
     }
-    const d = await matchDetail(e);
+    // Out of time: the result alone, without stats, until the next run.
+    if (Date.now() > BUDGET) { skipped++; return { sh: null, sa: null, sh1: null, sa1: null, st: null, shots: [], pens: [0, 0], goals: [], players: [], ok: false }; }
+    const d = await matchDetail(e, full);
     if (settled && d.ok) await writeFile(`${CACHE}/${name}.json`, JSON.stringify({ at: now, data: d }));
     return d;
   });
+  if (skipped) console.log(l.name, "left for next run", skipped);
   evs.forEach((e, i) => {
     const d = details[i];
     if (!d || e.home_score == null) return;
@@ -282,7 +301,9 @@ console.log("fixtures done, calls so far", calls);
 
 // Squads of every team seen, with availability. Cached for 12 hours.
 const players = {};
-await pool(Object.keys(teams), 6, async (tid) => {
+const fullTeams = new Set(matches.filter((m) => leagues.find((l) => l.id === m.l)?.full).flatMap((m) => [m.h, m.a]));
+const squadTeams = new Set([...fullTeams, ...fixtures.flatMap(({ e }) => [e.home_team_id, e.away_team_id])].map(String));
+await pool([...squadTeams], 6, async (tid) => {
   const squad = await cached(`squad-${tid}`, 12 * HOUR, () => all("/players/", { team_id: tid }));
   for (const p of squad ?? []) {
     players[p.id] = {
@@ -332,8 +353,16 @@ const data = {
 };
 await mkdir("public/data", { recursive: true });
 await writeFile(OUT, JSON.stringify(data));
-// Shot maps in a file of their own, loaded only where a map is shown.
-const shotData = { v: 1, generatedAt: data.generatedAt, shots: Object.fromEntries(matches.filter((m) => m.shots?.length).map((m) => [m.id, m.shots])) };
-await writeFile("public/data/soccer-shots.json", JSON.stringify(shotData));
-console.log(`wrote soccer-shots.json: ${(JSON.stringify(shotData).length / 1e6).toFixed(2)} MB`);
+// Shot maps in a file per league, loaded only where a map is shown.
+await rm("public/data/soccer-shots", { recursive: true, force: true });
+await mkdir("public/data/soccer-shots", { recursive: true });
+let shotBytes = 0;
+for (const l of leagues) {
+  const ms = matches.filter((m) => m.l === l.id && m.shots?.length);
+  if (!ms.length) continue;
+  const body = JSON.stringify({ v: 1, generatedAt: data.generatedAt, shots: Object.fromEntries(ms.map((m) => [m.id, m.shots])) });
+  shotBytes += body.length;
+  await writeFile(`public/data/soccer-shots/${l.id}.json`, body);
+}
+console.log(`wrote soccer-shots/: ${(shotBytes / 1e6).toFixed(2)} MB`);
 console.log(`wrote ${OUT}: ${(JSON.stringify(data).length / 1e6).toFixed(2)} MB, ${matches.length} matches, ${data.apps.length} player rows, ${data.fixtures.length} fixtures, ${calls} calls`);

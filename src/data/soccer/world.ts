@@ -181,11 +181,18 @@ export function soccerWorld(): Promise<SoccerWorld> {
   return worldP;
 }
 
-let shotsP: Promise<RawShots | null> | null = null;
-/** Shot maps, a separate file loaded only where one is drawn. */
-export function soccerShots(): Promise<RawShots | null> {
-  shotsP ??= fetch(`${import.meta.env.BASE_URL}data/soccer-shots.json`, { cache: "no-cache" })
-    .then((res) => (res.ok ? (res.json() as Promise<RawShots>) : null))
-    .catch(() => null);
-  return shotsP;
+const shotsP = new Map<number, Promise<RawShots | null>>();
+/** Shot maps for one league, a separate file loaded only where one is drawn. */
+export function soccerShots(league: number): Promise<RawShots | null> {
+  let p = shotsP.get(league);
+  if (!p) {
+    p = fetch(`${import.meta.env.BASE_URL}data/soccer-shots/${league}.json`, { cache: "no-cache" })
+      .then((res) => (res.ok ? (res.json() as Promise<RawShots>) : null))
+      .catch(() => null);
+    shotsP.set(league, p);
+  }
+  return p;
 }
+
+/** Whether a league has player stats (props, player pages, DvP). */
+export const isFull = (w: SoccerWorld, league: number) => (w.league.get(league)?.full ?? 1) === 1;
