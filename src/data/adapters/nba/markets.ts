@@ -6,6 +6,21 @@ const fantasy = (s: StatLine) =>
 const doubles = (s: StatLine) =>
   ["pts", "reb", "ast", "stl", "blk"].filter((k) => g(s, k) >= 10).length;
 
+/** First-quarter and first-half points, rebounds, assists and PRA, from play-by-play. Player pages only. */
+function periodMarkets(): MarketDef[] {
+  const base: [string, string, string, (s: StatLine, p: string) => number, number][] = [
+    ["pts", "Points", "Pts", (s, p) => g(s, `${p}pts`), 50],
+    ["reb", "Rebounds", "Reb", (s, p) => g(s, `${p}reb`), 30],
+    ["ast", "Assists", "Ast", (s, p) => g(s, `${p}ast`), 20],
+    ["pra", "Pts+Reb+Ast", "PRA", (s, p) => g(s, `${p}pts`) + g(s, `${p}reb`) + g(s, `${p}ast`), 75],
+  ];
+  return base.flatMap(([id, label, short, fn, max]) => (["q1", "h1"] as const).map((p): MarketDef => ({
+    id: `${p}${id}`, label: `${p === "q1" ? "1st Quarter" : "1st Half"} ${label}`, short: `${p === "q1" ? "Q1" : "1H"} ${short}`, kind: "ou",
+    primaryStat: id === "pra" ? "pts" : id, max: Math.ceil(max * (p === "q1" ? 0.35 : 0.6)) + 0.5, noValue: true, cardOnly: true,
+    parent: id, period: p, needs: "q1pts", value: (s) => fn(s, p),
+  })));
+}
+
 /** NBA prop markets the data source can settle from box scores, in display order: points, rebounds, assists, then the rest. */
 export const NBA_MARKETS: MarketDef[] = [
   { id: "pts", label: "Points", short: "Pts", kind: "ou", locked: true, primaryStat: "pts", max: 50, value: (s) => g(s, "pts") },
@@ -19,12 +34,14 @@ export const NBA_MARKETS: MarketDef[] = [
   { id: "stl", label: "Steals", short: "Stl", kind: "ou", primaryStat: "stl", max: 10, value: (s) => g(s, "stl") },
   { id: "blk", label: "Blocks", short: "Blk", kind: "ou", primaryStat: "blk", max: 10, value: (s) => g(s, "blk") },
   { id: "sb", label: "Stl+Blk", short: "S+B", kind: "ou", primaryStat: "stl", max: 12, value: (s) => g(s, "stl") + g(s, "blk") },
-  { id: "tov", label: "Turnovers", short: "TO", kind: "ou", primaryStat: "tov", max: 10, noValue: true, value: (s) => g(s, "tov") },
-  { id: "pf", label: "Fouls", short: "PF", kind: "ou", primaryStat: "pf", max: 6, noValue: true, value: (s) => g(s, "pf") },
+  { id: "tov", label: "Turnovers", short: "TO", kind: "ou", primaryStat: "tov", max: 10, noValue: true, cardOnly: true, value: (s) => g(s, "tov") },
+  { id: "pf", label: "Fouls", short: "PF", kind: "ou", primaryStat: "pf", max: 6, noValue: true, cardOnly: true, value: (s) => g(s, "pf") },
   { id: "fta", label: "FT Attempted", short: "FTA", kind: "ou", primaryStat: "fta", max: 20, value: (s) => g(s, "fta") },
   { id: "dd", label: "Double Double", short: "Dbl-Dbl", kind: "yesno", primaryStat: "reb", max: 0.5, value: (s) => (doubles(s) >= 2 ? 1 : 0) },
   { id: "td", label: "Triple Double", short: "Trp-Dbl", kind: "yesno", primaryStat: "ast", max: 0.5, value: (s) => (doubles(s) >= 3 ? 1 : 0) },
   { id: "fpp", label: "Fantasy Score (PrizePicks)", short: "FS PP", kind: "ou", primaryStat: "pts", max: 80, value: (s) => Math.round(fantasy(s) * 10) / 10 },
+  { id: "fb", label: "First Basket", short: "1st bkt", kind: "yesno", primaryStat: "pts", max: 0.5, noValue: true, cardOnly: true, needs: "fbk", value: (s) => g(s, "fbk") },
+  ...periodMarkets(),
   { id: "fud", label: "Fantasy Score (Underdog)", short: "FS UD", kind: "ou", primaryStat: "pts", max: 80, value: (s) => Math.round(fantasy(s) * 10) / 10 },
 ];
 

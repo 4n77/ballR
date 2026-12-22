@@ -8,11 +8,12 @@
 // Nothing here ever stops the main build: on any failure the script writes what it has and exits 0.
 //
 //   node scripts/build-shots.mjs
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, unlink, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 
 const SNAP = "public/data/nba.json";
 const OUT = "public/data/nba-shots.json";
+const PERIODS_OUT = "public/data/nba-periods.json";
 const CACHE = ".cache/nba";
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 const HEADERS = { "User-Agent": UA, Referer: "https://www.nba.com/", Origin: "https://www.nba.com", Accept: "application/json, text/plain, */*", "Accept-Language": "en-US,en;q=0.9" };
@@ -87,6 +88,28 @@ export function shotOf(act) {
   };
 }
 
+/**
+ * First-quarter and first-half lines per player, and who scored the game's first field goal.
+ * per[personId] = [Q1 pts, Q1 reb, Q1 ast, 1H pts, 1H reb, 1H ast]. Team rebounds (no player) are skipped.
+ */
+export function periodsOf(actions) {
+  const per = {};
+  let fb = null;
+  const row = (id) => (per[id] ??= [0, 0, 0, 0, 0, 0]);
+  const bump = (id, q, i, n = 1) => { const r = row(id); if (q === 1) r[i] += n; r[i + 3] += n; };
+  for (const a of actions) {
+    const q = a.period;
+    if (!q || q > 2) continue;
+    const made = a.shotResult === "Made";
+    const pts = a.isFieldGoal && made ? (a.actionType === "3pt" ? 3 : 2) : a.actionType === "freethrow" && made ? 1 : 0;
+    if (pts && a.personId) bump(a.personId, q, 0, pts);
+    if (a.isFieldGoal && made && a.assistPersonId) bump(a.assistPersonId, q, 2);
+    if (a.actionType === "rebound" && a.personId) bump(a.personId, q, 1);
+    if (fb == null && a.isFieldGoal && made && a.personId) fb = a.personId;
+  }
+  return { per, fb };
+}
+
 async function getJson(url, ms = 20000) {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), ms);
@@ -116,6 +139,8 @@ export async function main() {
   const status = { pbp: "not run", playTypes: "not run" };
   const snap = JSON.parse(await readFile(SNAP, "utf8"));
   await mkdir(CACHE, { recursive: true });
+  // The older cache held shots only; the current one (pbp2-) also keeps period lines.
+  for (const f of await readdir(CACHE)) if (f.startsWith("pbp-")) await unlink(`${CACHE}/${f}`).catch(() => {});
 
   // Site ids for NBA ids.
   const byNbaPerson = new Map();
@@ -142,20 +167,39 @@ export async function main() {
 
   // Shots per game. Finished games never change, so the compact shot list is cached.
   let failed = 0;
-  const perGame = await pool(finished, 8, async (g) => {
-    const file = `${CACHE}/pbp-${g.id}.json`;
+  // Cached per game as { s: shots, p: period lines, fb: first basket }.
+  const perGameFull = await pool(finished, 8, async (g) => {
+    const file = `${CACHE}/pbp2-${g.id}.json`;
     if (existsSync(file)) return JSON.parse(await readFile(file, "utf8"));
     try {
       const pbp = await getJson(`https://cdn.nba.com/static/json/liveData/playbyplay/playbyplay_${g.id}.json`);
-      const shots = (pbp.game?.actions ?? []).map(shotOf).filter(Boolean);
-      if (shots.length) await writeFile(file, JSON.stringify(shots));
-      return shots;
+      const actions = pbp.game?.actions ?? [];
+      const { per, fb } = periodsOf(actions);
+      const out = { s: actions.map(shotOf).filter(Boolean), p: per, fb };
+      if (out.s.length) await writeFile(file, JSON.stringify(out));
+      return out;
     } catch {
       failed++;
-      return [];
+      return { s: [], p: {}, fb: null };
     }
   });
+  const perGame = perGameFull.map((x) => x.s);
   const withShots = perGame.filter((s) => s.length).length;
+
+  // Period lines keyed by the snapshot's game and player ids.
+  const periods = {};
+  finished.forEach((g, gi) => {
+    const full = perGameFull[gi];
+    if (!full.s.length) return;
+    const h = nbaTeam.get(g.home), a = nbaTeam.get(g.away);
+    const sg = snap.games.find((x) => x[2] === h && x[3] === a && Math.abs(x[1] - g.ts / 1000) < 36 * 3600);
+    if (!sg) return;
+    const p = {};
+    for (const [person, r] of Object.entries(full.p)) { const pid = byNbaPerson.get(Number(person)); if (pid) p[pid] = r; }
+    periods[sg[0]] = { p, fb: full.fb != null ? byNbaPerson.get(full.fb) ?? null : null };
+  });
+  await writeFile(PERIODS_OUT, JSON.stringify({ v: 1, generatedAt: new Date().toISOString(), games: periods }));
+  console.log(`Wrote ${PERIODS_OUT}: ${Object.keys(periods).length} games.`);
   status.pbp = `${withShots} of ${finished.length} games${failed ? `, ${failed} failed` : ""}`;
 
   // Aggregate: league, each player (with chronological game index for last-10 views) and each defence.

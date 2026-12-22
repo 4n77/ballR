@@ -80,6 +80,13 @@ export interface MarketDef {
   value: (s: StatLine) => number;
   /** Niche markets few bookmakers price: kept on player pages, never pushed as a lean or pick. */
   noValue?: boolean;
+  /** Shown on player pages only, never on the props board. */
+  cardOnly?: boolean;
+  /** A part of the game (first quarter, first half) of another market: picked from small buttons under it. */
+  parent?: string;
+  period?: "q1" | "h1";
+  /** A stat only some games have (e.g. from play-by-play): games without it are left out. */
+  needs?: string;
 }
 
 export interface BookPrice {

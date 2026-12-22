@@ -62,7 +62,8 @@ export function useMarkets() {
   return useMemo(() => {
     const byId = Object.fromEntries(adapter.markets.map((m) => [m.id, m]));
     const ids = order?.length ? [...order, ...adapter.markets.map((m) => m.id).filter((id) => !order.includes(id))] : adapter.markets.map((m) => m.id);
-    const all: MarketDef[] = ids.map((id) => byId[id]).filter(Boolean);
+    // Card-only markets (fouls, first basket, quarters) stay off the props board and its settings.
+    const all: MarketDef[] = ids.map((id) => byId[id]).filter((m) => m && !m.cardOnly);
     const hiddenSet = new Set(hidden ?? []);
     return { all, visible: all.filter((m) => m.locked || !hiddenSet.has(m.id)), hidden: hiddenSet, byId };
   }, [adapter, order, hidden]);

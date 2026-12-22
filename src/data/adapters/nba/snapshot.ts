@@ -130,7 +130,10 @@ function teamFor(name: string): Team | null {
   return NBA_TEAMS.find((t) => n === `${t.city} ${t.name}`.toLowerCase() || n.endsWith(` ${t.name.toLowerCase()}`)) ?? null;
 }
 
-function build(snap: Snapshot, league: BasketLeague): World {
+/** nba-periods.json, from scripts/build-shots.mjs: per game, each player's first-quarter and first-half lines and the first basket. */
+interface Periods { games: Record<string, { p: Record<string, number[]>; fb: number | null }> }
+
+function build(snap: Snapshot, league: BasketLeague, periods: Periods | null = null): World {
   const now = Date.parse(snap.generatedAt);
   const seasonStart = Date.parse(snap.season.start ?? `${snap.season.year}-09-20`) / 1000;
   const tid = new Map<number, string>();
@@ -182,6 +185,13 @@ function build(snap: Snapshot, league: BasketLeague): World {
     const isHome = r[k.home] === 1;
     const stats: StatLine = {};
     for (const key of STAT_KEYS) stats[key] = r[k[key]] ?? 0;
+    // First quarter and half, and the first basket, from play-by-play where the game has it.
+    const per = periods?.games[snap.games[gi][0]];
+    if (per) {
+      const q = per.p[String(r[k.p])] ?? [0, 0, 0, 0, 0, 0];
+      [stats.q1pts, stats.q1reb, stats.q1ast, stats.h1pts, stats.h1reb, stats.h1ast] = q;
+      stats.fbk = per.fb === r[k.p] ? 1 : 0;
+    }
     const row = { pid: String(r[k.p]), team: T(isHome ? home : away), stats, starter: r[k.start] === 1 };
     if (!rowsByGame.has(gi)) rowsByGame.set(gi, []);
     rowsByGame.get(gi)!.push(row);
@@ -360,6 +370,10 @@ function eligible(marketId: string, s: StatLine, _starter: boolean): boolean {
     case "tov": return s.tov >= 0.4;
     case "pf": return s.pf >= 0.8;
     case "fta": return s.fta >= 0.6;
+    case "fb": return s.min >= 20;
+    case "q1pts": case "h1pts": case "q1pra": case "h1pra": return s.min >= 12;
+    case "q1reb": case "h1reb": return s.reb >= 3;
+    case "q1ast": case "h1ast": return s.ast >= 2;
     default: return false;
   }
 }
@@ -384,7 +398,9 @@ function buildProps(w: World): Prop[] {
         const s = averages(log);
         for (const m of NBA_MARKETS) {
           if (!eligible(m.id, s, pl.role === "starter")) continue;
-          const vals = log.map((g) => m.value(g.stats));
+          const mlog = m.needs ? log.filter((g) => g.stats[m.needs!] != null) : log;
+          if (m.needs && mlog.length < 3) continue;
+          const vals = mlog.map((g) => m.value(g.stats));
           const yes = m.kind === "yesno";
           const l10 = avg(vals.slice(0, 10));
           const l5 = avg(vals.slice(0, 5));
@@ -410,11 +426,11 @@ function buildProps(w: World): Prop[] {
           // Lean: what the projection adds over his own season record at this line.
           const edge = yes || m.noValue ? 0 : pOver - base;
           const over = fairOdds(probs.over, probs.push), under = fairOdds(probs.under, probs.push);
-          const last10 = log.slice(0, 10).reverse().map((g) => {
+          const last10 = mlog.slice(0, 10).reverse().map((g) => {
             const v = m.value(g.stats);
             return { value: v, hit: v > line, date: g.date, opp: w.teams[g.opponentId]?.abbr ?? "" };
           });
-          const h2hVals = all.filter((g) => g.opp === opp).map((g) => m.value(g.stats));
+          const h2hVals = all.filter((g) => g.opp === opp && (!m.needs || g.stats[m.needs] != null)).map((g) => m.value(g.stats));
           const sum = summarise(vals, line);
           props.push({
             id: `${game.id}:${pl.id}:${m.id}`, sport: w.league, playerId: pl.id, gameId: game.id, marketId: m.id,
@@ -453,12 +469,15 @@ export function withLeague<A extends unknown[], R>(l: BasketLeague, fn: (...a: A
 const worldP: Partial<Record<BasketLeague, Promise<World>>> = {};
 function world(): Promise<World> {
   const l = active;
+  const periods: Promise<Periods | null> = l === "nba"
+    ? fetch(`${import.meta.env.BASE_URL}data/nba-periods.json`, { cache: "no-cache" }).then((r) => (r.ok ? (r.json() as Promise<Periods>) : null)).catch(() => null)
+    : Promise.resolve(null);
   const p = worldP[l] ??= fetch(`${import.meta.env.BASE_URL}data/${l}.json`, { cache: "no-cache" })
     .then((res) => {
       if (!res.ok) throw new Error("No data for this league yet. It refreshes every few hours.");
       return res.json() as Promise<Snapshot>;
     })
-    .then((snap) => build(snap, l));
+    .then(async (snap) => build(snap, l, await periods));
   p.catch(() => { delete worldP[l]; });
   return p;
 }
@@ -472,7 +491,7 @@ export async function teamIdMap(): Promise<Map<number, string>> {
 
 export async function getSlate(): Promise<Slate> {
   const w = await world();
-  return { sport: w.league, games: w.games, teams: w.teams, players: w.players, props: w.props, generatedAt: w.generatedAt, source: w.source, season: w.season };
+  return { sport: w.league, games: w.games, teams: w.teams, players: w.players, props: w.props.filter((p) => !NBA_MARKET_MAP[p.marketId]?.cardOnly), generatedAt: w.generatedAt, source: w.source, season: w.season };
 }
 
 /** Accepts a slug (egor-demin) or a raw id. */

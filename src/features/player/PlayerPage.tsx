@@ -186,7 +186,7 @@ function Report({ data }: { data: PlayerDetail }) {
 
   const view: PlayerView = useMemo(() => {
     const ctx = { tonightOpp: opponent.id, oppRank };
-    const { pool, games } = applyFilter(data.games, filter, ctx);
+    const { pool, games } = applyFilter(market.needs ? data.games.filter((g) => g.stats[market.needs!] != null) : data.games, filter, ctx);
     return {
       ...ctx, data, market, prop, line, defaultLine, filter, pool, games, teams, players, statLabel,
       setLine: (n) => {
@@ -228,8 +228,8 @@ function Report({ data }: { data: PlayerDetail }) {
 
   const order = useMemo(() => Object.fromEntries(all.map((m, i) => [m.id, i])), [all]);
   const markets = useMemo(
-    () => adapter.markets.filter((m) => adapter.sport !== "nfl" || propsByMarket[m.id] || POS_MARKETS[player.position]?.includes(m.id)).sort((a, b) => Number(!!propsByMarket[b.id]) - Number(!!propsByMarket[a.id]) || order[a.id] - order[b.id]),
-    [adapter.markets, adapter.sport, player.position, propsByMarket, order],
+    () => adapter.markets.filter((m) => !m.parent && (!m.needs || data.games.some((g) => g.stats[m.needs!] != null)) && (adapter.sport !== "nfl" || propsByMarket[m.id] || POS_MARKETS[player.position]?.includes(m.id))).sort((a, b) => Number(!!propsByMarket[b.id] && !b.cardOnly) - Number(!!propsByMarket[a.id] && !a.cardOnly) || (order[a.id] ?? 999) - (order[b.id] ?? 999)),
+    [adapter.markets, adapter.sport, player.position, propsByMarket, order, data.games],
   );
 
   const summary = prop ? <Summary prop={prop} market={market} /> : <NoProp market={market} />;
@@ -256,7 +256,7 @@ function Report({ data }: { data: PlayerDetail }) {
         {/* Market switcher: every market, with tonight's line where the model has one. */}
         <div className="no-scrollbar flex gap-1 overflow-x-auto px-3 pb-1">
           {markets.map((m) => {
-            const on = m.id === market.id;
+            const on = m.id === market.id || m.id === market.parent;
             const p = propsByMarket[m.id];
             return (
               <button
@@ -270,6 +270,23 @@ function Report({ data }: { data: PlayerDetail }) {
             );
           })}
         </div>
+
+        {/* Part of the game: full game, first quarter or first half, where play-by-play has them. */}
+        {(() => {
+          const root = market.parent ?? market.id;
+          const parts = adapter.markets.filter((m) => m.parent === root && data.games.some((g) => g.stats[m.needs ?? ""] != null));
+          if (!parts.length) return null;
+          return (
+            <div className="flex items-center gap-1 px-3 pt-1">
+              {[byId[root], ...parts].map((m) => (
+                <button key={m.id} type="button" onClick={() => update({ market: m.id, line: null })}
+                  className={cn("h-6 rounded-[5px] border px-2 text-[11px]", m.id === market.id ? "border-accent bg-accent-soft text-ink" : "border-line text-ink-3 hover:text-ink-2")}>
+                  {m.period === "q1" ? "Q1" : m.period === "h1" ? "1H" : "Game"}
+                </button>
+              ))}
+            </div>
+          );
+        })()}
 
         {/* Wide screens put the model beside the pick, with the chart full width under both; phones get it on Match. */}
         <div ref={chartRef} className="min-w-0 scroll-mt-16 px-3 pt-2 pb-4"><HeroChart onOpenFilters={() => setFiltersOpen(true)} aside={summary} /></div>
