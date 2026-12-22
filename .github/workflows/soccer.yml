@@ -50,7 +50,7 @@ jobs:
             rm -rf site/data/soccer-shots site/data/soccer-shots.json
             cp -r public/data/soccer.json public/data/soccer-shots site/data/
             cd site
-            git add -A data/soccer.json data/soccer-shots data/soccer-shots.json
+            git add -A data
             git commit -q -m "Soccer data $(date -u +%FT%RZ)" || { echo "No change"; exit 0; }
             if git push origin HEAD:gh-pages; then exit 0; fi
             cd ..
