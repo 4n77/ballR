@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { Activity, Award, Flag, GraduationCap, Lightbulb, MapPin, Ruler, Shirt, Sparkles, Timer, TrendingUp, Trophy, UserRound, Weight } from "lucide-react";
+import { Activity, Award, Flag, SlidersHorizontal, GraduationCap, Lightbulb, MapPin, Ruler, Shirt, Sparkles, Timer, TrendingUp, Trophy, UserRound, Weight } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { Num } from "@/components/ui";
-import { RUN_MARKETS, RUN_WINDOWS, cloth, figClass, flag, hit, isDebut, runsIn, wpn, type RawRacing, type RunMarket, type RunWindow, money, parseMoney, pct, running, type CourseStats, type Factor, type FactorKind, type FormView, type PastRun, type Person, type Rated, type Runner } from "@/data/racing/data";
+import { RUN_MARKETS, RUN_WINDOWS, cloth, figClass, flag, goingClass, goingIdx, hit, isDebut, runsIn, wpn, type RawRacing, type RunMarket, type RunWindow, money, parseMoney, pct, running, type CourseStats, type Factor, type FactorKind, type FormView, type PastRun, type Person, type Rated, type Runner } from "@/data/racing/data";
 
 /** The jockey's colours, or the saddle-cloth number when there's no image. */
 export function Silk({ r, size = 28 }: { r: Pick<Runner, "silk" | "no">; size?: number }) {
@@ -255,48 +255,125 @@ export function CaseMeter({ items, compact }: { items: Factor[]; compact?: boole
   );
 }
 
+export interface RunCtx { track?: string; cc?: string; f?: number | null; going?: string; surface?: string; cls?: string }
+type Filt = { going: "all" | "same" | "faster" | "softer"; surface: "all" | "turf" | "aw"; course: "all" | "here"; trip: "all" | "same" | "shorter" | "longer"; cls: "all" | "same" | "lower" | "higher"; field: "all" | "small" | "big"; price: "all" | "fav" | "mid" | "big"; country: "all" | "here" };
+const NO_FILT: Filt = { going: "all", surface: "all", course: "all", trip: "all", cls: "all", field: "all", price: "all", country: "all" };
+const isTurf = (s: string) => /turf/i.test(s);
+function passes(x: PastRun, f: Filt, c: RunCtx) {
+  const gi = goingIdx(x[3]), gc = c.going ? goingIdx(c.going) : -1;
+  if (f.going !== "all") { if (gi < 0 || gc < 0) return false; if (f.going === "same" && Math.abs(gi - gc) > 1) return false; if (f.going === "faster" && gi >= gc) return false; if (f.going === "softer" && gi <= gc) return false; }
+  if (f.surface === "turf" && !isTurf(x[4])) return false;
+  if (f.surface === "aw" && (isTurf(x[4]) || !x[4])) return false;
+  if (f.course === "here" && x[1] !== c.track) return false;
+  if (f.country === "here" && (x[10] ?? "") !== c.cc) return false;
+  if (f.trip !== "all") { if (!x[2] || !c.f) return false; const d = x[2] - c.f; if (f.trip === "same" && Math.abs(d) > 1) return false; if (f.trip === "shorter" && d >= -1) return false; if (f.trip === "longer" && d <= 1) return false; }
+  if (f.cls !== "all") { const a = Number(x[8]), b = Number(c.cls); if (!a || !b) return false; if (f.cls === "same" && a !== b) return false; if (f.cls === "lower" && a <= b) return false; if (f.cls === "higher" && a >= b) return false; }
+  if (f.field === "small" && !(x[6] && x[6] <= 8)) return false;
+  if (f.field === "big" && !(x[6] && x[6] >= 12)) return false;
+  if (f.price !== "all") { const p = x[7]; if (!p) return false; if (f.price === "fav" && p > 4) return false; if (f.price === "mid" && (p <= 4 || p > 10)) return false; if (f.price === "big" && p <= 10) return false; }
+  return true;
+}
+const FILTERS: { key: keyof Filt; label: string; opts: [string, string][] }[] = [
+  { key: "going", label: "Going", opts: [["all", "Any"], ["same", "Like today"], ["faster", "Faster"], ["softer", "Softer"]] },
+  { key: "trip", label: "Trip", opts: [["all", "Any"], ["same", "±1f"], ["shorter", "Shorter"], ["longer", "Longer"]] },
+  { key: "surface", label: "Surface", opts: [["all", "Any"], ["turf", "Turf"], ["aw", "All-weather"]] },
+  { key: "course", label: "Course", opts: [["all", "Any"], ["here", "This course"]] },
+  { key: "cls", label: "Class", opts: [["all", "Any"], ["same", "Same"], ["lower", "Lower grade"], ["higher", "Higher grade"]] },
+  { key: "price", label: "Price", opts: [["all", "Any"], ["fav", "4.0 or less"], ["mid", "4-10"], ["big", "Over 10"]] },
+  { key: "field", label: "Field", opts: [["all", "Any"], ["small", "8 or fewer"], ["big", "12 or more"]] },
+  { key: "country", label: "Country", opts: [["all", "Any"], ["here", "This country"]] },
+];
+
 /**
  * A horse's runs as bars, newest on the right: taller for a better finish, green when it landed the chosen
- * market and red when it didn't, with W, P or N (or Y and N for top 4 and top 8) under each.
+ * market and red when it didn't, with W, P or N (or Y and N for top 4 and top 8) under each. Filters narrow
+ * the runs to today's going, trip, surface, course, class, price band, field size or country.
  */
-export function RunHitChart({ runs, track }: { runs: PastRun[]; track?: string }) {
+export function RunHitChart({ runs, ctx }: { runs: PastRun[]; ctx: RunCtx }) {
   const [win, setWin] = useState<RunWindow>("l10");
   const [mk, setMk] = useState<RunMarket>("place");
-  const xs = runsIn(runs, win).slice().reverse();
+  const [f, setF] = useState<Filt>(NO_FILT);
+  const [open, setOpen] = useState(false);
+  const active = (Object.keys(f) as (keyof Filt)[]).filter((k) => f[k] !== "all");
+  const matching = runs.filter((x) => passes(x, f, ctx));
+  const xs = runsIn(matching, win).slice().reverse();
   const rates = RUN_MARKETS.map((m) => ({ m, n: xs.filter((x) => hit(x, m.key)).length }));
   const sel = rates.find((r) => r.m.key === mk)!;
   const label = (x: PastRun) => (mk === "win" || mk === "place" ? wpn(x) : hit(x, mk) ? "Y" : "N");
   const hgt = (x: PastRun) => (x[5] == null ? 0.08 : Math.max(0.12, 1 - (Math.min(x[5], 12) - 1) / 12));
+  const fin = xs.filter((x) => x[5] != null).map((x) => x[5]!);
+  const avgPos = fin.length ? fin.reduce((a, b) => a + b, 0) / fin.length : null;
+  const pr = xs.map((x) => x[7]).filter((v): v is number => !!v);
+  const avgPrice = pr.length ? pr.reduce((a, b) => a + b, 0) / pr.length : null;
+  // Level-stake return on a 1-unit win bet at the run's price.
+  const roi = pr.length ? xs.reduce((a, x) => a + (x[7] ? (x[5] === 1 ? x[7] - 1 : -1) : 0), 0) : null;
+  const avgLineY = avgPos != null ? Math.max(0.12, 1 - (Math.min(avgPos, 12) - 1) / 12) : null;
+  const quick = (k: keyof Filt, v: string, text: string) => (
+    <button key={k + v} onClick={() => setF({ ...f, [k]: f[k] === v ? "all" : v } as Filt)} className={cn("h-7 shrink-0 rounded-full border px-2.5 text-[11px]", f[k] === v ? "border-[#9d7bff] bg-[#8b5cf6]/15 text-[#9d7bff]" : "border-line bg-card text-ink-2 hover:border-line-2")}>{text}</button>
+  );
   return (
     <div>
-      <div className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto px-1">
-        {RUN_WINDOWS.map((w) => (
-          <button key={w.key} onClick={() => setWin(w.key)} className={cn("h-7 shrink-0 rounded-md border px-2 text-[11px]", w.key === win ? "border-accent bg-accent-soft text-accent" : "border-line bg-card text-ink-2 hover:border-line-2")}>{w.label}</button>
-        ))}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <div className="no-scrollbar -mx-1 flex min-w-0 flex-1 gap-1 overflow-x-auto px-1">
+          {RUN_WINDOWS.map((w) => (
+            <button key={w.key} onClick={() => setWin(w.key)} className={cn("h-7 shrink-0 rounded-md border px-2 text-[11px]", w.key === win ? "border-accent bg-accent-soft text-accent" : "border-line bg-card text-ink-2 hover:border-line-2")}>{w.label}</button>
+          ))}
+        </div>
+        <button onClick={() => setOpen(!open)} className={cn("inline-flex h-7 shrink-0 items-center gap-1 rounded-md border px-2 text-[11px]", active.length ? "border-[#9d7bff] bg-[#8b5cf6]/15 text-[#9d7bff]" : "border-line bg-card text-ink-2")}>
+          <SlidersHorizontal size={12} /> Filters{active.length ? ` (${active.length})` : ""}
+        </button>
       </div>
+      <div className="no-scrollbar mt-1.5 flex gap-1 overflow-x-auto">
+        {ctx.going && quick("going", "same", `${ctx.going} going`)}
+        {ctx.f && quick("trip", "same", "This trip")}
+        {ctx.track && quick("course", "here", ctx.track)}
+        {ctx.cls && quick("cls", "same", `Class ${ctx.cls}`)}
+        {ctx.surface && quick("surface", isTurf(ctx.surface) ? "turf" : "aw", isTurf(ctx.surface) ? "Turf" : "All-weather")}
+        {active.length > 0 && <button onClick={() => setF(NO_FILT)} className="h-7 shrink-0 px-2 text-[11px] text-ink-3 hover:text-ink">Clear</button>}
+      </div>
+      {open && (
+        <div className="mt-2 grid grid-cols-1 gap-2 rounded-lg border border-line bg-card-2/40 p-2.5 sm:grid-cols-2">
+          {FILTERS.map((g) => (
+            <div key={g.key} className="flex items-center gap-2">
+              <span className="w-14 shrink-0 text-[10px] text-ink-3 uppercase">{g.label}</span>
+              <div className="no-scrollbar flex gap-1 overflow-x-auto">
+                {g.opts.map(([v, t]) => (
+                  <button key={v} onClick={() => setF({ ...f, [g.key]: v } as Filt)} className={cn("h-6 shrink-0 rounded-md border px-2 text-[10px]", f[g.key] === v ? "border-[#9d7bff] bg-[#8b5cf6]/15 text-[#9d7bff]" : "border-line bg-card text-ink-2")}>{t}</button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
       <div className="mt-2 grid grid-cols-4 gap-1.5">
         {rates.map(({ m, n }) => {
           const r = xs.length ? n / xs.length : 0;
           return (
             <button key={m.key} onClick={() => setMk(m.key)} className={cn("rounded-lg border px-2 py-1.5 text-left", m.key === mk ? "border-accent bg-accent-soft" : "border-line bg-card hover:border-line-2")}>
-              <span className="block text-[9px] text-ink-3 uppercase">{m.label}</span>
+              <span className="block truncate text-[9px] text-ink-3 uppercase">{m.label}</span>
               <span className="flex items-baseline justify-between gap-1">
                 <Num className={cn("text-sm", r >= 0.5 ? "text-pos" : r >= 0.25 ? "text-ink" : "text-neg")}>{`${n}/${xs.length}`}</Num>
                 <Num className="text-[10px] text-ink-3">{xs.length ? pct(r) : "-"}</Num>
               </span>
+              <span className="mt-1 block h-1 overflow-hidden rounded-full bg-card-3"><span className={cn("block h-full rounded-full", r >= 0.5 ? "bg-pos" : r >= 0.25 ? "bg-ink-3" : "bg-neg")} style={{ width: `${r * 100}%` }} /></span>
             </button>
           );
         })}
       </div>
-      {xs.length === 0 ? <p className="py-8 text-center text-xs text-ink-3">No runs in this window.</p> : (
+      {xs.length === 0 ? <p className="py-10 text-center text-xs text-ink-3">No runs match{active.length ? " these filters" : " this window"}.</p> : (
         <>
-          <div className="mt-3 flex h-36 items-end gap-1 border-b border-line pb-px">
+          <div className="relative mt-4 flex h-52 items-end gap-1 border-b border-line pb-px sm:h-72">
+            {avgLineY != null && (
+              <span className="pointer-events-none absolute inset-x-0 z-10 border-t border-dashed border-yellow/70" style={{ bottom: `${avgLineY * 100}%` }}>
+                <span className="absolute -top-4 right-0 rounded bg-yellow-soft px-1 text-[9px] text-yellow">avg {avgPos!.toFixed(1)}</span>
+              </span>
+            )}
             {xs.map((x, i) => {
               const ok = hit(x, mk);
               return (
-                <div key={i} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end" title={`${x[0]} ${x[1]}: ${x[5] != null ? `${x[5]} of ${x[6] ?? "?"}` : x[9] ?? "did not finish"}${x[7] ? ` at ${x[7]}` : ""}`}>
+                <div key={i} className="group relative flex h-full min-w-0 flex-1 flex-col items-center justify-end" title={`${x[0]} ${x[1]}: ${x[5] != null ? `${x[5]} of ${x[6] ?? "?"}` : x[9] ?? "did not finish"} · ${x[2] ?? "?"}f · ${x[3] || "?"} · ${x[4] || ""}${x[7] ? ` · ${x[7]}` : ""}`}>
                   <Num className={cn("mb-0.5 text-[9px]", ok ? "text-ink" : "text-ink-3")}>{x[5] != null ? String(x[5]) : (x[9] ?? "U")[0]}</Num>
-                  <span className={cn("w-full max-w-7 rounded-t-[3px]", ok ? (x[5] === 1 ? "bg-accent" : "bg-pos") : "bg-neg/70")} style={{ height: `${hgt(x) * 100}%` }} />
+                  <span className={cn("w-full max-w-12 rounded-t-[4px] transition-opacity group-hover:opacity-80", ok ? (x[5] === 1 ? "bg-accent" : "bg-pos") : "bg-neg/70")} style={{ height: `${hgt(x) * 100}%` }} />
                 </div>
               );
             })}
@@ -305,15 +382,22 @@ export function RunHitChart({ runs, track }: { runs: PastRun[]; track?: string }
             {xs.map((x, i) => {
               const l = label(x);
               return (
-                <div key={i} className="flex min-w-0 flex-1 flex-col items-center">
-                  <span className={cn("w-full max-w-7 rounded-[3px] text-center text-[10px] font-semibold", l === "W" ? "bg-accent text-accent-ink" : l === "P" || l === "Y" ? "bg-pos-soft text-pos" : "bg-neg-soft text-neg")}>{l}</span>
-                  {xs.length <= 15 && <Num className={cn("mt-0.5 truncate text-[8px]", x[1] === track ? "text-pos" : "text-ink-3")}>{x[0].slice(5).split("-").reverse().join("/")}</Num>}
+                <div key={i} className="flex min-w-0 flex-1 flex-col items-center gap-0.5">
+                  <span className={cn("w-full max-w-12 rounded-[3px] text-center text-[11px] font-semibold", l === "W" ? "bg-accent text-accent-ink" : l === "P" || l === "Y" ? "bg-pos-soft text-pos" : "bg-neg-soft text-neg")}>{l}</span>
+                  <span className={cn("h-1 w-full max-w-12 rounded-full", goingClass(x[3]).split(" ")[0])} title={x[3]} />
+                  {xs.length <= 15 && <Num className={cn("truncate text-[8px]", x[1] === ctx.track ? "text-pos" : "text-ink-3")}>{x[0].slice(5).split("-").reverse().join("/")}</Num>}
+                  {xs.length <= 12 && <Num className="truncate text-[8px] text-ink-3">{x[7] ? x[7].toFixed(1) : ""}</Num>}
                 </div>
               );
             })}
           </div>
-          <p className="mt-2 text-[10px] text-ink-3">
-            {sel.m.label}: <span className="text-ink-2">{sel.n} of {xs.length}</span> runs. Bars are finishing places, newest on the right; red missed. {mk === "win" || mk === "place" ? "W won, P placed 2nd or 3rd, N neither." : "Y yes, N no."}
+          <div className="mt-3 grid grid-cols-3 gap-1.5 text-center">
+            <div className="rounded-lg bg-card-2 px-2 py-1.5"><div className="text-[9px] text-ink-3 uppercase">Avg finish</div><Num className="text-sm text-yellow">{avgPos?.toFixed(1) ?? "-"}</Num></div>
+            <div className="rounded-lg bg-card-2 px-2 py-1.5"><div className="text-[9px] text-ink-3 uppercase">Avg price</div><Num className="text-sm text-ink">{avgPrice?.toFixed(1) ?? "-"}</Num></div>
+            <div className="rounded-lg bg-card-2 px-2 py-1.5" title="Profit or loss backing it to win with 1 unit each run, at the price shown"><div className="text-[9px] text-ink-3 uppercase">1u win bets</div><Num className={cn("text-sm", roi == null ? "text-ink-3" : roi >= 0 ? "text-pos" : "text-neg")}>{roi == null ? "-" : `${roi >= 0 ? "+" : ""}${roi.toFixed(1)}u`}</Num></div>
+          </div>
+          <p className="mt-2 text-[10px] leading-snug text-ink-3">
+            {sel.m.label}: <span className="text-ink-2">{sel.n} of {xs.length}</span>{active.length ? ` matching runs (${matching.length} in all)` : " runs"}. Bars are finishing places, newest on the right; red missed. Thin strip under each is the going. {mk === "win" || mk === "place" ? "W won, P placed 2nd or 3rd, N neither." : "Y yes, N no."}
           </p>
         </>
       )}

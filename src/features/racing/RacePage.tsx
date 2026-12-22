@@ -1,13 +1,13 @@
 import { useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
-  ArrowLeft, Award, BarChart3, CloudRain, Coins, Droplets, Flag, Lightbulb, MapPin, Ruler, ScatterChart, Sparkles, Star, Thermometer, Trophy, Users, Wind,
+  ArrowLeft, Award, ChevronDown, BarChart3, CloudRain, Coins, Droplets, Flag, Lightbulb, MapPin, Ruler, ScatterChart, Sparkles, Star, Thermometer, Trophy, Users, Wind,
 } from "lucide-react";
 import { Empty, IconButton, Num, PANEL, Segmented, Skeleton } from "@/components/ui";
 import { useTimeZone } from "@/store/settings";
 import { cn } from "@/lib/cn";
 import {
-  badges, caseFor, caseSummary, insightText, isDebut, lifetime, classMove, courseStats, placeChances, type Factor, flag, goingClass, money, pct, price, rate, running, settled, wxAt, wxIcon,
+  badges, caseFor, caseSummary, insightText, runsIn, wpn, isDebut, lifetime, classMove, courseStats, placeChances, type Factor, flag, goingClass, money, pct, price, rate, running, settled, wxAt, wxIcon,
   type Meeting, type Race, type RacingWorld, type Rated,
 } from "@/data/racing/data";
 import { cleanName, offTime, raceNo, useRacing } from "./RacingHome";
@@ -246,11 +246,46 @@ function Lineup({ w, race, rows, cases }: { w: RacingWorld; race: Race; rows: Ra
         <span className="min-w-0 flex-1"><h2 className="text-sm text-ink">The field</h2><p className="text-[10px] text-ink-3">Tap a runner for its form, connections and past runs.</p></span>
         <Segmented size="sm" value={order} onChange={setOrder} options={[...(hasDraw ? [{ value: "draw" as const, label: "Gate" }] : []), { value: "number", label: "Number" }, { value: "chance", label: "Chance" }]} />
       </header>
-      <div className="no-scrollbar flex snap-x gap-2.5 overflow-x-auto px-4 py-3.5 lg:grid lg:grid-cols-4 lg:overflow-visible xl:grid-cols-5">
+      <div className="no-scrollbar flex snap-x gap-2.5 overflow-x-auto px-4 py-3.5 lg:hidden">
         {list.map((x) => <GateCard key={x.r.id} w={w} race={race} x={x} f={cases.get(x.r.id) ?? []} top={x.p != null && x.p === maxP} active={x.r.id === sel?.r.id} onClick={() => pick(x.r.id)} />)}
       </div>
-      {sel && <RunnerDetail w={w} race={race} x={sel} f={cases.get(sel.r.id) ?? []} />}
+      <div className="lg:grid lg:grid-cols-[320px_minmax(0,1fr)]">
+        <ul className="hidden border-r border-line lg:block">
+          {list.map((x) => <RunnerRow key={x.r.id} w={w} x={x} f={cases.get(x.r.id) ?? []} top={x.p != null && x.p === maxP} active={x.r.id === sel?.r.id} onClick={() => pick(x.r.id)} />)}
+        </ul>
+        <div className="min-w-0">{sel && <RunnerDetail w={w} race={race} x={sel} f={cases.get(sel.r.id) ?? []} />}</div>
+      </div>
     </section>
+  );
+}
+
+/** A runner as a compact row in the side list (wide screens). */
+function RunnerRow({ w, x, f, top, active, onClick }: { w: RacingWorld; x: Rated; f: Factor[]; top: boolean; active: boolean; onClick: () => void }) {
+  const { r } = x;
+  const out = !running(r);
+  const runs = r.horse != null ? w.horses[r.horse]?.runs ?? [] : [];
+  const last5 = runsIn(runs, "l5");
+  return (
+    <li className="border-b border-line last:border-b-0">
+      <button onClick={onClick} className={cn("flex w-full items-center gap-2.5 border-l-[3px] px-3 py-2 text-left transition-colors", active ? "border-l-accent bg-accent-soft" : "border-l-transparent hover:bg-card-2", out && "opacity-45")}>
+        <Cloth n={r.no} size={26} />
+        <Silk r={r} size={26} />
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-1">
+            <span className={cn("truncate text-[13px]", out ? "text-ink-3 line-through" : "text-ink")}>{r.name}</span>
+            {top && <Star size={10} className="shrink-0 fill-yellow text-yellow" />}
+          </span>
+          <span className="mt-0.5 flex items-center gap-1.5">
+            <span className="flex gap-[2px]">{last5.map((y, i) => { const l = wpn(y); return <span key={i} className={cn("inline-flex h-3.5 w-3.5 items-center justify-center rounded-[2px] text-[8px] font-semibold", l === "W" ? "bg-accent text-accent-ink" : l === "P" ? "bg-pos-soft text-pos" : "bg-neg-soft text-neg")}>{l}</span>; })}</span>
+            <span className="truncate text-[10px] text-ink-3">{r.draw ? `Gate ${r.draw} · ` : ""}{r.jn}</span>
+          </span>
+        </span>
+        <span className="shrink-0 text-right">
+          <Num className="block text-xs text-ink">{out ? "Out" : price(r)?.toFixed(2) ?? "-"}</Num>
+          <span className="flex items-center justify-end gap-1.5 text-[10px]"><span className="text-ink-3">{x.p != null ? pct(x.p) : ""}</span><CaseMeter items={f} compact /></span>
+        </span>
+      </button>
+    </li>
   );
 }
 
@@ -320,7 +355,8 @@ function RunnerDetail({ w, race, x, f }: { w: RacingWorld; race: Race; x: Rated;
   const horse = r.horse != null ? w.horses[r.horse] : undefined;
   const jock = r.jockey != null ? w.jockeys[r.jockey] : undefined;
   const trn = r.trainer != null ? w.trainers[r.trainer] : undefined;
-  const track = w.meeting.get(race.meeting)?.track.name;
+  const mt = w.meeting.get(race.meeting);
+  const track = mt?.track.name;
   const life = lifetime(r);
   const stats: [string, string, string][] = [
     ["Runs", String(life?.[0] ?? form.runs), "text-ink"], ["Wins", String(life?.[1] ?? form.wins), "text-accent"], ["Placed", String(life?.[2] ?? form.places), "text-pos"],
@@ -340,21 +376,18 @@ function RunnerDetail({ w, race, x, f }: { w: RacingWorld; race: Race; x: Rated;
           <span className="text-[10px] text-ink-3">{x.p != null ? `${pct(x.p)} chance` : ""}{x.rating != null ? ` · form ${x.rating}` : ""}</span>
         </div>
       </div>
-      {r.note && <p className="mt-3 rounded-lg bg-card px-3 py-2 text-xs leading-snug text-ink-2">{r.note}</p>}
-      <div className="mt-3 grid grid-cols-1 gap-3 rounded-lg bg-card p-3 sm:grid-cols-[1fr_1fr_160px]">
-        <div><div className="mb-2 text-[10px] text-pos uppercase">The case for</div><FactorList items={f.filter((y) => y.tone === "good")} empty="Nothing strong in the data." /></div>
-        <div><div className="mb-2 text-[10px] text-neg uppercase">Against</div><FactorList items={f.filter((y) => y.tone === "bad")} empty="No clear negatives." /></div>
-        <div className="space-y-2"><div className="text-[10px] text-ink-3 uppercase">Context</div><FactorList items={f.filter((y) => y.tone === "info")} empty="-" /><CaseMeter items={f} /></div>
-      </div>
-      <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
-        <div className="rounded-lg bg-card p-3">
+      <div className="mt-3">
+        <div className="rounded-lg bg-card p-3 sm:p-4">
           <div className="mb-2 flex items-center gap-1.5 text-[11px] text-ink-2"><BarChart3 size={12} className="text-accent" /> Results by run</div>
-          {horse?.runs.length ? <RunHitChart key={r.id} runs={horse.runs} track={track} /> : <div className="flex flex-col items-center gap-2 py-6 text-center text-xs text-ink-3">{isDebut(r, form) ? <><DebutTag /><span>Making its debut: no previous runs.</span></> : "Earlier runs aren't in the feed. See the racecard comment above."}</div>}
+          {horse?.runs.length ? <RunHitChart key={r.id} runs={horse.runs} ctx={{ track, cc: mt?.track.cc, f: race.f, going: mt?.going, surface: race.surface, cls: race.cls }} /> : <div className="flex flex-col items-center gap-2 py-6 text-center text-xs text-ink-3">{isDebut(r, form) ? <><DebutTag /><span>Making its debut: no previous runs.</span></> : "Earlier runs aren't in the feed. See the racecard comment above."}</div>}
         </div>
-        <div className="space-y-2">
+      </div>
+      <Reasons note={r.note} f={f} />
+      <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
           <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6 lg:grid-cols-3">
             {stats.map(([k, v, c]) => <div key={k} className="rounded-lg bg-card px-2 py-1.5 text-center"><div className="text-[9px] text-ink-3 uppercase">{k}</div><Num className={cn("text-sm", c)}>{v}</Num></div>)}
           </div>
+        <div className="space-y-2">
           {[["Jockey", r.jn, jock], ["Trainer", r.tn, trn]].map(([k, n, p]) => {
             const pp = p as typeof jock;
             const d = pp?.d30;
@@ -611,5 +644,35 @@ function FavouriteCase({ rows, cases }: { rows: Rated[]; cases: Map<number, Fact
         </div>
       </div>
     </Module>
+  );
+}
+
+/** The racecard comment and the case for and against, kept to a strip of chips until opened. */
+function Reasons({ note, f }: { note: string; f: Factor[] }) {
+  const [open, setOpen] = useState(false);
+  const good = f.filter((y) => y.tone === "good"), bad = f.filter((y) => y.tone === "bad");
+  return (
+    <div className="mt-3 rounded-lg bg-card px-3 py-2.5">
+      <button onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 text-left">
+        <span className="text-[10px] text-ink-3 uppercase">Why</span>
+        <CaseMeter items={f} compact />
+        <span className="no-scrollbar flex min-w-0 flex-1 gap-1 overflow-x-auto">
+          {[...good.map((y) => [y, "bg-pos-soft text-pos"] as const), ...bad.map((y) => [y, "bg-neg-soft text-neg"] as const)].map(([y, c], i) => (
+            <span key={i} className={cn("shrink-0 rounded-full px-2 py-0.5 text-[10px]", c)}>{y.text.split(":")[0]}</span>
+          ))}
+        </span>
+        <ChevronDown size={14} className={cn("shrink-0 text-ink-3 transition-transform", open && "rotate-180")} />
+      </button>
+      {open && (
+        <div className="mt-3 space-y-3">
+          {note && <p className="text-xs leading-snug text-ink-2">{note}</p>}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div><div className="mb-2 text-[10px] text-pos uppercase">The case for</div><FactorList items={good} empty="Nothing strong in the data." /></div>
+            <div><div className="mb-2 text-[10px] text-neg uppercase">Against</div><FactorList items={bad} empty="No clear negatives." /></div>
+            <div><div className="mb-2 text-[10px] text-ink-3 uppercase">Context</div><FactorList items={f.filter((y) => y.tone === "info")} empty="-" /></div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
