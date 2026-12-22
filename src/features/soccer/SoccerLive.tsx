@@ -3,7 +3,7 @@ import { Empty, Num, PANEL, Skeleton } from "@/components/ui";
 import { useTimeZone } from "@/store/settings";
 import { LIVE_URL, useLiveList } from "@/data/soccer/live";
 import { useSoccer } from "./common";
-import { FixtureRow } from "./SoccerHome";
+import { FixtureCard } from "./SoccerHome";
 import { LiveDot } from "./match/Live";
 
 /** Matches in play across the covered leagues, then the next ones to kick off. */
@@ -36,18 +36,18 @@ export function SoccerLive() {
         </section>
       )}
       {playing.length > 0 && (
-        <section className="overflow-hidden rounded-xl border border-neg/50 bg-card">
-          <header className="flex items-center gap-2 border-b border-line px-3.5 py-2.5 text-sm text-neg"><LiveDot /> In play</header>
-          <ul>{playing.map((f) => <FixtureRow key={f.id} w={w} f={f} tz={tz} live={live.data?.get(f.id)} />)}</ul>
+        <section className="space-y-2">
+          <h2 className="flex items-center gap-2 px-1 text-sm text-neg"><LiveDot /> In play</h2>
+          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">{playing.map((f) => <FixtureCard key={f.id} w={w} f={f} tz={tz} live={live.data?.get(f.id)} />)}</div>
         </section>
       )}
-      <section className={PANEL}>
-        <header className="border-b border-line px-3.5 py-2.5 text-sm text-ink">Up next</header>
+      <section className="space-y-2">
+        <h2 className="px-1 text-sm text-ink">Up next</h2>
         {soon.length ? (
-          <ul>
-            {soon.map((f) => <FixtureRow key={f.id} w={w} f={f} tz={tz} live={live.data?.get(f.id)} />)}
-          </ul>
-        ) : <p className="px-3.5 py-4 text-sm text-ink-3">No fixtures in the next seven days.</p>}
+          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+            {soon.map((f) => <FixtureCard key={f.id} w={w} f={f} tz={tz} live={live.data?.get(f.id)} />)}
+          </div>
+        ) : <p className={PANEL + " px-3.5 py-4 text-sm text-ink-3"}>No fixtures in the next seven days.</p>}
       </section>
       <p className="px-1 text-[11px] text-ink-3">Open a match in play for its live score, stats, live prices and chances from the current minute: team to score next, total goals, result, both teams to score and anytime goalscorer.</p>
     </div>

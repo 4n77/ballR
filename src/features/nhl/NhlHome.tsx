@@ -1,16 +1,16 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { Zap } from "lucide-react";
-import { Empty, Num, PANEL, Skeleton } from "@/components/ui";
+import { Clock } from "lucide-react";
+import { Empty, Num, Skeleton } from "@/components/ui";
 import { useTimeZone } from "@/store/settings";
-import { dayKey, relTime, timeOnly } from "@/lib/format";
+import { dayKey, ordinal, relTime, timeOnly } from "@/lib/format";
 import { cn } from "@/lib/cn";
-import { nhlEdges } from "@/data/nhl/model";
+import { nhlEdges, type NhlOutcome } from "@/data/nhl/model";
 import type { NhlWorld } from "@/data/nhl/world";
 import type { RawFixture } from "@/data/nhl/types";
-import { EdgeTag, useOdds } from "@/features/soccer/common";
 import { LiveDot } from "@/features/soccer/match/Live";
-import { Crest, fill, modelFor, nick, useNhl } from "./common";
+import { Crest, abbrOf, fill, modelFor, nick, useNhl } from "./common";
+import { AWAY_C, HOME_C } from "@/features/soccer/match/parts";
+import { GameCard, EdgesPanel, countdown, type EdgeItem } from "@/features/common/GameCard";
 
 const iso = (t: number) => new Date(t * 1000).toISOString();
 
@@ -52,87 +52,81 @@ export function NhlHome() {
         })}
       </div>
       <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_380px] [&>*]:min-w-0">
-        <section className={PANEL}>
-          <header className="flex items-center gap-2 border-b border-line px-3.5 py-2.5">
-            <span className="text-sm text-ink">Games</span>
-            <span className="ml-auto grid w-[118px] grid-cols-3 text-center text-[10px] text-ink-3"><span>Win</span><span>-1.5</span><span>O 5.5</span></span>
-          </header>
-          <ul>{list.map((f) => <GameRow key={f.id} w={w} f={f} tz={tz} />)}</ul>
-        </section>
-        <TopEdges w={w} fixtures={list} />
+        <div className="grid min-w-0 grid-cols-1 gap-2.5 md:grid-cols-2">
+          {list.map((f) => <GameTile key={f.id} w={w} f={f} tz={tz} />)}
+        </div>
+        <div className="order-first space-y-3 lg:sticky lg:top-3 lg:order-none">
+          <EdgesPanel day={edgeItems(w, list)} week={edgeItems(w, w.fixtures)} allHref="/props" />
+        </div>
       </div>
       <p className="px-1 text-[11px] leading-snug text-ink-3">
-        Win includes overtime. -1.5 is the puck line, O 5.5 the total with overtime. Chances blend each team's scoring this season with the bookmakers' 60-minute prices. Edge is the expected return at the typical price, after the margin.
+        Win % includes overtime. The feed's books don't price the moneyline, so each team's price is the real draw no bet over 60 minutes (a tie refunds), and the middle row is a tie after 60. Tap a price to save it. Chances blend each team's scoring this season with the bookmakers' 60-minute prices. Edge is the expected return at the typical price, after the margin.
       </p>
     </div>
   );
 }
 
-function GameRow({ w, f, tz }: { w: NhlWorld; f: RawFixture; tz: string }) {
+const betOf = (_w: NhlWorld, f: RawFixture, market: { id: string; title: string }, o: NhlOutcome, label: string) =>
+  o.book ? { sport: "nhl" as const, game: f.id, t: f.t, market: market.id, marketTitle: market.title, outcome: o.key, label, h: f.h, a: f.a, price: o.book.best, book: o.book.by, p: o.p } : undefined;
+
+const formOf = (w: NhlWorld, team: number) =>
+  (w.byTeam.get(team) ?? []).slice(0, 5).reverse().map((g) => {
+    const [a, b] = g.h === team ? g.s : [g.s[1], g.s[0]];
+    return a > b ? "W" : g.ot ? "O" : "L";
+  });
+
+function GameTile({ w, f, tz }: { w: NhlWorld; f: RawFixture; tz: string }) {
   const m = modelFor(w, f);
   const ml = m.markets.find((x) => x.id === "ml")!.outcomes;
+  const dnb = m.markets.find((x) => x.id === "dnb")!;
+  const tri = m.markets.find((x) => x.id === "1x2")!;
   const pl = m.markets.find((x) => x.id === "pl")!.outcomes;
-  const tot = m.markets.find((x) => x.id === "tot")!.outcomes.find((o) => o.key === "over@5.5")!;
+  const tot = m.markets.find((x) => x.id === "tot")!.outcomes.find((o) => o.key === "over@5.5");
   const best = nhlEdges(m)[0];
-  const started = f.t * 1000 < Date.now();
+  const cd = countdown(f.t);
+  const rec = (id: number) => { const r = w.standings.find((x) => x[0] === id); return r ? `${r[2]}-${r[3]}-${r[4]} · ${r[5]} pts · ${ordinal(r[15])} ${w.teams.get(id)?.div ?? ""}` : undefined; };
+  const row = (id: number, i: 0 | 1, color: string) => {
+    const o = dnb.outcomes[i];
+    return { key: String(id), crest: <Crest w={w} id={id} size={22} />, name: nick(w, id), sub: rec(id), form: formOf(w, id), p: ml[i].p, color, bet: betOf(w, f, dnb, o, `${nick(w, id)} (draw no bet, 60 min)`), ev: o.ev };
+  };
+  const fav = ml[0].p >= ml[1].p ? 0 : 1;
   return (
-    <li className="border-b border-line last:border-b-0">
-      <Link to={`/nhl/match/${f.id}`} className="flex items-center gap-2.5 px-3.5 py-2.5 hover:bg-card-2">
-        <span className="w-[52px] shrink-0 text-xs text-ink-3">{started ? <span className="inline-flex items-center gap-1 text-warn"><LiveDot /> Started</span> : timeOnly(iso(f.t), tz)}</span>
-        <span className="min-w-0 flex-1 space-y-1">
-          {[f.a, f.h].map((id) => (
-            <span key={id} className="flex items-center gap-2">
-              <Crest w={w} id={id} size={20} />
-              <span className="min-w-0 flex-1 truncate text-sm text-ink">{nick(w, id)}</span>
-              {id === f.a && <span className="text-[10px] text-ink-3">@</span>}
-            </span>
-          ))}
-          {best && !started && <span className="flex items-center gap-1.5 text-[11px] text-ink-3"><EdgeTag ev={best.o.ev!} /> <span className="truncate">{fill(w, f, best.o.label)} · {best.market.title.replace(/ \(.*\)/, "")}</span></span>}
-        </span>
-        <span className="grid w-[118px] shrink-0 grid-cols-3 gap-y-1 text-center text-xs">
-          {[1, 0].map((i) => (
-            <span key={i} className="contents">
-              <Num className={ml[i].p >= 0.5 ? "text-accent" : "text-ink-3"}>{`${Math.round(ml[i].p * 100)}`}</Num>
-              <Num className="text-ink-2">{`${Math.round((i === 0 ? pl[0].p : pl[2].p) * 100)}`}</Num>
-              {i === 1 ? <Num className={tot.p >= 0.5 ? "text-pos" : "text-ink-3"}>{`${Math.round(tot.p * 100)}`}</Num> : <span />}
-            </span>
-          ))}
-        </span>
-      </Link>
-    </li>
+    <GameCard
+      href={`/nhl/match/${f.id}`}
+      top={<>
+        <Clock size={11} className="shrink-0" />
+        <span className="text-ink-2">{timeOnly(iso(f.t), tz)}</span>
+        {f.venue && <span className="truncate">· {f.venue}</span>}
+      </>}
+      status={cd ? <span className="text-accent">{cd}</span> : <span className="inline-flex items-center gap-1 text-warn"><LiveDot /> Started</span>}
+      rows={[
+        row(f.a, 1, AWAY_C),
+        { key: "ot", name: "Tied after 60", p: m.pOT, color: "var(--yellow)", bet: betOf(w, f, tri, tri.outcomes[1], "Tied after 60"), ev: tri.outcomes[1].ev, minor: true },
+        row(f.h, 0, HOME_C),
+      ]}
+      chips={[
+        { label: "xG", value: `${m.la.toFixed(1)}-${m.lh.toFixed(1)}` },
+        { label: `${abbrOf(w, fav ? f.a : f.h)} -1.5`, value: `${Math.round((fav ? pl[2] : pl[0]).p * 100)}%` },
+        ...(tot ? [{ label: "O5.5", value: `${Math.round(tot.p * 100)}%`, tone: tot.p >= 0.55 ? "text-pos" : undefined }] : []),
+      ]}
+      edge={best && cd ? { label: `${fill(w, f, best.o.label)} · ${best.market.title.replace(/ \(.*\)/, "")}`, ev: best.o.ev! } : null}
+    />
   );
 }
 
-function TopEdges({ w, fixtures }: { w: NhlWorld; fixtures: RawFixture[] }) {
-  const odds = useOdds();
-  const rows = useMemo(() => fixtures.filter((f) => f.t * 1000 > Date.now()).flatMap((f) => nhlEdges(modelFor(w, f)).slice(0, 3).map((e) => ({ f, ...e }))).sort((a, b) => b.o.ev! - a.o.ev!).slice(0, 8), [w, fixtures]);
-  return (
-    <section className={PANEL}>
-      <header className="flex items-center gap-2.5 border-b border-line px-3.5 py-2.5">
-        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent-soft text-accent"><Zap size={15} /></span>
-        <span className="text-sm text-ink">Best edges</span>
-        <Link to="/props" className="ml-auto text-xs text-ink-3 hover:text-ink">All</Link>
-      </header>
-      {rows.length ? (
-        <ul>
-          {rows.map(({ f, market, o }) => (
-            <li key={`${f.id}-${market.id}-${o.key}`} className="border-b border-line last:border-b-0">
-              <Link to={`/nhl/match/${f.id}?tab=markets&m=${market.group}`} className="flex items-center gap-3 px-3.5 py-2.5 hover:bg-card-2">
-                <span className="flex -space-x-1.5"><Crest w={w} id={f.a} size={20} /><Crest w={w} id={f.h} size={20} /></span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm text-ink">{fill(w, f, o.label)}</span>
-                  <span className="block truncate text-xs text-ink-3">{market.title} · {nick(w, f.a)} @ {nick(w, f.h)}</span>
-                </span>
-                <span className="text-right">
-                  <Num className="block text-sm text-ink">{odds(o.book!.best)}</Num>
-                  <span className="block text-[10px] text-ink-3"><Num>{`${Math.round(o.p * 100)}%`}</Num></span>
-                </span>
-                <EdgeTag ev={o.ev!} />
-              </Link>
-            </li>
-          ))}
-        </ul>
-      ) : <p className="px-4 py-4 text-sm text-ink-3">No priced market beats the model on this day.</p>}
-    </section>
-  );
+export function edgeItems(w: NhlWorld, fixtures: RawFixture[]): (EdgeItem & { group: string; t: number })[] {
+  return fixtures.filter((f) => f.t * 1000 > Date.now()).flatMap((f) => {
+    const m = modelFor(w, f);
+    return m.markets.flatMap((mk) => mk.outcomes.filter((o) => o.book && o.ev !== undefined && o.p >= 0.05).map((o) => {
+      const label = fill(w, f, o.label).replace(/^Home\b/, nick(w, f.h)).replace(/^Away\b/, nick(w, f.a));
+      return {
+        key: `${f.id}-${mk.id}-${o.key}`,
+        href: `/nhl/match/${f.id}?tab=markets&m=${mk.group}`,
+        crests: <><Crest w={w} id={f.a} size={20} /><Crest w={w} id={f.h} size={20} /></>,
+        label,
+        sub: `${mk.title} · ${nick(w, f.a)} @ ${nick(w, f.h)}`,
+        p: o.p, ev: o.ev!, bet: betOf(w, f, mk, o, label)!, group: mk.group, t: f.t,
+      };
+    }));
+  });
 }

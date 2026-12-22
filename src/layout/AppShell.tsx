@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { ChevronDown, House, Radio, Shield, LayoutList, Moon, Search, Settings, Star, Sun, ReceiptText } from "lucide-react";
+import { Bookmark, ChevronDown, House, Radio, Shield, LayoutList, Moon, Search, Settings, Star, Sun, ReceiptText } from "lucide-react";
 import { useEffect } from "react";
 import { Logo } from "./Logo";
 import { SportPicker } from "./SportPicker";
@@ -25,11 +25,13 @@ const SOCCER_NAV = [
   { to: "/props", label: "Edges", icon: LayoutList },
   { to: "/soccer/live", label: "Live", icon: Radio },
   { to: "/soccer/dvp", label: "DvP", icon: Shield },
+  { to: "/saved", label: "Saved", icon: Bookmark },
 ];
 const NHL_NAV = [
   { to: "/", label: "Home", icon: House, end: true },
   { to: "/props", label: "Edges", icon: LayoutList },
   { to: "/nhl/dvp", label: "DvP", icon: Shield },
+  { to: "/saved", label: "Saved", icon: Bookmark },
 ];
 /** Sports with their own pages; the rest use the NBA layout. */
 const OWN_NAV: Partial<Record<string, typeof SOCCER_NAV>> = { soccer: SOCCER_NAV, nhl: NHL_NAV };

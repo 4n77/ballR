@@ -20,6 +20,7 @@ import { NhlMatch } from "./features/nhl/NhlMatch";
 import { NhlPlayer } from "./features/nhl/NhlPlayer";
 import { NhlEdges } from "./features/nhl/NhlEdges";
 import { NhlDvp } from "./features/nhl/NhlDvp";
+import { Saved } from "./features/saved/Saved";
 import { useSettings } from "./store/settings";
 
 /** Home and Props follow the sport picked in the header. */
@@ -47,6 +48,7 @@ export default function App() {
           <Route path="nhl/match/:id" element={<NhlMatch />} />
           <Route path="nhl/player/:id" element={<NhlPlayer />} />
           <Route path="nhl/dvp" element={<NhlDvp />} />
+          <Route path="saved" element={<Saved />} />
           <Route path=":sport/player/:slug" element={<PlayerPage />} />
           <Route path="player/:id" element={<LegacyPlayerRedirect />} />
           <Route path="soccer/dvp" element={<SoccerDvp />} />
