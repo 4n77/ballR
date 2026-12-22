@@ -38,7 +38,7 @@ export function SportPicker() {
                 !live && !s.starts && "opacity-45",
               )}
             >
-              <span className="flex items-center justify-between gap-2"><span className={cn("min-w-0 truncate text-ink", s.short.length > 8 ? "text-base" : "text-lg")}>{s.short}</span><span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center overflow-hidden"><SportLogo sport={s} size={26} /></span></span>
+              <span className="flex items-center justify-between gap-2"><span className={cn("min-w-0 truncate text-ink", s.short.length > 8 ? "text-sm tracking-tight" : "text-lg")}>{s.short}</span><span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center overflow-hidden"><SportLogo sport={s} size={26} /></span></span>
               <span className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-1">
                 <span className="text-[11px] leading-tight text-ink-3">{s.name}</span>
                 {live && s.beta ? (
@@ -48,7 +48,7 @@ export function SportPicker() {
                     {active ? "ACTIVE" : "LIVE"}
                   </span>
                 ) : s.starts ? (
-                  <span className="shrink-0 rounded-[3px] bg-yellow-soft px-1 py-px text-[9px] tracking-wider whitespace-nowrap text-yellow">{s.offseason ? `OFF-SEASON · BACK ${s.starts}` : `STARTS ${s.starts}`}</span>
+                  <span className="shrink-0 rounded-[3px] bg-yellow-soft px-1 py-px text-[9px] tracking-wider whitespace-nowrap text-yellow">{s.offseason ? `BACK ${s.starts}` : `STARTS ${s.starts}`}</span>
                 ) : (
                   <span className="inline-flex shrink-0 items-center gap-0.5 text-[9px] tracking-wider text-ink-3">
                     <Lock size={10} /> SOON
