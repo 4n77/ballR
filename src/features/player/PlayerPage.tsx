@@ -279,13 +279,16 @@ function Report({ data }: { data: PlayerDetail }) {
           const parts = adapter.markets.filter((m) => m.parent === root && data.games.some((g) => g.stats[m.needs ?? ""] != null));
           if (!parts.length) return null;
           return (
-            <div className="flex items-center gap-1 px-3 pt-1">
-              {[byId[root], ...parts].map((m) => (
-                <button key={m.id} type="button" onClick={() => update({ market: m.id, line: null })}
-                  className={cn("h-6 rounded-[5px] border px-2 text-[11px]", m.id === market.id ? "border-accent bg-accent-soft text-ink" : "border-line text-ink-3 hover:text-ink-2")}>
-                  {m.period === "q1" ? "Q1" : m.period === "h1" ? "1H" : "Game"}
-                </button>
-              ))}
+            <div className="flex items-center gap-2 px-3 pt-1.5">
+              <span className="text-[10px] tracking-wide text-ink-3 uppercase">Period</span>
+              <div className="inline-flex rounded-full border border-line-2 bg-card-2 p-0.5">
+                {[byId[root], ...parts].map((m) => (
+                  <button key={m.id} type="button" onClick={() => update({ market: m.id, line: null })}
+                    className={cn("h-7 min-w-12 rounded-full px-3 text-xs font-medium transition-colors", m.id === market.id ? "bg-accent text-bg" : "text-ink-2 hover:bg-card-3 hover:text-ink")}>
+                    {m.period === "q1" ? "Q1" : m.period === "h1" ? "1H" : "Game"}
+                  </button>
+                ))}
+              </div>
             </div>
           );
         })()}
