@@ -59,6 +59,7 @@ jobs:
           git archive FETCH_HEAD data/soccer-shots | tar -x -C public 2>/dev/null || true
           git show FETCH_HEAD:data/nhl.json > public/data/nhl.json || rm -f public/data/nhl.json
           git show FETCH_HEAD:data/nhl-shots.json > public/data/nhl-shots.json || rm -f public/data/nhl-shots.json
+          git show FETCH_HEAD:data/racing.json > public/data/racing.json || rm -f public/data/racing.json
           node scripts/build-injuries.mjs
         timeout-minutes: 10
       - run: npm run build
