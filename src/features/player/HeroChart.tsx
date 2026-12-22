@@ -544,7 +544,7 @@ function ghostFor(market: MarketDef, g: GameRecord, all: MarketDef[]): { ghost?:
   const marketId = market.id;
   // A quarter or half: the full game behind it, greyed out.
   const parent = market.parent ? all.find((m) => m.id === market.parent) : undefined;
-  if (parent) return { ghost: Math.round(parent.value(g.stats) * 10) / 10, ghostLabel: "game" };
+  if (parent) return { ghost: Math.round(parent.value(g.stats) * 10) / 10 };
   if (marketId === "rec") return { ghost: g.stats.tgt ?? 0, ghostLabel: "tgt" };
   if (marketId === "cmp") return { ghost: g.stats.att ?? 0, ghostLabel: "att" };
   return {};

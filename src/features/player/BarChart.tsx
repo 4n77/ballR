@@ -225,17 +225,22 @@ export function BarChart({
                             <span
                               aria-hidden
                               className={cn(
-                                "absolute bottom-0 left-1/2 block -translate-x-1/2 rounded-t-[4px] border border-b-0 border-line-2 bg-card-3",
+                                "absolute bottom-0 left-1/2 block -translate-x-1/2 rounded-t-[4px]",
                                 compact ? "w-[calc(100%-4px)] max-w-[40px]" : "w-[calc(100%-3px)] max-w-[56px] rounded-t-[5px] sm:w-[calc(100%-8px)]",
                                 selected != null && selected !== i && "opacity-35",
                               )}
-                              style={{ height: `${pct(b.ghost)}%` }}
+                              style={{ height: `${pct(b.ghost)}%`, background: "color-mix(in srgb, var(--text-2) 55%, transparent)" }}
                             />
-                            {valueSize > 0 && (
-                              <span className="absolute inset-x-0 text-center leading-none text-ink-3" style={{ fontSize: Math.max(8, valueSize - 3), bottom: `calc(${pct(b.ghost)}% + 3px)` }}>
-                                <Num>{String(b.ghost)}</Num>{!compact && b.ghostLabel ? ` ${b.ghostLabel}` : ""}
-                              </span>
-                            )}
+                            {valueSize > 0 && (() => {
+                              // Inside the grey bar, near its top, when there's room above the coloured bar; else just above it.
+                              const room = ((pct(b.ghost) - pct(b.value)) / 100) * height >= valueSize + 10;
+                              return (
+                                <span className={cn("absolute inset-x-0 text-center leading-none", room ? "font-medium text-[#0b0b0b]" : "text-ink-2")}
+                                  style={{ fontSize: room ? valueSize : Math.max(8, valueSize - 3), bottom: room ? `calc(${pct(b.ghost)}% - ${valueSize + 5}px)` : `calc(${pct(b.ghost)}% + 3px)` }}>
+                                  <Num>{String(b.ghost)}</Num>{!compact && b.ghostLabel ? <span className="text-[0.7em]"> {b.ghostLabel}</span> : ""}
+                                </span>
+                              );
+                            })()}
                           </>
                         )}
                         <span
