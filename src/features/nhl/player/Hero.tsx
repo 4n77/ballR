@@ -1,4 +1,5 @@
 import { BookmarkButton } from "@/features/common/BookmarkButton";
+import { nhlNote } from "@/data/nhl/notes";
 import { useMemo, useState } from "react";
 import { CardCell, NextCard, type DefRow } from "@/features/common/NextCard";
 import { dvpTable } from "@/data/nhl/analysis";
@@ -49,6 +50,7 @@ export function Hero({ onOpenFilters }: { onOpenFilters: () => void }) {
     const t = v.asTeam(id);
     return { id: String(id), abbr: t.abbr, name: t.name, logo: <TeamLogo team={t} size={16} />, dvp: v.ctx.oppRank(id)?.rank, table: v.ctx.tableRank(id)?.rank };
   }), [v]);
+  const usualToi = useMemo(() => { const xs = v.all.map((g) => g.toi).filter((x) => x > 0).sort((a, b) => a - b); return xs.length ? xs[Math.floor(xs.length / 2)] : 0; }, [v.all]);
   const avgToi = useMemo(() => { const xs = v.all.filter((g) => g.toi > 0); return xs.length ? xs.reduce((a, g) => a + g.toi, 0) / xs.length : 0; }, [v.all]);
   const quick: { on: boolean }[] = [filter.opps.length > 0, !!filter.band, !!filter.toi, filter.started != null, !!filter.location, filter.rest.length > 0, !!filter.result].map((on) => ({ on }));
   const chips: { key: string; label: string; clear: () => void }[] = [
@@ -246,6 +248,7 @@ export function Hero({ onOpenFilters }: { onOpenFilters: () => void }) {
                 const t = v.asTeam(g.opp);
                 return {
                   key: String(g.game), value: val, date: new Date(g.t * 1000).toISOString(), opp: t, home: g.home, outline: g.opp === v.nextOpp,
+                  flag: nhlNote(v.w, v.pid, g, v.all, usualToi, v.goalie),
                   title: `${shortDate(new Date(g.t * 1000).toISOString(), tz)} ${g.home ? "v" : "@"} ${t.name}: ${val} ${stat.short} in ${g.toi.toFixed(1)} min`,
                 };
               })}

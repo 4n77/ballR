@@ -12,7 +12,7 @@ import { formatLine, formatOdds, shortDate, signed } from "@/lib/format";
 import { useSettings, useTimeZone } from "@/store/settings";
 import { useChartPrefs, type ChartType, type Overlay } from "@/store/player";
 import { foulText, foulTrouble, sportUi } from "@/data/sportUi";
-import { nflVenues } from "@/data/adapters/nfl/snapshot";
+import { getInjuryWeeks, nflVenues } from "@/data/adapters/nfl/snapshot";
 import { getReportHistory, type ReportHistory } from "@/data/adapters/nba/injuries";
 import { useFavourites, pickKey } from "@/store/favourites";
 import { useUi } from "@/store/ui";
@@ -63,7 +63,7 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
     const xs = v.data.games.map((g) => g.stats.snaps ?? 0).filter((x) => x > 0);
     const cur = v.data.games.filter((g) => g.season === "current").map((g) => g.stats.snaps ?? 0).filter((x) => x > 0);
     const ys = cur.length ? cur : xs;
-    return { label: "Snaps played", games: pool.map((g) => g.stats.snaps ?? 0), avg: ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : 0, max: Math.max(1, ...xs) };
+    return { label: "Snaps", games: pool.map((g) => g.stats.snaps ?? 0), avg: ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : 0, max: Math.max(1, ...xs) };
   })();
   const avgMin = (() => { const xs = v.data.games.filter((g) => g.season === "current" && g.minutes > 0); const ys = xs.length ? xs : v.data.games; return ys.length ? ys.reduce((a, g) => a + g.minutes, 0) / ys.length : 0; })();
   const [savingPreset, setSavingPreset] = useState(false);
@@ -87,6 +87,8 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
   const chronological = useMemo(() => games.slice().reverse(), [games]);
   // The league's injury reports through the season (NBA only), to name what cut a night short.
   const hist = useAsync(() => (v.sport === "nba" ? getReportHistory() : Promise.resolve(null)), [v.sport]);
+  // NFL: his weekly injury report entries this season, to say whether a snap drop was an injury.
+  const nflInj = useAsync(() => (v.sport === "nfl" ? getInjuryWeeks(v.data.player.id) : Promise.resolve(null)), [v.sport, v.data.player.id]);
   // His usual minutes over the timeframe, to spot a night cut short.
   const usualMin = useMemo(() => {
     const m = v.pool.map((g) => g.minutes).filter((x) => x > 0).sort((a, b) => a - b);
@@ -255,7 +257,7 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
           />
           <MinutesButton label={ui.min.short === "Min" ? "Mins" : ui.min.short} icon={<Timer size={15} />} value={filter.mins} onChange={(mins) => v.patch({ mins, minutes: null })}
             maxMin={ui.min.max} avg={avgMin} games={pool.map((g) => g.minutes)}
-            {...(v.sport === "nfl" ? { minLabel: "Snap share", count: snapCount } : {})} />
+            {...(v.sport === "nfl" ? { minLabel: "Snap %", count: snapCount } : {})} />
           <ChoiceButton icon={<MapPin size={15} />} label="Venue" empty="Anywhere" onClear={() => v.patch({ location: null, venue: null, tip: null })} groups={[
             { title: "Where", options: [
               { key: "h", label: "Home", on: filter.location === "home", toggle: () => v.patch({ location: filter.location === "home" ? null : "home" }) },
@@ -342,7 +344,7 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
               bars={chronological.map((g) => {
                 const val = market.value(g.stats);
                 return {
-                  key: g.id, value: val, date: g.date, opp: v.teams[g.opp], home: g.home, outline: g.opp === v.data.opponent.id, ...ghostFor(market, g, adapter.markets), flag: v.sport !== "nfl" ? gameNote(g, usualMin, v.sport, injuryAround(hist.data, v.data.player.id, g.date), returns.get(g.id)) : undefined,
+                  key: g.id, value: val, date: g.date, opp: v.teams[g.opp], home: g.home, outline: g.opp === v.data.opponent.id, ...ghostFor(market, g, adapter.markets), flag: v.sport !== "nfl" ? gameNote(g, usualMin, v.sport, injuryAround(hist.data, v.data.player.id, g.date), returns.get(g.id)) : snapNote(g, usualMin, nflInj.data, v.data.games[0]?.id === g.id),
                   title: `${shortDate(g.date, tz)} ${g.home ? "v" : "@"} ${v.teams[g.opp]?.abbr ?? ""}: ${val} ${market.short} in ${g.minutes}${ui.min.unit}${ui.min.unit === "%" ? " of snaps" : ""}${market.id === "rec" ? ` on ${g.stats.tgt ?? 0} targets` : market.id === "cmp" ? ` on ${g.stats.att ?? 0} attempts` : market.id === "dsk" ? `: ${g.stats.dsk ?? 0} sacks, ${g.stats.qbh ?? 0} QB hits` : ""}${v.sport !== "nfl" && g.stats.pf != null ? `. Fouls: ${foulText(g.stats)}${(g.stats.pf ?? 0) >= 5 ? ", foul trouble" : ""}` : ""}`,
                 };
               })}
@@ -550,6 +552,28 @@ function LineStepper() {
 }
 
 /** NFL: the chances behind the count, drawn as a grey bar: targets behind receptions, attempts behind completions. */
+/**
+ * NFL: a game where his snap share fell well below his usual. The next week's official report decides the
+ * wording: Out or Doubtful is an injury, Questionable a likely knock. With no report entry, no game since
+ * (and a week gone) points to an injury too; otherwise game script or rotation is as likely.
+ */
+function snapNote(g: GameRecord, usual: number, inj: { season: number; weeks: Map<number, [string, string]> } | null | undefined, latest: boolean): { title: string; body: string } | undefined {
+  if (usual < 40 || g.minutes <= 0 || g.minutes >= usual * 0.6) return undefined;
+  const [, wk] = g.id.split("_");
+  const week = Number(wk);
+  const head = `Played ${g.minutes}% of snaps, against his usual ${usual}%.`;
+  const rep = g.season === "current" && inj ? (inj.weeks.get(week + 1) ?? inj.weeks.get(week + 2)) : undefined;
+  const what = rep?.[1] ? ` (${rep[1].toLowerCase()})` : "";
+  if (rep?.[0] === "Out") {
+    return { title: rep[1] ? `Injured: ${rep[1]}` : "Injured", body: `${head} Ruled out on the next week's report${what}, so he got hurt in this game.` };
+  }
+  if (rep) return { title: rep[1] ? `Likely hurt: ${rep[1]}` : "Likely hurt", body: `${head} Listed ${rep[0].toLowerCase()} on the next week's report${what}.` };
+  if (latest && Date.now() - Date.parse(g.date) > 8 * 864e5) {
+    return { title: "Likely hurt", body: `${head} He hasn't played since, so most likely an injury, though no report names it.` };
+  }
+  return { title: "Snap drop", body: `${head} No injury report after it and he played on, so more likely game script or a rotation change.` };
+}
+
 /** The game's date as the league's reports file it: Eastern time. */
 const etDay = (iso: string, plus = 0) => new Date(Date.parse(iso) + plus * 864e5).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
 

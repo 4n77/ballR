@@ -176,8 +176,8 @@ export function MinutesButton({ label, icon, value, onChange, maxMin, avg, games
           <div className={cn("grid gap-1 rounded-lg bg-card-2 p-1", count ? "grid-cols-3" : "grid-cols-2")}>
             {(count ? (["min", "count", "pct"] as const) : (["min", "pct"] as const)).map((u) => (
               <button key={u} onClick={() => u !== unit && (u === "pct" ? set("pct", 80, 150) : u === "count" && count ? set("count", Math.round(count.avg * 0.8), Math.ceil(count.max / 5) * 5) : set("min", Math.round(avg * 0.8), Math.ceil(maxMin)))}
-                className={cn("h-7 rounded-md px-1 text-xs", unit === u ? "bg-card text-ink shadow" : "text-ink-3")}>
-                {u === "min" ? minLabel ?? (label === "TOI" ? "Minutes on ice" : "Minutes") : u === "count" ? count!.label : "% of his average"}
+                className={cn("h-7 truncate whitespace-nowrap rounded-md px-1 text-xs", unit === u ? "bg-card text-ink shadow" : "text-ink-3")}>
+                {u === "min" ? minLabel ?? (label === "TOI" ? "Minutes on ice" : "Minutes") : u === "count" ? count!.label : count ? "% of avg" : "% of his average"}
               </button>
             ))}
           </div>

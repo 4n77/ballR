@@ -702,6 +702,14 @@ export async function getPlayerIndex(): Promise<{ id: string; gp: number; last: 
   return out;
 }
 
+/** This season's weekly reports for one player: week -> [status, injury] (injury may be blank). */
+export async function getInjuryWeeks(playerId: string): Promise<{ season: number; weeks: Map<number, [string, string]> }> {
+  const w = await world();
+  const weeks = new Map<number, [string, string]>();
+  for (const [wk, list] of Object.entries(w.raw.injWeeks ?? {})) if (list[playerId]) weeks.set(Number(wk), list[playerId]);
+  return { season: w.season, weeks };
+}
+
 export async function getPlayedGameIds(playerId: string): Promise<Set<string>> {
   const w = await world();
   return new Set((w.records[playerId] ?? []).map((g) => g.id));
