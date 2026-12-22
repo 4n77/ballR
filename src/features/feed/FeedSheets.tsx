@@ -14,6 +14,7 @@ import { cn } from "@/lib/cn";
 import { formatLine } from "@/lib/format";
 import { dayHeading, localDay, useSchedule } from "./useSchedule";
 import type { Slate } from "@/data/types";
+import { pickable } from "@/data/types";
 
 export function SortSheet() {
   const open = useUi((s) => s.sheet === "sort");
@@ -270,7 +271,7 @@ export function CheatSheet({ slate }: { slate: Slate }) {
   const { gameIds } = useSchedule(slate);
   const sections = useMemo(() => {
     const vis = new Set(visible.map((m) => m.id));
-    const pool = slate.props.filter((p) => gameIds.has(p.gameId) && vis.has(p.marketId) && byId[p.marketId].kind === "ou" && !byId[p.marketId].noValue);
+    const pool = slate.props.filter((p) => gameIds.has(p.gameId) && vis.has(p.marketId) && byId[p.marketId].kind === "ou" && !byId[p.marketId].noValue && pickable(byId[p.marketId], p.line));
     const top = (list: typeof pool, n = 5) => {
       const seen = new Set<string>();
       return list.filter((p) => (seen.has(p.playerId) ? false : (seen.add(p.playerId), true))).slice(0, n);

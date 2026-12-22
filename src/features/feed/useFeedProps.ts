@@ -77,7 +77,7 @@ export function useFeedProps(slate: Slate | null) {
   const { market, sort } = state;
   const { gameIds } = useSchedule(slate);
   const side = useSide((s) => s.side);
-  const { visible } = useMarkets();
+  const { visible, byId } = useMarkets();
   const absences = useTeamAbsences(slate);
   const out = absences.data;
   // Players ruled out or doubtful drop off the board until the report clears them.
@@ -90,7 +90,9 @@ export function useFeedProps(slate: Slate | null) {
     if (!slate) return [];
     const allowed = new Set(market === "multi" ? visible.map((m) => m.id) : [market]);
     const injured = (id: string) => ["Out", "Doubtful"].includes(injuries?.players[id]?.status ?? "");
-    const list = slate.props.filter((p) => allowed.has(p.marketId) && gameIds.has(p.gameId) && !injured(p.playerId) && matchesFeed(p, f, slate, out ?? {}, side));
+    // Lines below what books post (a 1.5 PRA for a bench player) stay off the board.
+    const real = (p: (typeof slate.props)[number]) => p.line >= (byId[p.marketId]?.minLine ?? 0);
+    const list = slate.props.filter((p) => allowed.has(p.marketId) && gameIds.has(p.gameId) && real(p) && !injured(p.playerId) && matchesFeed(p, f, slate, out ?? {}, side));
     return sortProps(list, sort, slate, side);
-  }, [slate, market, gameIds, sort, f, visible, out, side, injuries]);
+  }, [slate, market, gameIds, sort, f, visible, byId, out, side, injuries]);
 }

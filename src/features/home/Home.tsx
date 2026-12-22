@@ -16,6 +16,7 @@ import { cn } from "@/lib/cn";
 import { CheatSheet, GamesSheet } from "../feed/FeedSheets";
 import { useSchedule } from "../feed/useSchedule";
 import type { DvpTeamRow, Injury, InjuryStatus, Player, Prop, Slate } from "@/data/types";
+import { pickable } from "@/data/types";
 
 const STATS: { key: string; label: string }[] = [
   { key: "pts", label: "Points" }, { key: "reb", label: "Rebounds" }, { key: "ast", label: "Assists" }, { key: "fg3m", label: "Threes" },
@@ -53,7 +54,7 @@ function useStreakRows(slate: Slate | null, gameIds: Set<string>) {
     if (!slate) return [];
     const seen = new Set<string>();
     return slate.props
-      .filter((p) => gameIds.has(p.gameId) && byId[p.marketId]?.kind === "ou" && p.streak >= 4)
+      .filter((p) => gameIds.has(p.gameId) && byId[p.marketId]?.kind === "ou" && pickable(byId[p.marketId], p.line) && p.streak >= 4)
       .sort((a, b) => b.streak - a.streak || b.rates.l10 - a.rates.l10)
       .filter((p) => (seen.has(p.playerId) ? false : (seen.add(p.playerId), true)))
       .slice(0, 10);
@@ -95,7 +96,7 @@ function usePickRows(slate: Slate | null, gameIds: Set<string>) {
     if (!slate) return { over: [] as Prop[], under: [] as Prop[] };
     const vis = new Set(visible.map((m) => m.id));
     const hurt = (id: string) => ["Out", "Doubtful"].includes(injuries?.players[id]?.status ?? "");
-    const pool = slate.props.filter((p) => gameIds.has(p.gameId) && vis.has(p.marketId) && byId[p.marketId]?.kind === "ou" && !byId[p.marketId]?.noValue && !hurt(p.playerId));
+    const pool = slate.props.filter((p) => gameIds.has(p.gameId) && vis.has(p.marketId) && byId[p.marketId]?.kind === "ou" && !byId[p.marketId]?.noValue && pickable(byId[p.marketId], p.line) && !hurt(p.playerId));
     const top = (list: Prop[]) => {
       const seen = new Set<string>();
       return list.filter((p) => (seen.has(p.playerId) ? false : (seen.add(p.playerId), true))).slice(0, 5);

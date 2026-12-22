@@ -87,7 +87,14 @@ export interface MarketDef {
   period?: "q1" | "h1";
   /** A stat only some games have (e.g. from play-by-play): games without it are left out. */
   needs?: string;
+  /** Lowest line worth recommending: books don't post smaller ones (no 1.5 PRA). */
+  minLine?: number;
+  /** Never recommended on the home screen or cheat sheet (too random), still on the board and player pages. */
+  noPicks?: boolean;
 }
+
+/** Whether a prop at this line can be put forward as a pick. */
+export const pickable = (m: MarketDef | undefined, line: number) => !!m && !m.noPicks && line >= (m.minLine ?? 0);
 
 export interface BookPrice {
   book: BookId;
