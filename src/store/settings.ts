@@ -11,6 +11,9 @@ interface SettingsState {
   books: string[]; // enabled bookmakers; empty = all
   sport: SportId;
   view: "card" | "compact";
+  /** The sport panel's order as the user dragged it; empty keeps the default. */
+  sportOrder: string[];
+  setSportOrder: (o: string[]) => void;
   setTheme: (t: "dark" | "light") => void;
   toggleTheme: () => void;
   setOddsFormat: (f: OddsFormat) => void;
@@ -29,6 +32,8 @@ export const useSettings = create<SettingsState>()(
       books: [],
       sport: "nba",
       view: "card",
+      sportOrder: [],
+      setSportOrder: (sportOrder) => set({ sportOrder }),
       setTheme: (theme) => set({ theme }),
       toggleTheme: () => set({ theme: get().theme === "dark" ? "light" : "dark" }),
       setOddsFormat: (oddsFormat) => set({ oddsFormat }),
