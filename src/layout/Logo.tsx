@@ -4,7 +4,7 @@ import { RTS_PATH, RTS_TRANSFORM, WORD_RUNTHE, WORD_TRANSFORM, WORD_STATS, WORD_
 export function LogoMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 1254 1254" aria-hidden className={className ?? "h-7 w-7"}>
-      <rect width={1254} height={1254} rx={260} className="fill-accent" />
+      <rect width={1254} height={1254} rx={260} fill="var(--logo-tile)" stroke="rgb(0 0 0 / 0.08)" strokeWidth={14} />
       <g transform={RTS_TRANSFORM}><path d={RTS_PATH} fill="#0b0b0b" /></g>
     </svg>
   );
@@ -18,7 +18,7 @@ export function Logo({ className }: { className?: string }) {
       <svg viewBox={WORD_VIEWBOX} aria-hidden className="hidden h-[18px] w-auto sm:block sm:h-[22px]">
         <g transform={WORD_TRANSFORM}>
           <path d={WORD_RUNTHE} className="fill-ink" />
-          <path d={WORD_STATS} className="fill-accent" />
+          <path d={WORD_STATS} fill="var(--logo-stats)" />
         </g>
       </svg>
     </span>

@@ -92,6 +92,8 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
     const m = v.pool.map((g) => g.minutes).filter((x) => x > 0).sort((a, b) => a - b);
     return m.length ? m[Math.floor(m.length / 2)] : 0;
   }, [v.pool]);
+  // Games just after a long absence: the first back, and the next two while his minutes stay down.
+  const returns = useMemo(() => backFrom(v.data.games, v.sport, v.data.player.id, hist.data), [v.data.games, v.sport, v.data.player.id, hist.data]);
   const selected = sel !== null && sel < chronological.length ? chronological[sel] : null;
 
   const overlays = prefs.overlays.filter((o) => OVERLAYS.some((x) => x.key === o));
@@ -340,7 +342,7 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
               bars={chronological.map((g) => {
                 const val = market.value(g.stats);
                 return {
-                  key: g.id, value: val, date: g.date, opp: v.teams[g.opp], home: g.home, outline: g.opp === v.data.opponent.id, ...ghostFor(market, g, adapter.markets), flag: v.sport !== "nfl" ? gameNote(g, usualMin, v.sport, injuryAround(hist.data, v.data.player.id, g.date)) : undefined,
+                  key: g.id, value: val, date: g.date, opp: v.teams[g.opp], home: g.home, outline: g.opp === v.data.opponent.id, ...ghostFor(market, g, adapter.markets), flag: v.sport !== "nfl" ? gameNote(g, usualMin, v.sport, injuryAround(hist.data, v.data.player.id, g.date), returns.get(g.id)) : undefined,
                   title: `${shortDate(g.date, tz)} ${g.home ? "v" : "@"} ${v.teams[g.opp]?.abbr ?? ""}: ${val} ${market.short} in ${g.minutes}${ui.min.unit}${ui.min.unit === "%" ? " of snaps" : ""}${market.id === "rec" ? ` on ${g.stats.tgt ?? 0} targets` : market.id === "cmp" ? ` on ${g.stats.att ?? 0} attempts` : market.id === "dsk" ? `: ${g.stats.dsk ?? 0} sacks, ${g.stats.qbh ?? 0} QB hits` : ""}${v.sport !== "nfl" && g.stats.pf != null ? `. Fouls: ${foulText(g.stats)}${(g.stats.pf ?? 0) >= 5 ? ", foul trouble" : ""}` : ""}`,
                 };
               })}
@@ -574,13 +576,40 @@ function injuryAround(h: ReportHistory | null | undefined, pid: string, iso: str
   return before ? { before } : undefined;
 }
 
+interface Return { k: number; days: number; reason?: string }
+
+/**
+ * His games after a long gap in the same season: the first back is k 1, then k 2 and 3. The reason is what the
+ * injury reports listed him with most often during the gap (NBA only); without reports, the gap alone.
+ */
+function backFrom(all: GameRecord[], sport: string, pid: string, h: ReportHistory | null | undefined): Map<string, Return> {
+  const out = new Map<string, Return>();
+  const list = all.filter((g) => g.minutes > 0).sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+  const gapMin = sport === "euroleague" ? 16 : sport === "wnba" ? 12 : 9; // breaks: EuroLeague two weeks, WNBA's All-Star week
+  for (let i = 1; i < list.length; i++) {
+    const days = Math.round((Date.parse(list[i].date) - Date.parse(list[i - 1].date)) / 864e5);
+    if (days < gapMin || days > 60) continue; // over 60 days is the off-season
+    let reason: string | undefined;
+    if (h) {
+      const count = new Map<string, number>();
+      for (let d = 1; d < days; d++) {
+        const e = h.days.get(etDay(list[i - 1].date, d))?.get(pid);
+        if (e?.[1]) count.set(e[1], (count.get(e[1]) ?? 0) + 1);
+      }
+      reason = [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
+    }
+    for (let k = 0; k < 3 && i + k < list.length; k++) out.set(list[i + k].id, { k: k + 1, days, reason });
+  }
+  return out;
+}
+
 const when = (d: number) => (d === 1 ? "the next day's report" : `the report ${d} days later`);
 
 /**
  * Why a game might not count like the others: foul trouble, or minutes well under his usual without
  * foul trouble or a blowout to explain them (often a knock, sometimes a benching). Basketball only.
  */
-function gameNote(g: GameRecord, usual: number, sport: string, inj?: InjuryNote): { title: string; body: string } | undefined {
+function gameNote(g: GameRecord, usual: number, sport: string, inj?: InjuryNote, back?: Return): { title: string; body: string } | undefined {
   const s = g.stats;
   const before = inj?.before ? ` Listed ${inj.before[0].toLowerCase()} before the game (${inj.before[1].toLowerCase()}).` : "";
   const pf = s.pf ?? 0;
@@ -591,6 +620,15 @@ function gameNote(g: GameRecord, usual: number, sport: string, inj?: InjuryNote)
   if (short && inj?.after && g.minutes < usual * 0.8) {
     const fouls = foulTrouble(s) ? ` He also had ${pf} fouls${s.q1pf != null ? ` (${s.q1pf} in the first quarter)` : ""}.` : "";
     return { title: `Likely hurt: ${inj.after[1]}`, body: `${mins} He was then listed ${inj.after[0].toLowerCase()} with ${inj.after[1].toLowerCase()} on ${when(inj.after[2])}, so he most likely picked it up in this game.${fouls}${before}` };
+  }
+  // Back from a long absence: the first game always, the next two while his minutes are still well down.
+  // Only where it means something: the reports named an injury, or he is a regular whose absence stands out.
+  if (back && (back.reason || (sport !== "nba" && usual >= 20)) && (back.k === 1 || (usual >= 15 && g.minutes < usual * 0.85))) {
+    const why = back.reason ? ` (${back.reason.toLowerCase()})` : "";
+    const fouls = foulTrouble(s) ? ` He also had ${pf} fouls.` : "";
+    const lead = back.k === 1 ? `First game in ${back.days} days${why}.` : `Game ${back.k} back after ${back.days} days out${why}.`;
+    const limit = g.minutes < usual * 0.85 ? " Minutes are usually limited for a game or two after a layoff." : "";
+    return { title: back.k === 1 ? (back.reason ? `Back from ${back.reason}` : `Back after ${back.days} days`) : `Easing back: game ${back.k}`, body: `${lead} ${mins}${limit}${fouls}` };
   }
   const after = inj?.after ? ` Then listed ${inj.after[0].toLowerCase()} with ${inj.after[1].toLowerCase()} on ${when(inj.after[2])}.` : "";
   if (foulTrouble(s)) {

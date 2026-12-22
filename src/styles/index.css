@@ -16,6 +16,9 @@
   --text-3: rgb(242 241 236 / 0.38);
   --accent: #c6ef5a;
   --accent-ink: #0b0b0b;
+  /* The logo keeps its own colours: the lime tile always, "stats" in lime on dark. */
+  --logo-tile: #c6ef5a;
+  --logo-stats: #c6ef5a;
   --accent-soft: rgb(198 239 90 / 0.12);
   --pos: #2fbf86;
   --pos-soft: rgb(47 191 134 / 0.14);
@@ -45,6 +48,9 @@
   --text-3: rgb(18 18 16 / 0.42);
   --accent: #4f6d00;
   --accent-ink: #ffffff;
+  /* On light: the same lime tile with a faint edge, and a brighter, cleaner green for "stats" that still reads on white. */
+  --logo-tile: #c6ef5a;
+  --logo-stats: #46a80a;
   --accent-soft: rgb(79 109 0 / 0.1);
   --pos: #0f8a5f;
   --pos-soft: rgb(15 138 95 / 0.1);
