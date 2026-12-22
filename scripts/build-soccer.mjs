@@ -27,6 +27,9 @@ const AHEAD = 14 * DAY;
 // Champions League, Europa League, Conference League, Premier League, Championship, Bundesliga,
 // Serie A, Ligue 1, La Liga, A-League Men.
 const FULL = [7, 8, 83, 1, 12, 5, 4, 6, 3, 104];
+// Tournaments and cups, also with full player stats, but only while they have games on:
+// World Cup, Euros, Copa América, AFCON, UEFA Nations League, FA Cup, EFL (Carabao) Cup.
+const CUPS = [27, 66, 67, 30, 64, 39, 40];
 // Friendlies have no table and little to model.
 const SKIP = new Set([31, 79]);
 // Stop fetching new match details after this long, so the run always finishes and saves its cache.
@@ -104,12 +107,12 @@ const now = Date.now();
 /* ------------------------------------------------------------ leagues and seasons */
 
 const leagueList = await cached("leagues", 7 * DAY, () => all("/leagues/"));
-// In season: a match in the last three weeks or the next ten days.
-const order = [...FULL];
+// In season: a match in the last three weeks or the window ahead.
+const order = [...FULL.slice(0, 5), 39, 40, ...FULL.slice(5), 27, 66, 67, 30, 64];
 const active = await pool(order, 6, async (id) => {
   if (SKIP.has(id) || !leagueList.some((x) => x.id === id)) return false;
   if (FULL.includes(id)) return true;
-  const page = await cached(`active-${id}`, 12 * HOUR, () => get("/events/", { league_id: id, date_from: new Date(now - 21 * DAY).toISOString(), date_to: new Date(now + 10 * DAY).toISOString(), limit: 1 }));
+  const page = await cached(`active-${id}`, 12 * HOUR, () => get("/events/", { league_id: id, date_from: new Date(now - 21 * DAY).toISOString(), date_to: new Date(now + AHEAD).toISOString(), limit: 1 }));
   return (page?.count ?? 0) > 0;
 });
 const leagues = [];
@@ -118,7 +121,7 @@ for (const [i, id] of order.entries()) {
   const l = leagueList.find((x) => x.id === id);
   const s = await cached(`season-${id}`, DAY, () => get(`/leagues/${id}/season/`));
   if (!s?.season?.id) continue;
-  leagues.push({ id, name: l.name, country: l.country, season: s.season.id, seasonName: s.season.name, full: FULL.includes(id) ? 1 : 0, women: l.is_women ? 1 : 0 });
+  leagues.push({ id, name: l.name.replace(/\s+\d{4}$/, "").replace("Copa America", "Copa América"), country: l.country, season: s.season.id, seasonName: s.season.name, full: FULL.includes(id) || CUPS.includes(id) ? 1 : 0, women: l.is_women ? 1 : 0 });
 }
 console.log("leagues", leagues.map((l) => l.name).join(", "));
 

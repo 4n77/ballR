@@ -46,6 +46,7 @@ const side = (m: RawMatch, home: boolean) => (home ? m.sh : m.sa);
 const LEAGUE_TZ: Record<number, string> = {
   1: "Europe/London", 12: "Europe/London", 13: "Europe/London", 3: "Europe/Madrid", 4: "Europe/Rome",
   5: "Europe/Berlin", 6: "Europe/Paris", 10: "Europe/Amsterdam", 2: "Europe/Lisbon", 104: "Australia/Sydney", 18: "America/New_York",
+  39: "Europe/London", 40: "Europe/London",
 };
 export const EUROPE = new Set([7, 8]);
 
