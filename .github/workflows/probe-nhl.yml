@@ -1,0 +1,18 @@
+name: Probe NHL
+on:
+  push:
+    branches: [claude/epic-brahmagupta-mzyfw6]
+    paths: [scripts/probe-nhl.mjs, .github/workflows/probe-nhl.yml]
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/probe-nhl.mjs
+        env:
+          BZZ_API_KEY: ${{ secrets.BZZ_API_KEY }}
