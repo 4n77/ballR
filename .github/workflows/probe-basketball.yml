@@ -19,7 +19,7 @@ jobs:
             while (url) { const r = await fetch(url, { headers: H }); const j = await r.json(); all.push(...(j.results ?? j)); url = j.next ?? null; }
             const now = Date.now();
             for (const l of all) {
-              const q = new URLSearchParams({ league_id: l.id, date_from: new Date(now - 14*864e5).toISOString(), date_to: new Date(now + 14*864e5).toISOString(), limit: 1 });
+              const q = new URLSearchParams({ league: l.id, date_from: new Date(now - 14*864e5).toISOString(), date_to: new Date(now + 14*864e5).toISOString(), limit: 1 });
               const e = await (await fetch("https://sports.bzzoiro.com/basketball/api/v2/events/?" + q, { headers: H })).json().catch(() => ({}));
               console.log(["LEAGUE", l.id, l.name, l.country, "games±14d:", e.count ?? "?"].join(" | "));
             }
