@@ -51,6 +51,8 @@ export function racingWorld(): Promise<RacingWorld> {
 
 /* ------------------------------------------------------------------ derived */
 
+/** A past run with a result: a finishing place, or a fall, pull-up and the like. Non-runners and runs with no result recorded are left out. */
+export const known = (x: PastRun) => x[5] != null || (x[9] != null && !/NON|WITHDRAWN/i.test(x[9]));
 export const running = (r: Runner) => r.status !== "NONRUNNER" && r.status !== "WITHDRAWN";
 export const settled = (race: Race) => race.runners.some((r) => r.pos != null);
 export const price = (r: Runner) => r.best?.p ?? r.odds ?? null;
@@ -79,7 +81,7 @@ export interface FormView {
 const LETTER: Record<string, string> = { FELL: "F", "PULLED UP": "P", "UNSEATED RIDER": "U", REFUSED: "R", "BROUGHT DOWN": "B", NONRUNNER: "-", WITHDRAWN: "-" };
 export function formOf(w: RawRacing, r: Runner, race: Race, m: Meeting | undefined): FormView {
   const runs = (r.horse != null ? w.horses[r.horse]?.runs : null) ?? [];
-  const done = runs.filter((x) => x[9] == null || x[5] != null);
+  const done = runs.filter(known);
   const fig = (x: PastRun) => (x[5] != null ? (x[5] >= 10 ? "0" : String(x[5])) : LETTER[(x[9] ?? "").toUpperCase()] ?? "U");
   const figs = done.slice(0, 6).map((x) => ({ f: fig(x), pos: x[5], run: x }));
   const weights = [1, 0.85, 0.7, 0.55, 0.45, 0.35];
@@ -233,7 +235,7 @@ export function courseStats(w: RacingWorld, track: string): CourseStats {
     seen.add(key);
     runs++;
     const draw = x[11], field = x[6];
-    if (draw && field && field >= 6 && (x[5] != null || x[9] == null)) {
+    if (draw && field && field >= 6 && known(x)) {
       const t = thirds[Math.min(2, Math.floor(((draw - 1) / field) * 3))];
       t.runs++;
       if (x[5] === 1) t.wins++;
@@ -306,7 +308,7 @@ export function caseFor(w: RacingWorld, race: Race, m: Meeting | undefined, x: R
   const { r, form } = x;
   const horse = r.horse != null ? w.horses[r.horse] : undefined;
   const runs = horse?.runs ?? [];
-  const done = runs.filter((y) => y[9] == null || y[5] != null);
+  const done = runs.filter(known);
   const field = rows.filter((y) => running(y.r));
   const p = price(r);
 
@@ -420,3 +422,28 @@ export function caseSummary(f: Factor[]) {
   const good = f.filter((x) => x.tone === "good").map((x) => x.text.split(":")[0].replace(/^The racecard tipster's top pick$/, "Tipster's pick"));
   return good.slice(0, 3).join(" · ");
 }
+
+/* ------------------------------------------------------------------ hit rates */
+
+export type RunMarket = "win" | "place" | "top4" | "top8";
+export const RUN_MARKETS: { key: RunMarket; label: string; short: string; n: number }[] = [
+  { key: "win", label: "Win", short: "W", n: 1 }, { key: "place", label: "Place (top 3)", short: "P", n: 3 },
+  { key: "top4", label: "Top 4", short: "T4", n: 4 }, { key: "top8", label: "Top 8", short: "T8", n: 8 },
+];
+export type RunWindow = "l5" | "l10" | "l15" | "l30" | "d30" | "d90" | "d180" | "d365" | "all";
+export const RUN_WINDOWS: { key: RunWindow; label: string }[] = [
+  { key: "l5", label: "L5" }, { key: "l10", label: "L10" }, { key: "l15", label: "L15" }, { key: "l30", label: "L30" },
+  { key: "d30", label: "Month" }, { key: "d90", label: "3 mths" }, { key: "d180", label: "6 mths" }, { key: "d365", label: "Year" }, { key: "all", label: "All" },
+];
+/** Runs that started (non-runners left out), newest first, inside a window counted in runs or days before a date. */
+export function runsIn(runs: PastRun[], win: RunWindow, before = Date.now()): PastRun[] {
+  const ran = runs.filter(known);
+  if (win.startsWith("l")) return ran.slice(0, Number(win.slice(1)));
+  if (win === "all") return ran;
+  const days = Number(win.slice(1));
+  return ran.filter((x) => Date.parse(x[0]) >= before - days * 86400000);
+}
+/** Did a run land the market: finished within the top n. Falling or pulling up is a miss. */
+export const hit = (x: PastRun, m: RunMarket) => x[5] != null && x[5] <= RUN_MARKETS.find((y) => y.key === m)!.n;
+/** Racing's shorthand for a run: W won, P placed (2nd or 3rd), N neither. */
+export const wpn = (x: PastRun) => (x[5] === 1 ? "W" : x[5] != null && x[5] <= 3 ? "P" : "N");

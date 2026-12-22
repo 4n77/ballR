@@ -11,7 +11,7 @@ import {
   type Meeting, type Race, type RacingWorld, type Rated,
 } from "@/data/racing/data";
 import { cleanName, offTime, raceNo, useRacing } from "./RacingHome";
-import { CaseMeter, ChanceRing, Cloth, CountryFlag, DebutTag, FactorList, DrawBias, FormBoxes, FormHeatmap, FormLine, OffTimer, PersonChip, PlaceSpark, PriceFormChart, PrizeLadder, Silk } from "./parts";
+import { HitRateTable, RunHitChart, CaseMeter, ChanceRing, Cloth, CountryFlag, DebutTag, FactorList, DrawBias, FormBoxes, FormHeatmap, OffTimer, PersonChip, PlaceSpark, PriceFormChart, PrizeLadder, Silk } from "./parts";
 
 const SEX: Record<string, string> = { g: "gelding", c: "colt", f: "filly", m: "mare", h: "horse", r: "rig" };
 
@@ -85,6 +85,11 @@ function Body({ w, race, m, tz }: { w: RacingWorld; race: Race; m: Meeting | und
             <div className="px-4 py-3"><FormHeatmap rows={rows} /></div>
           </Module>
           <Connections w={w} rows={rows} />
+          <div className="lg:col-span-2">
+            <Module icon={<Trophy size={14} />} tone="bg-accent-soft text-accent" title="Hit rates" note="How often each runner wins, places, and finishes top 4 or top 8.">
+              <HitRateTable rows={rows} w={w} />
+            </Module>
+          </div>
         </div>
       )}
       {tab === "course" && (
@@ -343,8 +348,8 @@ function RunnerDetail({ w, race, x, f }: { w: RacingWorld; race: Race; x: Rated;
       </div>
       <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
         <div className="rounded-lg bg-card p-3">
-          <div className="mb-1 flex items-center gap-1.5 text-[11px] text-ink-2"><BarChart3 size={12} className="text-accent" /> Finishing places, last 10 runs</div>
-          {horse && horse.runs.length >= 2 ? <FormLine runs={horse.runs} /> : <div className="flex flex-col items-center gap-2 py-6 text-center text-xs text-ink-3">{horse?.runs.length ? "Only one run so far." : isDebut(r, form) ? <><DebutTag /><span>Making its debut: no previous runs.</span></> : "Earlier runs aren't in the feed. See the racecard comment above."}</div>}
+          <div className="mb-2 flex items-center gap-1.5 text-[11px] text-ink-2"><BarChart3 size={12} className="text-accent" /> Results by run</div>
+          {horse?.runs.length ? <RunHitChart key={r.id} runs={horse.runs} track={track} /> : <div className="flex flex-col items-center gap-2 py-6 text-center text-xs text-ink-3">{isDebut(r, form) ? <><DebutTag /><span>Making its debut: no previous runs.</span></> : "Earlier runs aren't in the feed. See the racecard comment above."}</div>}
         </div>
         <div className="space-y-2">
           <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6 lg:grid-cols-3">

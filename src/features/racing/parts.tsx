@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Activity, Award, Flag, GraduationCap, Lightbulb, MapPin, Ruler, Shirt, Sparkles, Timer, TrendingUp, Trophy, UserRound, Weight } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { Num } from "@/components/ui";
-import { cloth, figClass, flag, isDebut, money, parseMoney, pct, running, type CourseStats, type Factor, type FactorKind, type FormView, type PastRun, type Person, type Rated, type Runner } from "@/data/racing/data";
+import { RUN_MARKETS, RUN_WINDOWS, cloth, figClass, flag, hit, isDebut, runsIn, wpn, type RawRacing, type RunMarket, type RunWindow, money, parseMoney, pct, running, type CourseStats, type Factor, type FactorKind, type FormView, type PastRun, type Person, type Rated, type Runner } from "@/data/racing/data";
 
 /** The jockey's colours, or the saddle-cloth number when there's no image. */
 export function Silk({ r, size = 28 }: { r: Pick<Runner, "silk" | "no">; size?: number }) {
@@ -251,6 +251,114 @@ export function CaseMeter({ items, compact }: { items: Factor[]; compact?: boole
         <span className="bg-neg" style={{ width: `${(b / total) * 100}%` }} />
       </div>
       <div className="mt-1 flex justify-between text-[10px]"><span className="text-pos">{g} for</span><span className="text-neg">{b} against</span></div>
+    </div>
+  );
+}
+
+/**
+ * A horse's runs as bars, newest on the right: taller for a better finish, green when it landed the chosen
+ * market and red when it didn't, with W, P or N (or Y and N for top 4 and top 8) under each.
+ */
+export function RunHitChart({ runs, track }: { runs: PastRun[]; track?: string }) {
+  const [win, setWin] = useState<RunWindow>("l10");
+  const [mk, setMk] = useState<RunMarket>("place");
+  const xs = runsIn(runs, win).slice().reverse();
+  const rates = RUN_MARKETS.map((m) => ({ m, n: xs.filter((x) => hit(x, m.key)).length }));
+  const sel = rates.find((r) => r.m.key === mk)!;
+  const label = (x: PastRun) => (mk === "win" || mk === "place" ? wpn(x) : hit(x, mk) ? "Y" : "N");
+  const hgt = (x: PastRun) => (x[5] == null ? 0.08 : Math.max(0.12, 1 - (Math.min(x[5], 12) - 1) / 12));
+  return (
+    <div>
+      <div className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto px-1">
+        {RUN_WINDOWS.map((w) => (
+          <button key={w.key} onClick={() => setWin(w.key)} className={cn("h-7 shrink-0 rounded-md border px-2 text-[11px]", w.key === win ? "border-accent bg-accent-soft text-accent" : "border-line bg-card text-ink-2 hover:border-line-2")}>{w.label}</button>
+        ))}
+      </div>
+      <div className="mt-2 grid grid-cols-4 gap-1.5">
+        {rates.map(({ m, n }) => {
+          const r = xs.length ? n / xs.length : 0;
+          return (
+            <button key={m.key} onClick={() => setMk(m.key)} className={cn("rounded-lg border px-2 py-1.5 text-left", m.key === mk ? "border-accent bg-accent-soft" : "border-line bg-card hover:border-line-2")}>
+              <span className="block text-[9px] text-ink-3 uppercase">{m.label}</span>
+              <span className="flex items-baseline justify-between gap-1">
+                <Num className={cn("text-sm", r >= 0.5 ? "text-pos" : r >= 0.25 ? "text-ink" : "text-neg")}>{`${n}/${xs.length}`}</Num>
+                <Num className="text-[10px] text-ink-3">{xs.length ? pct(r) : "-"}</Num>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {xs.length === 0 ? <p className="py-8 text-center text-xs text-ink-3">No runs in this window.</p> : (
+        <>
+          <div className="mt-3 flex h-36 items-end gap-1 border-b border-line pb-px">
+            {xs.map((x, i) => {
+              const ok = hit(x, mk);
+              return (
+                <div key={i} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end" title={`${x[0]} ${x[1]}: ${x[5] != null ? `${x[5]} of ${x[6] ?? "?"}` : x[9] ?? "did not finish"}${x[7] ? ` at ${x[7]}` : ""}`}>
+                  <Num className={cn("mb-0.5 text-[9px]", ok ? "text-ink" : "text-ink-3")}>{x[5] != null ? String(x[5]) : (x[9] ?? "U")[0]}</Num>
+                  <span className={cn("w-full max-w-7 rounded-t-[3px]", ok ? (x[5] === 1 ? "bg-accent" : "bg-pos") : "bg-neg/70")} style={{ height: `${hgt(x) * 100}%` }} />
+                </div>
+              );
+            })}
+          </div>
+          <div className="mt-1 flex gap-1">
+            {xs.map((x, i) => {
+              const l = label(x);
+              return (
+                <div key={i} className="flex min-w-0 flex-1 flex-col items-center">
+                  <span className={cn("w-full max-w-7 rounded-[3px] text-center text-[10px] font-semibold", l === "W" ? "bg-accent text-accent-ink" : l === "P" || l === "Y" ? "bg-pos-soft text-pos" : "bg-neg-soft text-neg")}>{l}</span>
+                  {xs.length <= 15 && <Num className={cn("mt-0.5 truncate text-[8px]", x[1] === track ? "text-pos" : "text-ink-3")}>{x[0].slice(5).split("-").reverse().join("/")}</Num>}
+                </div>
+              );
+            })}
+          </div>
+          <p className="mt-2 text-[10px] text-ink-3">
+            {sel.m.label}: <span className="text-ink-2">{sel.n} of {xs.length}</span> runs. Bars are finishing places, newest on the right; red missed. {mk === "win" || mk === "place" ? "W won, P placed 2nd or 3rd, N neither." : "Y yes, N no."}
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Every runner's strike rates for win, place, top 4 and top 8 over the same window, plus its last five as W, P, N. */
+export function HitRateTable({ rows, w }: { rows: Rated[]; w: RawRacing }) {
+  const [win, setWin] = useState<RunWindow>("l10");
+  const field = rows.filter((x) => running(x.r)).sort((a, b) => (a.r.no ?? 99) - (b.r.no ?? 99));
+  const cell = (n: number, of: number) => {
+    const r = of ? n / of : 0;
+    return <span className={cn("inline-block w-12 rounded-md py-1 text-center tabular-nums", !of ? "text-ink-3" : r >= 0.5 ? "bg-pos-soft text-pos" : r >= 0.25 ? "bg-card-3 text-ink" : "bg-neg-soft text-neg")}>{of ? `${n}/${of}` : "-"}</span>;
+  };
+  return (
+    <div>
+      <div className="no-scrollbar flex gap-1 overflow-x-auto px-4 pt-3">
+        {RUN_WINDOWS.map((x) => (
+          <button key={x.key} onClick={() => setWin(x.key)} className={cn("h-7 shrink-0 rounded-md border px-2 text-[11px]", x.key === win ? "border-accent bg-accent-soft text-accent" : "border-line bg-card text-ink-2 hover:border-line-2")}>{x.label}</button>
+        ))}
+      </div>
+      <div className="overflow-x-auto">
+        <table className="mt-2 w-full min-w-[480px] text-xs">
+          <thead><tr className="border-b border-line text-[10px] text-ink-3 uppercase">
+            <th className="py-2 pl-4 text-left font-normal">Runner</th><th className="text-left font-normal">Last 5</th>
+            {RUN_MARKETS.map((m) => <th key={m.key} className="px-1 text-center font-normal">{m.key === "place" ? "Place" : m.label}</th>)}
+          </tr></thead>
+          <tbody>
+            {field.map((x) => {
+              const runs = x.r.horse != null ? w.horses[x.r.horse]?.runs ?? [] : [];
+              const xs = runsIn(runs, win);
+              const last5 = runsIn(runs, "l5");
+              return (
+                <tr key={x.r.id} className="border-b border-line last:border-b-0">
+                  <td className="py-1.5 pl-4"><span className="flex items-center gap-2"><Cloth n={x.r.no} size={20} /><span className="max-w-32 truncate text-ink">{x.r.name}</span></span></td>
+                  <td><span className="flex gap-0.5">{last5.length ? last5.map((y, i) => { const l = wpn(y); return <span key={i} className={cn("inline-flex h-5 w-5 items-center justify-center rounded-[3px] text-[10px] font-semibold", l === "W" ? "bg-accent text-accent-ink" : l === "P" ? "bg-pos-soft text-pos" : "bg-neg-soft text-neg")}>{l}</span>; }) : <span className="text-[10px] text-ink-3">No runs in feed</span>}</span></td>
+                  {RUN_MARKETS.map((m) => <td key={m.key} className="px-1 py-1 text-center">{cell(xs.filter((y) => hit(y, m.key)).length, xs.length)}</td>)}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="px-4 pt-2 pb-3 text-[10px] text-ink-3">W won, P placed 2nd or 3rd, N neither. Non-runners left out; falls and pull-ups count as misses.</p>
     </div>
   );
 }
