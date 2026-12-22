@@ -234,7 +234,7 @@ console.log("games", out.length, "skater rows", apps.length, "calls", calls);
 await pool(Object.values(teams).map((t) => t.a), 6, async (abbr) => {
   const r = await cached(`roster-${abbr}`, 12 * HOUR, () => nhl(`/roster/${abbr}/current`));
   for (const p of [...(r?.forwards ?? []), ...(r?.defensemen ?? []), ...(r?.goalies ?? [])]) {
-    players[p.id] = { ...(players[p.id] ?? {}), n: `${p.firstName?.default ?? ""} ${p.lastName?.default ?? ""}`.trim(), pos: p.positionCode, h: p.headshot, num: p.sweaterNumber, t: teamByAbbr[abbr], cur: 1 };
+    players[p.id] = { ...(players[p.id] ?? {}), n: `${p.firstName?.default ?? ""} ${p.lastName?.default ?? ""}`.trim(), pos: p.positionCode, h: p.headshot, num: p.sweaterNumber, sh: p.shootsCatches, t: teamByAbbr[abbr], cur: 1 };
   }
 });
 const nameIx = new Map(Object.entries(players).map(([id, p]) => [`${fold(p.n)}|${p.t}`, Number(id)]));
@@ -307,7 +307,7 @@ console.log("market kinds", [...kinds].join(", "));
 
 // Only players who played this season or are on a roster now.
 const seen = new Set([...apps.map((r) => r[1]), ...gapps.map((r) => r[1])]);
-const keep = Object.fromEntries(Object.entries(players).filter(([id, p]) => seen.has(Number(id)) || p.cur).map(([id, p]) => [id, { n: p.n, pos: p.pos, t: p.t, h: p.h, num: p.num, inj: p.inj ?? null }]));
+const keep = Object.fromEntries(Object.entries(players).filter(([id, p]) => seen.has(Number(id)) || p.cur).map(([id, p]) => [id, { n: p.n, pos: p.pos, t: p.t, h: p.h, num: p.num, ...(p.sh ? { sh: p.sh } : {}), inj: p.inj ?? null }]));
 const data = {
   v: 1, generatedAt: new Date(now).toISOString(), season, source: "NHL stats API, Bzzoiro Hockey API, ESPN injuries",
   teams, players: keep, standings, games: out, apps, goalies: gapps, fixtures: fixtures.filter(Boolean),

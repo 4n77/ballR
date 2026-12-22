@@ -1,7 +1,7 @@
 import type { GoalieRow, RawFixture, RawGame, RawNhl, RawNhlShots, SkaterRow } from "./types";
 
 export interface NhlTeam { id: number; abbr: string; name: string; common: string; conf: string; div: string }
-export interface NhlPlayer { id: number; name: string; short: string; pos: string; team: number; head?: string; num?: number; inj: [string, string, string] | null }
+export interface NhlPlayer { id: number; name: string; short: string; pos: string; team: number; head?: string; num?: number; hand?: "L" | "R"; inj: [string, string, string] | null }
 
 /** One skater's game. TOI in minutes. */
 export interface Skate {
@@ -54,7 +54,7 @@ const shortName = (n: string) => { const p = n.split(" "); return p.length > 1 ?
 
 function build(raw: RawNhl): NhlWorld {
   const teams = new Map<number, NhlTeam>(Object.entries(raw.teams).map(([id, t]) => [Number(id), { id: Number(id), abbr: t.a, name: t.n, common: t.c, conf: t.conf, div: t.div }]));
-  const players = new Map<number, NhlPlayer>(Object.entries(raw.players).map(([id, p]) => [Number(id), { id: Number(id), name: p.n, short: shortName(p.n), pos: p.pos, team: p.t, head: p.h, num: p.num, inj: p.inj }]));
+  const players = new Map<number, NhlPlayer>(Object.entries(raw.players).map(([id, p]) => [Number(id), { id: Number(id), name: p.n, short: shortName(p.n), pos: p.pos, team: p.t, head: p.h, num: p.num, hand: p.sh === "L" || p.sh === "R" ? p.sh : undefined, inj: p.inj }]));
   const games = raw.games.slice().sort((a, b) => b.t - a.t);
   const game = new Map(games.map((g) => [g.id, g]));
   const byTeam = new Map<number, RawGame[]>();

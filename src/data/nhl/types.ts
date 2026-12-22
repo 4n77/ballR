@@ -49,7 +49,7 @@ export interface RawNhl {
   generatedAt: string;
   season: number;
   teams: Record<string, { a: string; n: string; c: string; conf: string; div: string }>;
-  players: Record<string, { n: string; pos: string; t: number; h?: string; num?: number; inj: [string, string, string] | null }>;
+  players: Record<string, { n: string; pos: string; t: number; h?: string; num?: number; /** Shoots or catches: L or R. */ sh?: string; inj: [string, string, string] | null }>;
   /** [team, gp, w, l, otl, pts, gf, ga, regulation wins, home w-l-otl, road w-l-otl, last 10 w-l-otl, streak, league rank, conference rank, division rank] */
   standings: [number, number, number, number, number, number, number, number, number, [number, number, number], [number, number, number], [number, number, number], string, number, number, number][];
   games: RawGame[];

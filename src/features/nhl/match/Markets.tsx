@@ -1,5 +1,5 @@
-import { useMemo } from "react";
-import { CircleDollarSign, Clock, Goal, Sparkles } from "lucide-react";
+import { useMemo, useState } from "react";
+import { CircleDollarSign, Clock, Goal, Sparkles, ChevronDown } from "lucide-react";
 import { Num, PANEL } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { NHL_GROUPS, history, type NhlGroup, type NhlMarket, type NhlModel, type NhlOutcome } from "@/data/nhl/model";
@@ -50,7 +50,7 @@ export function Markets({ w, f, m, group, onGroup }: { w: NhlWorld; f: RawFixtur
           );
         })}
       </div>
-      <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2 [&>*]:min-w-0">
+      <div className="gap-3 md:columns-2 [&>*]:mb-3 [&>*]:break-inside-avoid">
         {shown.map((x) => <MarketCard key={x.id} w={w} f={f} m={x} hist={hist} />)}
       </div>
       <p className="text-[11px] leading-snug text-ink-3">
@@ -66,6 +66,20 @@ function MarketCard({ w, f, m, hist }: { w: NhlWorld; f: RawFixture; m: NhlMarke
   const odds = useOdds();
   const priced = m.outcomes.some((o) => o.book);
   const best = Math.max(...m.outcomes.map((o) => o.p));
+  const [all, setAll] = useState(false);
+  // Long ladders of lines: show the three closest to even, plus any with an edge, until asked for all.
+  const groups: NhlOutcome[][] = [];
+  for (const o of m.outcomes) {
+    const g = groups[groups.length - 1];
+    if (m.lined && g && Math.abs(g[0].line ?? 0) === Math.abs(o.line ?? 0)) g.push(o); else groups.push([o]);
+  }
+  const long = m.lined && groups.length > 4;
+  const keep = new Set<NhlOutcome[]>();
+  if (long) {
+    groups.slice().sort((a, b) => Math.abs(Math.max(...a.map((o) => o.p)) - 0.5) - Math.abs(Math.max(...b.map((o) => o.p)) - 0.5)).slice(0, 3).forEach((g) => keep.add(g));
+    for (const g of groups) if (g.some((o) => (o.ev ?? -1) > 0)) keep.add(g);
+  }
+  const visible = !long || all ? m.outcomes : groups.filter((g) => keep.has(g)).flat();
   let lastLine: number | undefined;
   return (
     <section className={PANEL}>
@@ -80,7 +94,7 @@ function MarketCard({ w, f, m, hist }: { w: NhlWorld; f: RawFixture; m: NhlMarke
         <span /><span className="text-right">Chance</span><span className="text-right">Hit</span><span className="text-right">Book</span><span className="text-right">Edge</span>
       </div>
       <ul className="px-3.5 pb-1.5">
-        {m.outcomes.map((o) => {
+        {visible.map((o) => {
           const split = m.lined && lastLine !== undefined && Math.abs(o.line ?? 0) !== Math.abs(lastLine);
           lastLine = o.line;
           const h = hist(o);
@@ -111,6 +125,11 @@ function MarketCard({ w, f, m, hist }: { w: NhlWorld; f: RawFixture; m: NhlMarke
           );
         })}
       </ul>
+      {long && (
+        <button onClick={() => setAll(!all)} className="flex w-full items-center justify-center gap-1 border-t border-line py-2 text-xs text-ink-2 hover:text-accent">
+          {all ? "Show main lines" : `Show all ${groups.length} lines`}<ChevronDown size={13} className={cn("transition-transform", all && "rotate-180")} />
+        </button>
+      )}
     </section>
   );
 }

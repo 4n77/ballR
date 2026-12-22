@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { ChevronDown } from "lucide-react";
 import { Num, PANEL } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { NHL_STATS } from "@/data/nhl/model";
@@ -13,6 +14,8 @@ export function Players({ w, f, stat, line, onPick }: { w: NhlWorld; f: RawFixtu
   const odds = useOdds();
   const props = propsFor(w, f);
   const [team, setTeam] = useState<number | null>(null);
+  const [all, setAll] = useState(false);
+  const TOP = 12;
   const def = NHL_STATS.find((s) => s.key === stat) ?? NHL_STATS[0];
   const ln = line ?? def.lines[0];
   const rows = useMemo(() => props.filter((p) => p.stat === def.key && (team == null || p.team === team))
@@ -61,7 +64,7 @@ export function Players({ w, f, stat, line, onPick }: { w: NhlWorld; f: RawFixtu
         </div>
         {rows.length ? (
           <ul>
-            {rows.map(({ p, l }) => {
+            {(all ? rows : rows.slice(0, TOP)).map(({ p, l }) => {
               const pl = w.players.get(p.player);
               const hits = p.recent.filter((r) => r > ln).length;
               const hr = hits / (p.recent.length || 1);
@@ -85,7 +88,13 @@ export function Players({ w, f, stat, line, onPick }: { w: NhlWorld; f: RawFixtu
               );
             })}
           </ul>
-        ) : <p className="px-4 py-4 text-sm text-ink-3">No player qualifies for this market.</p>}
+        ) : null}
+        {rows.length > TOP ? (
+          <button onClick={() => setAll(!all)} className="flex w-full items-center justify-center gap-1 border-t border-line py-2 text-xs text-ink-2 hover:text-accent">
+            {all ? `Show top ${TOP}` : `Show all ${rows.length} players`}<ChevronDown size={13} className={cn("transition-transform", all && "rotate-180")} />
+          </button>
+        ) : null}
+        {!rows.length && <p className="px-4 py-4 text-sm text-ink-3">No player qualifies for this market.</p>}
       </section>
       <p className="text-[11px] leading-snug text-ink-3">
         Each player's rate per minute over his last 20 games (recent ones count more) times his expected ice time, scaled by the team's expected goals and what the opponent allows. Bookmakers in this feed don't price player props, so these are fair prices to compare with your bookie's.

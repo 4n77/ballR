@@ -18,23 +18,22 @@ export function Overview({ w, f, m }: { w: NhlWorld; f: RawFixture; m: NhlModel 
   return (
     <div className="space-y-3 px-3">
       <KeyTiles w={w} f={f} m={m} />
+      {/* Two stacks on wide screens, balanced by height, so short panels don't leave gaps. */}
       <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2 [&>*]:min-w-0">
-        <Goalies w={w} f={f} />
-        <TeamCompare w={w} f={f} />
+        <div className="space-y-3 [&>*]:min-w-0">
+          <Goalies w={w} f={f} />
+          <TeamCompare w={w} f={f} />
+          <Injuries w={w} f={f} />
+        </div>
+        <div className="space-y-3 [&>*]:min-w-0">
+          <Periods w={w} f={f} />
+          <H2H w={w} f={f} />
+          <Form w={w} f={f} />
+          <Leaders w={w} f={f} />
+        </div>
       </div>
       <Rink w={w} f={f} />
-      <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2 [&>*]:min-w-0">
-        <Periods w={w} f={f} />
-        <H2H w={w} f={f} />
-      </div>
-      <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2 [&>*]:min-w-0">
-        <Form w={w} f={f} />
-        <Leaders w={w} f={f} />
-      </div>
-      <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2 [&>*]:min-w-0">
-        <Injuries w={w} f={f} />
-        <Division w={w} f={f} />
-      </div>
+      <Division w={w} f={f} />
     </div>
   );
 }
