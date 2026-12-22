@@ -36,7 +36,7 @@ export const NBA_MARKETS: MarketDef[] = [
   { id: "sb", label: "Stl+Blk", short: "S+B", kind: "ou", noPicks: true, primaryStat: "stl", max: 12, value: (s) => g(s, "stl") + g(s, "blk") },
   { id: "tov", label: "Turnovers", short: "TO", kind: "ou", primaryStat: "tov", max: 10, noValue: true, cardOnly: true, value: (s) => g(s, "tov") },
   { id: "pf", label: "Fouls", short: "PF", kind: "ou", primaryStat: "pf", max: 6, noValue: true, cardOnly: true, value: (s) => g(s, "pf") },
-  { id: "fta", label: "FT Attempted", short: "FTA", kind: "ou", minLine: 1.5, primaryStat: "fta", max: 20, value: (s) => g(s, "fta") },
+  { id: "fta", label: "FT Attempted", short: "FTA", kind: "ou", minLine: 1.5, noPicks: true, primaryStat: "fta", max: 20, value: (s) => g(s, "fta") },
   { id: "dd", label: "Double Double", short: "Dbl-Dbl", kind: "yesno", primaryStat: "reb", max: 0.5, value: (s) => (doubles(s) >= 2 ? 1 : 0) },
   { id: "td", label: "Triple Double", short: "Trp-Dbl", kind: "yesno", primaryStat: "ast", max: 0.5, value: (s) => (doubles(s) >= 3 ? 1 : 0) },
   { id: "fpp", label: "Fantasy Score (PrizePicks)", short: "FS PP", kind: "ou", minLine: 10.5, primaryStat: "pts", max: 80, value: (s) => Math.round(fantasy(s) * 10) / 10 },
