@@ -16,6 +16,8 @@ export interface SportMeta {
   beta?: boolean;
   /** A coming-soon sport with a start date: shows a yellow tag in place of SOON. */
   starts?: string;
+  /** Between seasons: shown in the picker but closed. */
+  offseason?: boolean;
   /** League logo, if there is one; the emoji stands in otherwise. */
   logo?: string;
   /** A version of the logo for dark mode, when the main one is too dark to read there. */

@@ -1,3 +1,4 @@
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import type { SportId } from "@/data/types";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { GlobalSearch } from "@/features/players/GlobalSearch";
@@ -144,7 +145,7 @@ export function AppShell() {
       )}
 
       <main className="mx-auto max-w-6xl pb-28 md:pb-12">
-        <Outlet />
+        <ErrorBoundary resetKey={pathname + sport}><Outlet /></ErrorBoundary>
         <footer className="px-4 pt-10 pb-4 text-center text-xs text-ink-3">
           For research purposes only. Gamble responsibly. 18+
         </footer>
