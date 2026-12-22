@@ -90,12 +90,13 @@ export function shotOf(act) {
 
 /**
  * First-quarter and first-half lines per player, and who scored the game's first field goal.
- * per[personId] = [Q1 pts, Q1 reb, Q1 ast, 1H pts, 1H reb, 1H ast]. Team rebounds (no player) are skipped.
+ * per[personId] = [Q1 pts, Q1 reb, Q1 ast, 1H pts, 1H reb, 1H ast, Q1 fouls, 1H fouls]. Team rebounds (no player)
+ * and technical fouls (not personal fouls) are skipped.
  */
 export function periodsOf(actions) {
   const per = {};
   let fb = null;
-  const row = (id) => (per[id] ??= [0, 0, 0, 0, 0, 0]);
+  const row = (id) => (per[id] ??= [0, 0, 0, 0, 0, 0, 0, 0]);
   const bump = (id, q, i, n = 1) => { const r = row(id); if (q === 1) r[i] += n; r[i + 3] += n; };
   for (const a of actions) {
     const q = a.period;
@@ -105,6 +106,7 @@ export function periodsOf(actions) {
     if (pts && a.personId) bump(a.personId, q, 0, pts);
     if (a.isFieldGoal && made && a.assistPersonId) bump(a.assistPersonId, q, 2);
     if (a.actionType === "rebound" && a.personId) bump(a.personId, q, 1);
+    if (a.actionType === "foul" && a.personId && !String(a.subType ?? "").toLowerCase().includes("technical")) { const r = row(a.personId); if (q === 1) r[6]++; r[7]++; }
     if (fb == null && a.isFieldGoal && made && a.personId) fb = a.personId;
   }
   return { per, fb };
@@ -139,8 +141,8 @@ export async function main() {
   const status = { pbp: "not run", playTypes: "not run" };
   const snap = JSON.parse(await readFile(SNAP, "utf8"));
   await mkdir(CACHE, { recursive: true });
-  // The older cache held shots only; the current one (pbp2-) also keeps period lines.
-  for (const f of await readdir(CACHE)) if (f.startsWith("pbp-")) await unlink(`${CACHE}/${f}`).catch(() => {});
+  // Older caches (pbp-, pbp2-) lack period lines or fouls; the current one is pbp3-.
+  for (const f of await readdir(CACHE)) if (f.startsWith("pbp-") || f.startsWith("pbp2-")) await unlink(`${CACHE}/${f}`).catch(() => {});
 
   // Site ids for NBA ids.
   const byNbaPerson = new Map();
@@ -167,9 +169,9 @@ export async function main() {
 
   // Shots per game. Finished games never change, so the compact shot list is cached.
   let failed = 0;
-  // Cached per game as { s: shots, p: period lines, fb: first basket }.
+  // Cached per game as { s: shots, p: period lines and fouls, fb: first basket }.
   const perGameFull = await pool(finished, 8, async (g) => {
-    const file = `${CACHE}/pbp2-${g.id}.json`;
+    const file = `${CACHE}/pbp3-${g.id}.json`;
     if (existsSync(file)) return JSON.parse(await readFile(file, "utf8"));
     try {
       const pbp = await getJson(`https://cdn.nba.com/static/json/liveData/playbyplay/playbyplay_${g.id}.json`);

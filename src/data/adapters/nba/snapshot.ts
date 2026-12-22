@@ -190,6 +190,8 @@ function build(snap: Snapshot, league: BasketLeague, periods: Periods | null = n
     if (per) {
       const q = per.p[String(r[k.p])] ?? [0, 0, 0, 0, 0, 0];
       [stats.q1pts, stats.q1reb, stats.q1ast, stats.h1pts, stats.h1reb, stats.h1ast] = q;
+      // Fouls by period arrived later: older files have six numbers.
+      if (q.length >= 8) [stats.q1pf, stats.h1pf] = [q[6], q[7]];
       stats.fbk = per.fb === r[k.p] ? 1 : 0;
     }
     const row = { pid: String(r[k.p]), team: T(isHome ? home : away), stats, starter: r[k.start] === 1 };

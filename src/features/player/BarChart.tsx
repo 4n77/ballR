@@ -32,6 +32,8 @@ export interface ChartBar {
   /** A grey bar behind, e.g. targets behind receptions: the chances he had. */
   ghost?: number;
   ghostLabel?: string;
+  /** A small warning under the date, e.g. "5 PF" for foul trouble. */
+  flag?: string;
 }
 
 const side = (v: number, line: number) => (v > line ? "over" : v < line ? "under" : "push");
@@ -319,6 +321,7 @@ export function BarChart({
                   </span>
                   <span className={cn("whitespace-nowrap text-ink-3", compact ? "text-[8px]" : "text-[9px]")}><Num>{dayMonth(b.date, tz)}</Num></span>
                   </>}
+                  {b.flag && <span className={cn("mt-0.5 rounded-[3px] bg-warn-soft px-1 py-px whitespace-nowrap text-warn", compact ? "text-[7px]" : "text-[9px]")}><Num>{b.flag}</Num></span>}
                 </div>
               ))}
             </div>

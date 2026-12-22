@@ -11,7 +11,7 @@ import { cn } from "@/lib/cn";
 import { formatLine, formatOdds, shortDate, signed } from "@/lib/format";
 import { useSettings, useTimeZone } from "@/store/settings";
 import { useChartPrefs, type ChartType, type Overlay } from "@/store/player";
-import { sportUi } from "@/data/sportUi";
+import { foulText, sportUi } from "@/data/sportUi";
 import { nflVenues } from "@/data/adapters/nfl/snapshot";
 import { useFavourites, pickKey } from "@/store/favourites";
 import { useUi } from "@/store/ui";
@@ -332,8 +332,8 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
               bars={chronological.map((g) => {
                 const val = market.value(g.stats);
                 return {
-                  key: g.id, value: val, date: g.date, opp: v.teams[g.opp], home: g.home, outline: g.opp === v.data.opponent.id, ...ghostFor(market, g, adapter.markets),
-                  title: `${shortDate(g.date, tz)} ${g.home ? "v" : "@"} ${v.teams[g.opp]?.abbr ?? ""}: ${val} ${market.short} in ${g.minutes}${ui.min.unit}${ui.min.unit === "%" ? " of snaps" : ""}${market.id === "rec" ? ` on ${g.stats.tgt ?? 0} targets` : market.id === "cmp" ? ` on ${g.stats.att ?? 0} attempts` : market.id === "dsk" ? `: ${g.stats.dsk ?? 0} sacks, ${g.stats.qbh ?? 0} QB hits` : ""}`,
+                  key: g.id, value: val, date: g.date, opp: v.teams[g.opp], home: g.home, outline: g.opp === v.data.opponent.id, ...ghostFor(market, g, adapter.markets), flag: v.sport !== "nfl" ? foulFlag(g.stats) : undefined,
+                  title: `${shortDate(g.date, tz)} ${g.home ? "v" : "@"} ${v.teams[g.opp]?.abbr ?? ""}: ${val} ${market.short} in ${g.minutes}${ui.min.unit}${ui.min.unit === "%" ? " of snaps" : ""}${market.id === "rec" ? ` on ${g.stats.tgt ?? 0} targets` : market.id === "cmp" ? ` on ${g.stats.att ?? 0} attempts` : market.id === "dsk" ? `: ${g.stats.dsk ?? 0} sacks, ${g.stats.qbh ?? 0} QB hits` : ""}${v.sport !== "nfl" && g.stats.pf != null ? `. Fouls: ${foulText(g.stats)}${(g.stats.pf ?? 0) >= 5 ? ", foul trouble" : ""}` : ""}`,
                 };
               })}
               line={line}
@@ -540,6 +540,13 @@ function LineStepper() {
 }
 
 /** NFL: the chances behind the count, drawn as a grey bar: targets behind receptions, attempts behind completions. */
+/** Foul trouble worth flagging under a bar: four or more fouls, or two in the first quarter. */
+function foulFlag(s: GameRecord["stats"]): string | undefined {
+  const pf = s.pf ?? 0;
+  if ((s.q1pf ?? 0) >= 2) return `${s.q1pf} PF Q1`;
+  return pf >= 4 ? `${pf} PF` : undefined;
+}
+
 function ghostFor(market: MarketDef, g: GameRecord, all: MarketDef[]): { ghost?: number; ghostLabel?: string } {
   const marketId = market.id;
   // A quarter or half: the full game behind it, greyed out.

@@ -156,7 +156,7 @@ export function PlayerGameSheet({ g, onClose }: { g: GameRecord; onClose: () => 
           <span>{v.data.player.name}</span>
           <span className={g.win ? "text-pos" : "text-neg"}>{g.win ? "Won" : "Lost"} <Num>{`${g.teamScore}-${g.oppScore}`}</Num>{g.postseason ? " · playoffs" : ""}</span>
         </div>
-        <div className="grid grid-cols-4 gap-y-1.5 text-xs sm:grid-cols-8">
+        <div className="grid grid-cols-4 gap-x-2 gap-y-1.5 text-xs sm:grid-cols-9">
           <Cell k={v.market.short} val={formatLine(value)} tone={TEXT[sd]} />
           {ui.cells(g.stats, g).map(([k, val]) => <Cell key={k} k={k} val={val} />)}
           <Cell k="Opp DvP" val={`#${v.oppRank(g.opp)}`} />
