@@ -36,7 +36,7 @@ export function SoccerHome() {
 
   if (error) return <Empty title="Couldn't load soccer" body={error.message} />;
   if (loading || !w) return <div className="space-y-3 p-3"><Skeleton className="h-10" /><Skeleton className="h-64" /><Skeleton className="h-64" /></div>;
-  if (!w.fixtures.length) return <Empty title="No fixtures this week" body="Covered leagues have no matches in the next seven days." />;
+  if (!w.fixtures.length) return <Empty title="No fixtures soon" body="Covered leagues have no matches in the next two weeks." />;
 
   const leaguesToday = w.leagues.filter((l) => w.fixtures.some((f) => f.l === l.id && dayKey(iso(f.t), tz) === active));
 
@@ -63,12 +63,21 @@ export function SoccerHome() {
 
       <div className="no-scrollbar -mx-3 flex gap-1.5 overflow-x-auto px-3">
         <button onClick={() => setLeague(null)} className={cn("h-8 shrink-0 rounded-full border px-3 text-xs", league == null ? "border-accent text-accent" : "border-line-2 text-ink-2")}>All matches</button>
-        {leaguesToday.map((l) => (
-          <button key={l.id} onClick={() => setLeague(league === l.id ? null : l.id)}
-            className={cn("inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border pr-3 pl-1.5 text-xs", league === l.id ? "border-accent text-accent" : "border-line-2 text-ink-2")}>
-            <img src={leagueLogo(l.id)} alt="" className="h-5 w-5 rounded-full bg-white object-contain p-0.5" /> {l.name}
-          </button>
-        ))}
+        {w.leagues.map((l) => {
+          const today = leaguesToday.some((x) => x.id === l.id);
+          const n = w.fixtures.filter((f) => f.l === l.id).length;
+          return (
+            <button key={l.id} disabled={!n}
+              onClick={() => {
+                if (league === l.id) return setLeague(null);
+                setLeague(l.id);
+                if (!today) { const f = w.fixtures.find((x) => x.l === l.id); if (f) setDay(dayKey(iso(f.t), tz)); }
+              }}
+              className={cn("inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border pr-3 pl-1.5 text-xs disabled:opacity-40", league === l.id ? "border-accent text-accent" : today ? "border-line-2 text-ink" : "border-line text-ink-3")}>
+              <img src={leagueLogo(l.id)} alt="" className="h-5 w-5 rounded-full bg-white object-contain p-0.5" /> {l.name} {n ? <Num className="text-ink-3">{String(n)}</Num> : <span className="text-[10px] text-ink-3">no games</span>}
+            </button>
+          );
+        })}
       </div>
 
       <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_380px] [&>*]:min-w-0">
@@ -91,9 +100,6 @@ export function SoccerHome() {
           <SavedLink />
         </div>
       </div>
-      <p className="px-1 text-[11px] leading-snug text-ink-3">
-        Chances come from each side's goals, xG, corners and cards this season, blended with Bzzoiro's forecast. Edge is the expected return at the typical bookmaker's price, after their margin.
-      </p>
     </div>
   );
 }

@@ -38,7 +38,7 @@ export function MatchPage() {
 
   if (error) return <Empty title="Couldn't load soccer" body={error.message} />;
   if (loading || !w) return <div className="space-y-3 p-3"><Skeleton className="h-32" /><Skeleton className="h-96" /></div>;
-  if (!f) return <Empty title="Match not found" body="It may have finished. Fixtures cover the next seven days." />;
+  if (!f) return <Empty title="Match not found" body="It may have finished. Fixtures cover the next two weeks." />;
 
   const m = modelFor(w, f);
   const league = w.league.get(f.l);

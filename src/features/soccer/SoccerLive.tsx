@@ -47,7 +47,7 @@ export function SoccerLive() {
           <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
             {soon.map((f) => <FixtureCard key={f.id} w={w} f={f} tz={tz} live={live.data?.get(f.id)} />)}
           </div>
-        ) : <p className={PANEL + " px-3.5 py-4 text-sm text-ink-3"}>No fixtures in the next seven days.</p>}
+        ) : <p className={PANEL + " px-3.5 py-4 text-sm text-ink-3"}>No fixtures in the next two weeks.</p>}
       </section>
       <p className="px-1 text-[11px] text-ink-3">Open a match in play for its live score, stats, live prices and chances from the current minute: team to score next, total goals, result, both teams to score and anytime goalscorer.</p>
     </div>

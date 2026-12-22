@@ -21,7 +21,7 @@ const CACHE = ".cache/soccer";
 const OUT = "public/data/soccer.json";
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
-const AHEAD = 7 * DAY;
+const AHEAD = 14 * DAY;
 // The competitions covered, all with full player stats (props, player pages, DvP), in display order:
 // Champions League, Europa League, Conference League, Premier League, Championship, Bundesliga,
 // Serie A, Ligue 1, La Liga, A-League Men.
