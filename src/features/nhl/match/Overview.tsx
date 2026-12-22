@@ -11,6 +11,8 @@ import type { NhlWorld } from "@/data/nhl/world";
 import type { RawFixture } from "@/data/nhl/types";
 import { useOdds } from "@/features/soccer/common";
 import { AWAY_C, ChanceBar, Compare, HOME_C, PanelHead, pctS } from "@/features/soccer/match/parts";
+import { ImpactCard } from "@/features/common/ImpactCard";
+import { nhlImpact } from "@/data/nhl/impact";
 import { Crest, Face, injLabel, isOut, nick, propsFor } from "../common";
 import { Rink } from "./Rink";
 
@@ -308,30 +310,32 @@ function Leaders({ w, f }: { w: NhlWorld; f: RawFixture }) {
 /* ------------------------------------------------------------------ injuries */
 
 function Injuries({ w, f }: { w: NhlWorld; f: RawFixture }) {
+  const rank = { key: 0, rotation: 1, minor: 2 } as const;
   const list = (team: number) => [...(w.squad.get(team) ?? [])].map((id) => w.players.get(id)!).filter((p) => p?.inj && p.team === team)
-    .map((p) => ({ p, toi: (w.skates.get(p.id) ?? []).filter((s) => s.team === team).reduce((s, x) => s + x.toi, 0) + (w.goalieGames.get(p.id) ?? []).reduce((s, x) => s + x.toi, 0) }))
-    .sort((a, b) => b.toi - a.toi);
+    .map((p) => ({ p, imp: nhlImpact(w, team, p.id) }))
+    .sort((a, b) => (a.imp ? rank[a.imp.role.tier] : 3) - (b.imp ? rank[b.imp.role.tier] : 3) || (b.imp?.role.min ?? 0) - (a.imp?.role.min ?? 0));
   return (
     <section className={PANEL}>
-      <PanelHead title="Injuries" note="From ESPN, sorted by ice time this season." right={<Ambulance size={15} className="text-neg" />} />
-      <div className="grid grid-cols-1 divide-y divide-line sm:grid-cols-2 sm:divide-x sm:divide-y-0">
-        {[f.a, f.h].map((team) => {
-          const l = list(team);
-          return (
-            <div key={team} className="py-1">
-              <div className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs text-ink-2"><Crest w={w} id={team} size={16} />{nick(w, team)}</div>
-              {l.length ? l.slice(0, 8).map(({ p, toi }) => (
-                <Link key={p.id} to={`/nhl/player/${p.id}`} className="flex items-center gap-2 px-3.5 py-1.5 hover:bg-card-2" title={p.inj![1]}>
-                  <Face w={w} id={p.id} size={26} />
-                  <span className="min-w-0 flex-1 truncate text-xs text-ink">{p.short} <span className="text-ink-3">{p.pos}</span></span>
-                  <span className={cn("shrink-0 rounded-[3px] px-1.5 text-[10px]", isOut(p.inj) ? "bg-neg-soft text-neg" : "bg-yellow-soft text-yellow")}>{injLabel(p.inj!)}</span>
-                  <span className="sr-only">{Math.round(toi)} minutes</span>
-                </Link>
-              )) : <p className="px-3.5 py-1.5 text-xs text-ink-3">None listed.</p>}
-            </div>
-          );
-        })}
-      </div>
+      <PanelHead title="Injuries" note="From ESPN. The team with and without each player since he joined them; key players open." right={<Ambulance size={15} className="text-neg" />} />
+      {[f.a, f.h].map((team) => {
+        const l = list(team);
+        return (
+          <div key={team} className="border-b border-line last:border-b-0">
+            <div className="flex items-center gap-1.5 bg-card-2 px-4 py-1.5 text-xs text-ink-2"><Crest w={w} id={team} size={16} />{nick(w, team)}</div>
+            {l.length ? l.slice(0, 10).map(({ p, imp }) => {
+              const status = <span className={cn("rounded-[3px] px-1.5 text-[10px]", isOut(p.inj) ? "bg-neg-soft text-neg" : "bg-yellow-soft text-yellow")} title={p.inj![1]}>{injLabel(p.inj!)}</span>;
+              const name = <Link to={`/nhl/player/${p.id}`} onClick={(e) => e.stopPropagation()} className="hover:underline">{p.name} <span className="text-ink-3">{p.pos}</span></Link>;
+              return imp ? (
+                <ImpactCard key={p.id} face={<Face w={w} id={p.id} size={34} />} name={name} status={status} impact={imp} unit="goals" mateName={(m) => w.players.get(Number(m))?.short ?? m} />
+              ) : (
+                <div key={p.id} className="flex items-center gap-2.5 border-b border-line px-4 py-2 last:border-b-0">
+                  <Face w={w} id={p.id} size={28} /><span className="min-w-0 flex-1 truncate text-xs text-ink">{name}</span>{status}<span className="text-[10px] text-ink-3">no games for them</span>
+                </div>
+              );
+            }) : <p className="px-4 py-2 text-xs text-ink-3">None listed.</p>}
+          </div>
+        );
+      })}
     </section>
   );
 }

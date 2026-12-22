@@ -1,3 +1,4 @@
+import { bySeason, side, verdict, type Impact, type ImpactGame, type MateShift } from "@/stats/impact";
 /*
  * NBA data from the snapshot file public/data/nba.json, built server-side by scripts/build-data.mjs
  * from the Bzzoiro Basketball API. Every number in the app is derived from these real box scores,
@@ -644,6 +645,53 @@ export async function getDepthChart(teamId: string, gameId?: string): Promise<De
     spread,
     estimated,
     blowout,
+  };
+}
+
+/**
+ * Team results with and without one player across both seasons (only games after he joined them),
+ * his role, and the teammates whose output moves most when he sits.
+ */
+export async function getInjuryImpact(teamId: string, playerId: string): Promise<Impact | null> {
+  const w = await world();
+  const mine = (w.records[playerId] ?? []).filter((g) => g.teamId === teamId && !g.postseason);
+  if (!mine.length) return null;
+  const joined = mine[mine.length - 1].date;
+  // Every team game any current teammate played, from their own records.
+  const games = new Map<string, ImpactGame>();
+  for (const p of Object.values(w.players)) {
+    if (p.teamId !== teamId) continue;
+    for (const g of w.records[p.id] ?? []) {
+      if (g.teamId !== teamId || g.postseason || g.date < joined || games.has(g.id)) continue;
+      games.set(g.id, { id: g.id, season: g.season, date: g.date, for: g.teamScore, against: g.oppScore, win: g.win });
+    }
+  }
+  const played = new Map(mine.map((g) => [g.id, g]));
+  // A cameo before getting hurt counts as neither.
+  const withG = [...games.values()].filter((g) => (played.get(g.id)?.minutes ?? 0) >= 10);
+  const without = [...games.values()].filter((g) => !played.has(g.id));
+  const cur = mine.filter((g) => g.season === "current");
+  const base = cur.length >= 5 ? cur : mine;
+  const a = (k: string) => avg(base.map((g) => g.stats[k] ?? 0));
+  const min = avg(base.map((g) => g.minutes)), pts = a("pts"), reb = a("reb"), ast = a("ast"), pra = pts + reb + ast;
+  const tier = (min >= 28 && pra >= 21) || pts >= 18 || pra >= 28 ? "key" : min >= 20 || pra >= 15 ? "rotation" : "minor";
+  const note = tier === "key" ? "Key player: a big share of their minutes and output" : tier === "rotation" ? "Rotation player" : "Fringe minutes: little effect expected";
+  const outIds = new Set(without.map((g) => g.id)), inIds = new Set(withG.map((g) => g.id));
+  const mates: MateShift[] = [];
+  for (const m of Object.values(w.players)) {
+    if (m.teamId !== teamId || m.id === playerId) continue;
+    const ml = (w.records[m.id] ?? []).filter((g) => g.teamId === teamId && !g.postseason);
+    const on = ml.filter((g) => inIds.has(g.id)), off = ml.filter((g) => outIds.has(g.id));
+    if (on.length < 5 || off.length < 3 || avg(ml.map((g) => g.minutes)) < 12) continue;
+    const v = (gs: GameRecord[]) => avg(gs.map((g) => (g.stats.pts ?? 0) + (g.stats.reb ?? 0) + (g.stats.ast ?? 0)));
+    mates.push({ id: m.id, stat: "PRA", with: round1(v(on)), without: round1(v(off)), delta: round1(v(off) - v(on)), games: off.length });
+  }
+  const sw = side(withG), so = side(without);
+  return {
+    role: { min: round1(min), line: [{ label: "PTS", value: round1(pts) }, { label: "REB", value: round1(reb) }, { label: "AST", value: round1(ast) }, { label: "PRA", value: round1(pra) }], tier, note },
+    with: sw, without: so, bySeason: bySeason(withG, without),
+    mates: mates.sort((x, y) => y.delta - x.delta).slice(0, 4),
+    verdict: verdict(sw, so, "pts"),
   };
 }
 

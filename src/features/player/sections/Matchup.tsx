@@ -155,6 +155,7 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
                       <span key={x.id} className="mr-2 inline-flex items-center gap-1 text-ink-2">
                         {p ? <Link to={playerHref(adapter.sport, p, { market: view.market.id })} className="hover:text-ink">{shortName(p.name)}</Link> : x.id}
                         {inj ? <InjuryTag injury={inj} /> : <span className="text-ink-3">({x.missed} missed)</span>}
+                        <OutImpact teamId={side} playerId={x.id} onOpen={() => view.setTab("injuries")} />
                       </span>
                     );
                   })}
@@ -203,5 +204,18 @@ function Row({ k, v }: { k: string; v: React.ReactNode }) {
       <dt className="text-ink-3">{k}</dt>
       <dd className="text-ink">{v}</dd>
     </div>
+  );
+}
+
+/** A one-line read of the team without him: role, margin change and record, linking to the full card. */
+function OutImpact({ teamId, playerId, onOpen }: { teamId: string; playerId: string; onOpen: () => void }) {
+  const adapter = useAdapter();
+  const imp = useAsync(() => adapter.getInjuryImpact?.(teamId, playerId) ?? Promise.resolve(null), [teamId, playerId]).data;
+  if (!imp || imp.role.tier === "minor" || !imp.without.n) return null;
+  const dm = imp.without.margin - imp.with.margin;
+  return (
+    <button onClick={onOpen} className={cn("inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[10px]", dm <= -2 ? "bg-neg-soft text-neg" : dm >= 2 ? "bg-pos-soft text-pos" : "bg-card-3 text-ink-2")}>
+      {imp.role.tier === "key" ? "Key" : "Rotation"} · w/o <Num>{`${dm > 0 ? "+" : ""}${dm.toFixed(1)}`}</Num> margin, <Num>{`${imp.without.w}-${imp.without.l}`}</Num>
+    </button>
   );
 }

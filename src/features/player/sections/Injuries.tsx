@@ -5,6 +5,8 @@ import { shortDate, shortName, signed } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import type { PlayerDetail } from "@/data/types";
 import { PlayerFace } from "@/components/media";
+import { ImpactCard } from "@/features/common/ImpactCard";
+import type { Injury, Team } from "@/data/types";
 import { useView } from "../view";
 import { PlayerInjuryHistory, TeamInjuryHistory } from "./InjuryHistory";
 
@@ -38,29 +40,24 @@ export function InjuriesSection({ data }: { data: PlayerDetail }) {
         return (
           <Card key={`r-${team.id}`}>
             <div className="flex items-baseline justify-between gap-2 px-4 pt-3.5 pb-2.5">
-              <h3 className="text-base text-ink">{team.abbr} injury report</h3>
+              <h3 className="text-base text-ink">{team.abbr} injury report <span className="text-xs text-ink-3">· impact with and without</span></h3>
               <span className="text-right text-xs text-ink-3">{injuries ? `NBA official · ${injuries.report}` : "NBA official"}</span>
             </div>
             {!injuries || !filed ? (
-              <div className="border-t border-line px-4 py-4 text-sm text-ink-3">{injuries ? "Not submitted yet for this game." : "No current report."}</div>
+              (() => {
+                // No report yet: fall back to regulars missing from their latest box scores.
+                const missing = (reports.data?.[team.id === data.team.id ? 0 : 1] ?? []).map((x) => [x.playerId, { status: "Out", reason: `Missed the last ${x.missed} game${x.missed === 1 ? "" : "s"}`, short: "Missing" }] as [string, Injury]);
+                return missing.length ? (
+                  <>
+                    <div className="border-t border-line px-4 py-2 text-xs text-ink-3">{injuries ? "Report not submitted yet for this game." : "No current report."} Missing from recent box scores:</div>
+                    <ImpactList team={team} listed={missing} current={data.player.id} />
+                  </>
+                ) : <div className="border-t border-line px-4 py-4 text-sm text-ink-3">{injuries ? "Not submitted yet for this game." : "No current report."}</div>;
+              })()
             ) : listed.length === 0 ? (
               <div className="border-t border-line px-4 py-4 text-sm text-ink-3">Nobody listed.</div>
             ) : (
-              <ul className="border-t border-line">
-                {listed.map(([id, inj]) => {
-                  const p = slate?.players[id];
-                  return (
-                    <li key={id} className="flex items-center gap-3 border-b border-line px-4 py-2.5 last:border-b-0">
-                      <PlayerFace player={p} team={team} size={32} />
-                      <div className="min-w-0 flex-1">
-                        <div className={cn("truncate text-sm", id === data.player.id ? "text-accent" : "text-ink")}>{p?.name ?? id}</div>
-                        <div className="truncate text-xs text-ink-3">{inj.reason || inj.status}</div>
-                      </div>
-                      <InjuryTag injury={inj} reason={false} />
-                    </li>
-                  );
-                })}
-              </ul>
+              <ImpactList team={team} listed={listed} current={data.player.id} />
             )}
           </Card>
         );
@@ -134,5 +131,36 @@ export function InjuriesSection({ data }: { data: PlayerDetail }) {
       ))}
       {!slate && <Empty title="Loading" />}
     </>
+  );
+}
+
+/** Each listed player with the team's record with and without him; key players first. */
+function ImpactList({ team, listed, current }: { team: Team; listed: [string, Injury][]; current: string }) {
+  const adapter = useAdapter();
+  const { data: slate } = useSlate();
+  const ids = listed.map(([id]) => id).join(",");
+  const impacts = useAsync(() => Promise.all(listed.map(([id]) => adapter.getInjuryImpact?.(team.id, id) ?? Promise.resolve(null))), [team.id, ids]).data;
+  const rank = { key: 0, rotation: 1, minor: 2 } as const;
+  const rows = listed.map(([id, inj], i) => ({ id, inj, imp: impacts?.[i] ?? null }))
+    .sort((x, y) => (x.imp ? rank[x.imp.role.tier] : 3) - (y.imp ? rank[y.imp.role.tier] : 3) || (y.imp?.role.min ?? 0) - (x.imp?.role.min ?? 0));
+  if (!impacts) return <Skeleton className="mx-4 mb-4 h-24" />;
+  return (
+    <div className="border-t border-line">
+      {rows.map(({ id, inj, imp }) => {
+        const p = slate?.players[id];
+        const nm = <span className={id === current ? "text-accent" : undefined}>{p?.name ?? id}</span>;
+        const st = <><InjuryTag injury={inj} reason={false} /> <span>{inj.reason}</span></>;
+        return imp ? (
+          <ImpactCard key={id} face={<PlayerFace player={p} team={team} size={36} />} name={nm} status={st} impact={imp} unit="pts"
+            mateName={(m) => slate?.players[m]?.name ?? m} />
+        ) : (
+          <div key={id} className="flex items-center gap-3 border-b border-line px-4 py-2.5 last:border-b-0">
+            <PlayerFace player={p} team={team} size={32} />
+            <div className="min-w-0 flex-1"><div className="truncate text-sm text-ink">{nm}</div><div className="truncate text-xs text-ink-3">{inj.reason || inj.status} · no games for them yet</div></div>
+            <InjuryTag injury={inj} reason={false} />
+          </div>
+        );
+      })}
+    </div>
   );
 }

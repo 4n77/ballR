@@ -1,3 +1,4 @@
+import type { Impact } from "@/stats/impact";
 import type {
   Absence, Bookmaker, ShotData, InjuryReport, InjuryHistory, Defender, DepthChart, DvpGroupBy, DvpRow, DvpTeamRow, GameOdds, MarketDef, PlayerDetail, RankingRow, SimilarRow, Slate, SportId, TeamContext, Trait,
 } from "../types";
@@ -32,6 +33,8 @@ export interface SportAdapter {
   getAbsences(teamId: string): Promise<Absence[]>;
   /** Games each current player missed this season, why, and his minutes once back. */
   getInjuryHistory?(teamId: string): Promise<InjuryHistory[]>;
+  /** Team results with and without a player, his role, and teammates' shifts. */
+  getInjuryImpact?(teamId: string, playerId: string): Promise<Impact | null>;
   getTeamContext(teamId: string, startsAt: string): Promise<TeamContext>;
   getDefenseVsPosition(teamId: string, position: string): Promise<DvpRow[]>;
   getDefenseWindow(teamId: string, group: string, window: "szn" | "l10" | "l5", by?: DvpGroupBy): Promise<Record<string, number>>;

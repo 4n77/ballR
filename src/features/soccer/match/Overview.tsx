@@ -8,6 +8,8 @@ import type { SoccerWorld } from "@/data/soccer/world";
 import type { RawFixture } from "@/data/soccer/types";
 import { Crest, Face, clubName, useOdds } from "../common";
 import { label as injLabel } from "../player/Sections";
+import { ImpactCard } from "@/features/common/ImpactCard";
+import { soccerImpact } from "@/data/soccer/impact";
 import { ChanceBar, Compare, HOME_C, AWAY_C, PanelHead, pctS } from "./parts";
 import { ShotMap } from "./ShotMap";
 
@@ -225,40 +227,34 @@ function StylePanel({ w, f, ph, pa }: { w: SoccerWorld; f: RawFixture; ph: TeamP
 
 /** Injured and doubtful players on both sides, and the lineups when published. */
 function TeamNews({ w, f }: { w: SoccerWorld; f: RawFixture }) {
+  const rank = { key: 0, rotation: 1, minor: 2 } as const;
   const out = (team: number) => [...(w.squad.get(team) ?? [])].map((id) => w.players.get(id))
     .filter((p): p is NonNullable<typeof p> => !!p && p.team === team && (!!p.inj || !!f.lineup?.out.includes(p.id)))
-    .map((p) => ({ p, mins: (w.apps.get(p.id) ?? []).filter((a) => a.team === team).reduce((s, a) => s + a.min, 0) }))
-    .sort((a, b) => b.mins - a.mins);
+    .map((p) => ({ p, imp: soccerImpact(w, team, p.id) }))
+    .sort((a, b) => (a.imp ? rank[a.imp.role.tier] : 3) - (b.imp ? rank[b.imp.role.tier] : 3) || (b.imp?.role.min ?? 0) - (a.imp?.role.min ?? 0));
   const lineup = f.lineup ? (f.lineup.st === "confirmed" ? "Confirmed lineups are in" : "Lineups are predicted") : "No lineups yet";
   return (
     <section className={PANEL}>
-      <PanelHead title="Injuries and team news" note={`${lineup}. Sorted by minutes played this season.`} />
-      <div className="grid grid-cols-1 divide-y divide-line sm:grid-cols-2 sm:divide-x sm:divide-y-0">
-        {[f.h, f.a].map((t, i) => {
-          const list = out(t);
-          return (
-            <div key={t} className="px-3.5 py-2.5">
-              <div className="mb-1.5 flex items-center gap-1.5 text-xs" style={{ color: i ? AWAY_C : HOME_C }}><Crest w={w} id={t} size={16} /> {clubName(w.teams.get(t)?.name ?? "")} <span className="text-ink-3">· {list.length} out</span></div>
-              {list.length ? (
-                <ul className="space-y-1.5">
-                  {list.slice(0, 8).map(({ p, mins }) => (
-                    <li key={p.id}>
-                      <Link to={`/soccer/player/${p.id}`} className="flex items-center gap-2 hover:text-accent">
-                        <Face w={w} id={p.id} size={26} />
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-xs text-ink">{p.short} <span className="text-ink-3">{p.pos}</span></span>
-                          <span className="block truncate text-[10px] text-neg">{p.inj ? injLabel(p.inj) : "Left out of the lineup"}</span>
-                        </span>
-                        {mins > 0 && <Num className="text-[10px] text-ink-3">{`${Math.round(mins)}'`}</Num>}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              ) : <p className="text-xs text-ink-3">Nobody listed out.</p>}
-            </div>
-          );
-        })}
-      </div>
+      <PanelHead title="Injuries and team news" note={`${lineup}. The club with and without each player this season; key players open.`} />
+      {[f.h, f.a].map((t, i) => {
+        const list = out(t);
+        return (
+          <div key={t} className="border-b border-line last:border-b-0">
+            <div className="flex items-center gap-1.5 bg-card-2 px-4 py-1.5 text-xs" style={{ color: i ? AWAY_C : HOME_C }}><Crest w={w} id={t} size={16} /> {clubName(w.teams.get(t)?.name ?? "")} <span className="text-ink-3">· {list.length} out</span></div>
+            {list.length ? list.slice(0, 10).map(({ p, imp }) => {
+              const status = <span className="text-neg">{p.inj ? injLabel(p.inj) : "Left out of the lineup"}</span>;
+              const name = <Link to={`/soccer/player/${p.id}`} onClick={(e) => e.stopPropagation()} className="hover:underline">{p.name} <span className="text-ink-3">{p.pos}</span></Link>;
+              return imp ? (
+                <ImpactCard key={p.id} face={<Face w={w} id={p.id} size={34} />} name={name} status={status} impact={imp} unit="goals" mateName={(m) => w.players.get(Number(m))?.short ?? m} />
+              ) : (
+                <div key={p.id} className="flex items-center gap-2.5 border-b border-line px-4 py-2 last:border-b-0">
+                  <Face w={w} id={p.id} size={28} /><span className="min-w-0 flex-1 truncate text-xs text-ink">{name}</span>{status}
+                </div>
+              );
+            }) : <p className="px-4 py-2 text-xs text-ink-3">Nobody listed out.</p>}
+          </div>
+        );
+      })}
     </section>
   );
 }
