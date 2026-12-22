@@ -60,3 +60,6 @@ export function abbr(name: string) {
   if (words.length >= 2 && PREFIX.has(words[0].toLowerCase())) return (words[0][0] + words[1].slice(0, 2)).toUpperCase();
   return (words[0] ?? "").slice(0, 3).toUpperCase();
 }
+
+/** A stat's name inside a sentence: lower case, but abbreviations such as SOT stay in capitals. */
+export const lc = (s: string) => s.split(" ").map((w) => (/^[A-Z]{2,}$/.test(w) ? w : w.toLowerCase())).join(" ");

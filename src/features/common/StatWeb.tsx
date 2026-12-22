@@ -81,7 +81,9 @@ export function StatWeb({
           )}
         </div>
       )}
-      <div className={cn("grid grid-cols-1 items-center gap-3 px-4 pb-4", n >= 3 && "md:grid-cols-[minmax(0,360px)_minmax(0,1fr)]")}>
+      {/* Side by side only when its own box is wide enough, so it also works in half a page. */}
+      <div className="@container">
+      <div className={cn("grid grid-cols-1 items-center gap-3 px-4 pb-4", n >= 3 && "@2xl:grid-cols-[minmax(0,360px)_minmax(0,1fr)]")}>
         {n >= 3 && <svg viewBox={`-40 -4 ${S + 80} ${S + 8}`} className="mx-auto w-full max-w-[420px] overflow-visible" role="img" aria-label="Stat web">
           {/* Bands behind: bottom quarter red, top quarter green. */}
           {BANDS.map(([lo, hi, c]) => (
@@ -166,6 +168,7 @@ export function StatWeb({
             {note ?? "Per game this season."}{hasMe && pool ? ` ${me}: against ${pool} ${poolLabel ?? "regulars"}, #1 is the most.` : ""}{hasDef ? ` Defence: #1 of ${teams} gives up the least; further out on the web is softer.` : ""}
           </p>
         </div>
+      </div>
       </div>
     </div>
   );

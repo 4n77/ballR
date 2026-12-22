@@ -5,23 +5,23 @@ import { ordinal } from "@/lib/format";
 import { useAsync } from "@/data/hooks";
 import { soccerShots, type SoccerWorld } from "@/data/soccer/world";
 import { ZONES, shotProfiles, zoneOf, type ZoneKey } from "@/data/soccer/analysis";
-import type { RawFixture } from "@/data/soccer/types";
+import type { RawFixture, Shot } from "@/data/soccer/types";
 import { heatN } from "../SoccerDvp";
 import { clubName } from "../common";
 import { PanelHead } from "./parts";
 
-const W = 68;   // pitch width, metres
-const H = 36;   // depth shown from the goal line, metres
-const LEN = 1.05; // x is a percent of a 105 m pitch
-const WID = 0.68;
+export const W = 68;   // pitch width, metres
+export const H = 36;   // depth shown from the goal line, metres
+export const LEN = 1.05; // x is a percent of a 105 m pitch
+export const WID = 0.68;
 
 /**
  * Where a side shoots from, or where it lets opponents shoot from, on a half pitch: zones shaded
  * by where they rank in the league, and every shot as a dot. Goals are filled.
  */
 /** Shot marks: red cross off target or blocked, green ring on target. Bright enough to read on the zone colours. */
-const MISS = "#ff5c5c";
-const ON = "#3ee08f";
+export const MISS = "#ff5c5c";
+export const ON = "#3ee08f";
 
 export function ShotMap({ w, f }: { w: SoccerWorld; f: RawFixture }) {
   const shots = useAsync(() => soccerShots(f.l), [f.l]);
@@ -91,15 +91,7 @@ export function ShotMap({ w, f }: { w: SoccerWorld; f: RawFixture }) {
                   </g>
                 );
               })}
-              {/* Pitch lines */}
-              <g fill="none" style={{ stroke: view === "zones" ? "var(--text)" : "var(--text-3)" }} strokeOpacity={view === "zones" ? 0.35 : 1} strokeWidth={0.25} pointerEvents="none">
-                <rect x={0} y={0} width={W} height={H + 1} />
-                <rect x={(W - 40.3) / 2} y={0} width={40.3} height={16.5} />
-                <rect x={(W - 18.3) / 2} y={0} width={18.3} height={5.5} />
-                <path d={`M ${W / 2 - 7.3} 16.5 A 9.15 9.15 0 0 0 ${W / 2 + 7.3} 16.5`} />
-                <circle cx={W / 2} cy={11} r={0.3} style={{ fill: "var(--text-3)" }} />
-                <rect x={(W - 7.32) / 2} y={-1} width={7.32} height={1} style={{ fill: "var(--text-3)" }} />
-              </g>
+              <PitchLines strong={view === "zones"} />
               {/* Numbers on top of the lines */}
               {view === "zones" && ZONES.map((z) => {
                 const r = p.zones[z.key];
@@ -116,37 +108,7 @@ export function ShotMap({ w, f }: { w: SoccerWorld; f: RawFixture }) {
                   </g>
                 );
               })}
-              {(view === "shots" || showDots) && (
-                <g pointerEvents="none">
-                  <defs>
-                    {/* A small football for goals. */}
-                    <symbol id="sm-ball" viewBox="-10.5 -10.5 21 21">
-                      <clipPath id="sm-ball-clip"><circle r={9.4} /></clipPath>
-                      <circle r={9.4} fill="#fff" />
-                      <g clipPath="url(#sm-ball-clip)" fill="#111">
-                        <path d="M0.00 -3.50 L3.33 -1.08 L2.06 2.83 L-2.06 2.83 L-3.33 -1.08 Z" />
-                        <path d="M0.00 -6.50 L-2.95 -8.64 L-1.82 -12.11 L1.82 -12.11 L2.95 -8.64 Z M6.18 -2.01 L7.31 -5.47 L10.95 -5.47 L12.08 -2.01 L9.13 0.13 Z M3.82 5.26 L7.46 5.26 L8.59 8.72 L5.64 10.87 L2.69 8.72 Z M-3.82 5.26 L-2.69 8.72 L-5.64 10.87 L-8.59 8.72 L-7.46 5.26 Z M-6.18 -2.01 L-9.13 0.13 L-12.08 -2.01 L-10.95 -5.47 L-7.31 -5.47 Z" />
-                      </g>
-                      <path d="M0.00 -3.50 L0.00 -7.00 M3.33 -1.08 L6.66 -2.16 M2.06 2.83 L4.11 5.66 M-2.06 2.83 L-4.11 5.66 M-3.33 -1.08 L-6.66 -2.16" stroke="#111" strokeWidth={1} />
-                      <circle r={9.4} fill="none" stroke="#111" strokeWidth={1.4} />
-                    </symbol>
-                  </defs>
-                  {/* Off target or blocked: a cross. */}
-                  {dots.filter((s) => s[4] > 1).map((s, i) => {
-                    const x = s[1] * WID, y = s[0] * LEN, d = 0.42;
-                    const dd = `M${x - d} ${y - d}L${x + d} ${y + d}M${x + d} ${y - d}L${x - d} ${y + d}`;
-                    return <g key={`x${i}`}><path d={dd} stroke="#0b0b0b" strokeOpacity={0.7} strokeWidth={0.38} strokeLinecap="round" /><path d={dd} stroke={MISS} strokeWidth={0.2} strokeLinecap="round" /></g>;
-                  })}
-                  {/* On target, saved: a ring. */}
-                  {dots.filter((s) => s[4] === 1).map((s, i) => (
-                    <g key={`o${i}`}><circle cx={s[1] * WID} cy={s[0] * LEN} r={0.48} fill="none" stroke="#0b0b0b" strokeOpacity={0.7} strokeWidth={0.38} /><circle cx={s[1] * WID} cy={s[0] * LEN} r={0.48} fill="none" stroke={ON} strokeWidth={0.2} /></g>
-                  ))}
-                  {/* Goals: a ball. */}
-                  {dots.filter((s) => s[4] === 0).map((s, i) => (
-                    <use key={`g${i}`} href="#sm-ball" x={s[1] * WID - 0.8} y={s[0] * LEN - 0.8} width={1.6} height={1.6} />
-                  ))}
-                </g>
-              )}
+              {(view === "shots" || showDots) && <ShotMarks dots={dots} />}
             </svg>
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-ink-3">
               {view === "zones" && (
@@ -203,5 +165,54 @@ export function ShotMap({ w, f }: { w: SoccerWorld; f: RawFixture }) {
         </div>
       )}
     </section>
+  );
+}
+
+/** Penalty area, six-yard box, D and goal on the half pitch drawn. */
+export function PitchLines({ strong }: { strong: boolean }) {
+  return (
+              <g fill="none" style={{ stroke: strong ? "var(--text)" : "var(--text-3)" }} strokeOpacity={strong ? 0.35 : 1} strokeWidth={0.25} pointerEvents="none">
+                <rect x={0} y={0} width={W} height={H + 1} />
+                <rect x={(W - 40.3) / 2} y={0} width={40.3} height={16.5} />
+                <rect x={(W - 18.3) / 2} y={0} width={18.3} height={5.5} />
+                <path d={`M ${W / 2 - 7.3} 16.5 A 9.15 9.15 0 0 0 ${W / 2 + 7.3} 16.5`} />
+                <circle cx={W / 2} cy={11} r={0.3} style={{ fill: "var(--text-3)" }} />
+                <rect x={(W - 7.32) / 2} y={-1} width={7.32} height={1} style={{ fill: "var(--text-3)" }} />
+              </g>
+  );
+}
+
+/** Every shot as a mark: red cross off target or blocked, green ring on target, a football for a goal. */
+export function ShotMarks({ dots, id = "sm" }: { dots: Shot[]; id?: string }) {
+  return (
+                <g pointerEvents="none">
+                  <defs>
+                    {/* A small football for goals. */}
+                    <symbol id={`${id}-ball`} viewBox="-10.5 -10.5 21 21">
+                      <clipPath id={`${id}-clip`}><circle r={9.4} /></clipPath>
+                      <circle r={9.4} fill="#fff" />
+                      <g clipPath={`url(#${id}-clip)`} fill="#111">
+                        <path d="M0.00 -3.50 L3.33 -1.08 L2.06 2.83 L-2.06 2.83 L-3.33 -1.08 Z" />
+                        <path d="M0.00 -6.50 L-2.95 -8.64 L-1.82 -12.11 L1.82 -12.11 L2.95 -8.64 Z M6.18 -2.01 L7.31 -5.47 L10.95 -5.47 L12.08 -2.01 L9.13 0.13 Z M3.82 5.26 L7.46 5.26 L8.59 8.72 L5.64 10.87 L2.69 8.72 Z M-3.82 5.26 L-2.69 8.72 L-5.64 10.87 L-8.59 8.72 L-7.46 5.26 Z M-6.18 -2.01 L-9.13 0.13 L-12.08 -2.01 L-10.95 -5.47 L-7.31 -5.47 Z" />
+                      </g>
+                      <path d="M0.00 -3.50 L0.00 -7.00 M3.33 -1.08 L6.66 -2.16 M2.06 2.83 L4.11 5.66 M-2.06 2.83 L-4.11 5.66 M-3.33 -1.08 L-6.66 -2.16" stroke="#111" strokeWidth={1} />
+                      <circle r={9.4} fill="none" stroke="#111" strokeWidth={1.4} />
+                    </symbol>
+                  </defs>
+                  {/* Off target or blocked: a cross. */}
+                  {dots.filter((s) => s[4] > 1).map((s, i) => {
+                    const x = s[1] * WID, y = s[0] * LEN, d = 0.42;
+                    const dd = `M${x - d} ${y - d}L${x + d} ${y + d}M${x + d} ${y - d}L${x - d} ${y + d}`;
+                    return <g key={`x${i}`}><path d={dd} stroke="#0b0b0b" strokeOpacity={0.7} strokeWidth={0.38} strokeLinecap="round" /><path d={dd} stroke={MISS} strokeWidth={0.2} strokeLinecap="round" /></g>;
+                  })}
+                  {/* On target, saved: a ring. */}
+                  {dots.filter((s) => s[4] === 1).map((s, i) => (
+                    <g key={`o${i}`}><circle cx={s[1] * WID} cy={s[0] * LEN} r={0.48} fill="none" stroke="#0b0b0b" strokeOpacity={0.7} strokeWidth={0.38} /><circle cx={s[1] * WID} cy={s[0] * LEN} r={0.48} fill="none" stroke={ON} strokeWidth={0.2} /></g>
+                  ))}
+                  {/* Goals: a ball. */}
+                  {dots.filter((s) => s[4] === 0).map((s, i) => (
+                    <use key={`g${i}`} href={`#${id}-ball`} x={s[1] * WID - 0.8} y={s[0] * LEN - 0.8} width={1.6} height={1.6} />
+                  ))}
+                </g>
   );
 }

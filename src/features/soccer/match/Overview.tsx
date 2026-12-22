@@ -14,7 +14,7 @@ import { ChanceBar, Compare, HOME_C, AWAY_C, PanelHead, pctS } from "./parts";
 import { ShotMap } from "./ShotMap";
 import { SoccerBoxSheet, findMatch } from "../BoxSheet";
 
-/** Everything about the match that isn't a price: numbers with hit rates, goals, head to head, style, shots, team news, form. */
+/** Everything about the match that isn't a price: numbers with hit rates, goals, head to head, style, shots, team news. */
 export function Overview({ w, f, m, onTab }: { w: SoccerWorld; f: RawFixture; m: MatchModel; onTab: (t: string) => void }) {
   const profiles = useMemo(() => leagueProfiles(w, f.l), [w, f.l]);
   const ph = profiles.get(f.h);
@@ -34,7 +34,6 @@ export function Overview({ w, f, m, onTab }: { w: SoccerWorld; f: RawFixture; m:
           <Table w={w} f={f} />
         </div>
       </div>
-      <FormStrip w={w} f={f} onMore={() => onTab("form")} />
     </div>
   );
 }
@@ -98,31 +97,6 @@ function NewsSummary({ w, f, onMore }: { w: SoccerWorld; f: RawFixture; onMore: 
       ))}
       <button onClick={onMore} className="w-full border-t border-line py-2 text-xs text-ink-2 hover:bg-card-2 hover:text-ink">Full team news with and without</button>
     </section>
-  );
-}
-
-/** Last five for each side as coloured boxes, linking to the Form tab. */
-function FormStrip({ w, f, onMore }: { w: SoccerWorld; f: RawFixture; onMore: () => void }) {
-  const last = (team: number) => (w.byTeam.get(team) ?? []).slice(0, 5).map((x) => {
-    const [a, b] = x.h === team ? x.s : [x.s[1], x.s[0]];
-    return { id: x.id, r: a > b ? "W" : a < b ? "L" : "D", s: `${a}-${b}`, opp: x.h === team ? x.a : x.h };
-  });
-  const CLS = { W: "bg-pos-soft text-pos", L: "bg-neg-soft text-neg", D: "bg-card-3 text-ink-2" } as const;
-  return (
-    <button onClick={onMore} className={cn(PANEL, "grid w-full grid-cols-1 gap-2 px-3.5 py-3 text-left hover:border-line-2 sm:grid-cols-2")}>
-      {[f.h, f.a].map((t, i) => (
-        <span key={t} className="flex items-center gap-2">
-          <Crest w={w} id={t} size={16} />
-          <span className="w-20 truncate text-xs" style={{ color: i ? AWAY_C : HOME_C }}>{clubName(w.teams.get(t)?.name ?? "")}</span>
-          <span className="flex gap-1">
-            {last(t).map((g) => (
-              <span key={g.id} title={`${g.s} v ${clubName(w.teams.get(g.opp)?.name ?? "")}`} className={cn("inline-flex h-5 w-5 items-center justify-center rounded text-[10px]", CLS[g.r as "W"])}>{g.r}</span>
-            ))}
-          </span>
-          <span className="ml-auto text-[10px] text-ink-3 sm:hidden">{i === 0 ? "Form, H2H, shots" : ""}</span>
-        </span>
-      ))}
-    </button>
   );
 }
 

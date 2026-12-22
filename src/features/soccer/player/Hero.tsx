@@ -16,7 +16,7 @@ import { formatOdds } from "@/lib/format";
 import { BarChart, SideToggle } from "@/features/player/BarChart";
 import { ChoiceButton, MinutesButton, OpponentButton, type OppTeam } from "@/features/player/FilterBar";
 import { EUROPE, NIGHT_FROM, POSITIONS, RANGES, REST, applyFilter, rankWords, summarise, tierOf, type Game } from "@/data/soccer/analysis";
-import { useSv } from "./view";
+import { useSv, lc } from "./view";
 import { SoccerBoxSheet } from "../BoxSheet";
 
 const PLOT_H = 280;
@@ -307,7 +307,7 @@ export function Hero({ onOpenFilters }: { onOpenFilters: () => void }) {
             <p className="mt-2 flex items-start gap-2 text-[11px] leading-snug text-ink-3">
               <span aria-hidden className="mt-1.5 h-0.5 w-4 shrink-0 rounded-full bg-def" />
               <span>
-                Def: what each opponent allows {posName} in {stat.label.toLowerCase()} in that competition. Bottom is the toughest defence, top the softest.
+                Def: what each opponent allows {posName} in {lc(stat.label)} in that competition. Bottom is the toughest defence, top the softest.
                 {nextDef && v.nextOpp != null ? <> {v.asTeam(v.nextOpp).abbr} allows <Num className="text-ink-2">{nextDef.allowed.toFixed(2)}</Num> a game, <span className="text-ink-2">{rankWords(nextDef.rank, nextDef.n)}</span>.</> : null}
               </span>
             </p>
@@ -418,7 +418,7 @@ function MatchupStrip() {
         )}
       </Link>
       <p className="mt-1.5 text-xs text-ink-2">
-        {d ? <>Allows <Num>{d.allowed.toFixed(2)}</Num> {v.stat.label.toLowerCase()} to {posName} a game{vs ? <>, <span className={vs > 0 ? "text-pos" : "text-neg"}><Num>{`${Math.abs(vs)}%`}</Num> {vs > 0 ? "more" : "less"}</span> than average</> : null}. <span className="text-ink-3">{rankWords(d.rank, d.n)}.</span>{" "}</> : <span className="text-ink-3">Not enough games in this competition to rank them. </span>}
+        {d ? <>Allows <Num>{d.allowed.toFixed(2)}</Num> {lc(v.stat.label)} to {posName} a game{vs ? <>, <span className={vs > 0 ? "text-pos" : "text-neg"}><Num>{`${Math.abs(vs)}%`}</Num> {vs > 0 ? "more" : "less"}</span> than average</> : null}. <span className="text-ink-3">{rankWords(d.rank, d.n)}.</span>{" "}</> : <span className="text-ink-3">Not enough games in this competition to rank them. </span>}
         <span className={helps ? "text-pos" : hurts ? "text-neg" : "text-ink-2"}>{verdict}.</span>
       </p>
     </div>

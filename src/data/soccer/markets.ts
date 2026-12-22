@@ -394,6 +394,7 @@ export const PLAYER_STATS: { key: PlayerStatKey; label: string; short: string; l
   { key: "ga", label: "Goal or assist", short: "G+A", lines: [0.5] },
   { key: "shots", label: "Shots", short: "Shots", lines: [0.5, 1.5, 2.5, 3.5] },
   { key: "sot", label: "Shots on target", short: "SOT", lines: [0.5, 1.5, 2.5] },
+  { key: "obsot", label: "Outside the box SOT", short: "OB SOT", lines: [0.5] },
   { key: "yellow", label: "Yellow card", short: "Card", lines: [0.5] },
   { key: "fouls", label: "Fouls", short: "Fouls", lines: [0.5, 1.5, 2.5] },
   { key: "tackles", label: "Tackles", short: "Tkl", lines: [0.5, 1.5, 2.5, 3.5] },
@@ -441,10 +442,14 @@ export function playerProps(w: SoccerWorld, f: RawFixture, model: MatchModel): P
       if (list.length < 3) continue;
       const expMin = expectedMinutes(w, f, pid, team, list);
       if (expMin < 20) continue;
-      const recent = list.slice(0, 15);
-      const mins = recent.reduce((s, a) => s + a.min, 0);
-      if (mins < 180) continue;
+      const base = list.slice(0, 15);
+      if (base.reduce((s, a) => s + a.min, 0) < 180) continue;
       for (const s of PLAYER_STATS) {
+        // Games where this stat is known (outside-the-box shots need a shot map).
+        const known = list.filter((a) => Number.isFinite(a.stats[s.key]));
+        const recent = known.slice(0, 15);
+        const mins = recent.reduce((t, a) => t + a.min, 0);
+        if (mins < 180) continue;
         if (s.key === "saves" && pl?.pos !== "G") continue;
         if (s.key !== "saves" && pl?.pos === "G") continue;
         const sum = (fn: (a: App) => number) => recent.reduce((t, a) => t + fn(a), 0);
@@ -453,7 +458,7 @@ export function playerProps(w: SoccerWorld, f: RawFixture, model: MatchModel): P
         if (s.key === "goals") { per90 = 0.6 * (sum((a) => a.stats.xg) / mins) * 90 + 0.4 * per90; factor = goalF; }
         if (s.key === "assists") { per90 = 0.6 * (sum((a) => a.stats.xa) / mins) * 90 + 0.4 * per90; factor = goalF; }
         if (s.key === "ga") { per90 = 0.6 * (sum((a) => a.stats.xg + a.stats.xa) / mins) * 90 + 0.4 * per90; factor = goalF; }
-        if (s.key === "shots" || s.key === "sot") factor = shotF;
+        if (s.key === "shots" || s.key === "sot" || s.key === "obsot") factor = shotF;
         if (s.key === "yellow" || s.key === "fouls") factor = cardF;
         if (s.key === "saves") factor = (home ? model.la : model.lh) / ((home ? L.ag : L.hg) || 1.2);
         const mean = per90 * (expMin / 90) * clamp(factor, 0.5, 1.8);
@@ -462,7 +467,7 @@ export function playerProps(w: SoccerWorld, f: RawFixture, model: MatchModel): P
         out.push({
           player: pid, team, stat: s.key, mean, expMin, per90, pmf,
           lines: s.lines.map((x) => { const p = over(pmf, x); return { line: x, p, fair: fair(p) }; }),
-          recent: list.slice(0, 10).map((a) => ({ value: a.stats[s.key], t: a.t, opp: a.opp, min: a.min })),
+          recent: known.slice(0, 10).map((a) => ({ value: a.stats[s.key], t: a.t, opp: a.opp, min: a.min })),
         });
       }
     }

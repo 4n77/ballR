@@ -6,7 +6,7 @@ import { dayMonth, formatLine } from "@/lib/format";
 import { useTimeZone } from "@/store/settings";
 import { EUROPE, NIGHT_FROM, REST, applyFilter, summarise, tierOf, type Game } from "@/data/soccer/analysis";
 import { Face } from "../common";
-import { useSv } from "./view";
+import { useSv, lc } from "./view";
 import { SoccerBoxSheet } from "../BoxSheet";
 
 const pct = (h: number, n: number) => (n ? Math.round((h / n) * 100) : null);
@@ -93,7 +93,7 @@ export function TeamNews() {
     <section className={PANEL}>
       <header className="border-b border-line px-3.5 py-2.5">
         <h2 className="text-sm text-ink">Injuries</h2>
-        <p className="text-[11px] text-ink-3">With and without: his {v.stat.label.toLowerCase()} per game when each one played or missed out.</p>
+        <p className="text-[11px] text-ink-3">With and without: his {lc(v.stat.label)} per game when each one played or missed out.</p>
       </header>
       {mine.length > 0 && (
         <ul className="divide-y divide-line">

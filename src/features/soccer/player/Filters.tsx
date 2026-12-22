@@ -4,7 +4,7 @@ import { Button, Num } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { POSITIONS, RANGES, REST, applyFilter, type RestKey, type Tier } from "@/data/soccer/analysis";
 import { Face } from "../common";
-import { useSv } from "./view";
+import { useSv, lc } from "./view";
 import { label } from "./Sections";
 
 /** Every game filter in one sheet, with a live count of the games that match. */
@@ -67,7 +67,7 @@ export function SoccerFilterSheet({ open, onClose }: { open: boolean; onClose: (
             {opps.map((id) => <option key={id} value={id}>{v.asTeam(id).name}</option>)}
           </select>
         </div>
-        <Row label={`Defence v ${posName} (${v.stat.label.toLowerCase()}), by thirds of that competition's table`}>
+        <Row label={`Defence v ${posName} (${lc(v.stat.label)}), by thirds of that competition's table`}>
           <Chips multi value={f.tiers} options={[{ value: "tough", label: "Tough" }, { value: "middle", label: "Middle" }, { value: "soft", label: "Soft" }]} onPick={(t) => set({ tiers: toggle(f.tiers, t as Tier) })} />
         </Row>
       </Group>

@@ -22,6 +22,7 @@ export const DVP_STATS: { key: string; label: string; pos?: Pos[] }[] = [
   { key: "xg", label: "xG" },
   { key: "shots", label: "SH" },
   { key: "sot", label: "SOT" },
+  { key: "obsot", label: "OB SOT" },
   { key: "fouled", label: "FLD" },
   { key: "fouls", label: "FLS" },
   { key: "tackles", label: "TKL" },
@@ -148,6 +149,7 @@ export function dvpTable(w: SoccerWorld, league: number | null, pos: Pos | "T", 
       for (const k of keys) {
         let v = 0;
         for (const { pid, a } of opp) if (w.players.get(pid)?.pos === pos) v += a.stats[k as keyof App["stats"]] ?? 0;
+        if (!Number.isFinite(v)) continue; // no shot map for this match
         sums[k] = (sums[k] ?? 0) + v;
         n[k] = (n[k] ?? 0) + 1;
       }

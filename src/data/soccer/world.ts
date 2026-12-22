@@ -148,10 +148,10 @@ export function buildWorld(raw: RawSoccer): SoccerWorld {
   const apps = new Map<number, App[]>();
   const squad = new Map<number, Set<number>>();
   for (const r of raw.apps) {
-    const [mid, pid, team, min, started, goals, assists, shots, sot, yellow, red, fouls, tackles, passes, xg, xa, fouled, saves] = r;
+    const [mid, pid, team, min, started, goals, assists, shots, sot, yellow, red, fouls, tackles, passes, xg, xa, fouled, saves, obsot] = r;
     const m = match.get(mid);
     if (!m) continue;
-    const stats: PlayerStats = { goals, assists, ga: goals + assists, shots, sot, yellow, red, fouls, tackles, passes, fouled, saves, xg, xa };
+    const stats: PlayerStats = { goals, assists, ga: goals + assists, shots, sot, obsot: obsot ?? NaN, yellow, red, fouls, tackles, passes, fouled, saves, xg, xa };
     if (!apps.has(pid)) apps.set(pid, []);
     apps.get(pid)!.push({ match: mid, t: m.t, team, opp: team === m.h ? m.a : m.h, home: team === m.h, min, started: started === 1, stats });
     if (!squad.has(team)) squad.set(team, new Set());

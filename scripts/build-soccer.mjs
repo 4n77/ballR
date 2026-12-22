@@ -159,6 +159,10 @@ function shots(map) {
     SHOT_TYPE[x.type] ?? 2, SHOT_SIT(x.sit ?? ""), x.player_id ?? 0, n(x.min),
   ]);
 }
+/** Outside the box: beyond 16.5 m (x 15.7 of 100) or wide of the box (y outside 20.4-79.6). On target: goal or saved. */
+function obsotOf(list, pid) {
+  return list.filter((x) => x[6] === pid && x[4] <= 1 && x[5] !== 3 && (x[0] >= 15.7 || x[1] < 20.4 || x[1] > 79.6)).length;
+}
 async function matchDetail(e, full) {
   const [stats, inc, ps] = await Promise.all([
     get(`/events/${e.id}/stats/`),
@@ -178,7 +182,7 @@ async function matchDetail(e, full) {
     if (i.type === "penalty_missed" && (i.minute ?? 0) <= 130) pens[sideIx]++;
   }
   const st = stats?.stats ?? {};
-  // Player rows: [player, team, minutes, started, goals, assists, shots, sot, yellow, red, fouls, tackles, passes, xg, xa, fouled, saves]
+  // Player rows: [player, team, minutes, started, goals, assists, shots, sot, yellow, red, fouls, tackles, passes, xg, xa, fouled, saves, outside-box sot (added later)]
   const players = (ps?.player_stats ?? []).filter((p) => n(p.minutes_played) > 0).map((p) => [
     p.player_id, p.team_id, n(p.minutes_played), subsIn.has(p.player_id) ? 0 : 1,
     n(p.goals), n(p.goal_assist), n(p.total_shots), n(p.shots_on_target), n(p.yellow_card), n(p.red_card),
@@ -221,6 +225,9 @@ for (const l of leagues) {
   evs.forEach((e, i) => {
     const d = details[i];
     if (!d || e.home_score == null) return;
+    // Shots on target from outside the box, per player, from the shot map (null where the match has none).
+    // Worked out here rather than cached, so older cached matches get it too.
+    for (const p of d.players ?? []) p[17] = d.shots?.length ? obsotOf(d.shots, p[0]) : null;
     addTeam(e.home_team_id, e.home_team);
     addTeam(e.away_team_id, e.away_team);
     matches.push({

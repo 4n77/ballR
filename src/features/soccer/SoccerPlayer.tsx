@@ -16,9 +16,10 @@ import { Hero } from "./player/Hero";
 import { SoccerFilterSheet } from "./player/Filters";
 import { GameLog, Splits, TeamNews, label } from "./player/Sections";
 import { SoccerStatWeb } from "./player/StatWeb";
+import { PlayerShotMap } from "./player/ShotMap";
 
 const POS: Record<string, string> = { G: "Goalkeeper", D: "Defender", M: "Midfielder", F: "Forward" };
-const MAX: Record<PlayerStatKey, number> = { goals: 3.5, assists: 2.5, ga: 3.5, shots: 10.5, sot: 6.5, yellow: 1.5, fouls: 6.5, tackles: 8.5, passes: 120.5, fouled: 6.5, saves: 10.5 };
+const MAX: Record<PlayerStatKey, number> = { goals: 3.5, assists: 2.5, ga: 3.5, shots: 10.5, sot: 6.5, obsot: 3.5, yellow: 1.5, fouls: 6.5, tackles: 8.5, passes: 120.5, fouled: 6.5, saves: 10.5 };
 
 /** One player's season, built like the NBA page: a chart against a line you can drag, filters, splits and team news. */
 export function SoccerPlayer() {
@@ -96,7 +97,9 @@ function Page({ w, pid }: { w: SoccerWorld; pid: number }) {
     tableRank: (t: number, league: number) => tables.get(league)?.get(t) ?? null,
     since: (id: number) => (team == null ? 0 : index(w).since.get(id)?.get(team) ?? Infinity),
   }), [def, w, team, tables]);
-  const { pool, games } = useMemo(() => applyFilter(all, filter, ctx), [all, filter, ctx]);
+  // Only games where this stat is known: outside-the-box shots need the match's shot map.
+  const known = useMemo(() => all.filter((g) => Number.isFinite(g.stats[stat.key])), [all, stat.key]);
+  const { pool, games } = useMemo(() => applyFilter(known, filter, ctx), [known, filter, ctx]);
 
   const next = useMemo(() => {
     if (team == null) return null;
@@ -154,7 +157,12 @@ function Page({ w, pid }: { w: SoccerWorld; pid: number }) {
             <Splits />
             <div className="space-y-3"><TeamNews /></div>
           </div>
-          <SoccerStatWeb />
+          {["goals", "shots", "sot", "obsot"].includes(stat.key) ? (
+            <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2 [&>*]:min-w-0">
+              <SoccerStatWeb />
+              <PlayerShotMap />
+            </div>
+          ) : <SoccerStatWeb />}
           <GameLog />
         </div>
         <SoccerFilterSheet open={sheet} onClose={() => setSheet(false)} />

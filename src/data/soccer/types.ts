@@ -71,7 +71,8 @@ export interface App {
   stats: PlayerStats;
 }
 
-export type PlayerStatKey = "goals" | "assists" | "ga" | "shots" | "sot" | "yellow" | "fouls" | "tackles" | "passes" | "fouled" | "saves";
+/** obsot: shots on target from outside the box, NaN where the match has no shot map. */
+export type PlayerStatKey = "goals" | "assists" | "ga" | "shots" | "sot" | "obsot" | "yellow" | "fouls" | "tackles" | "passes" | "fouled" | "saves";
 export type PlayerStats = Record<PlayerStatKey, number> & { xg: number; xa: number; red: number };
 
 /** Shot: [x from goal 0-100, y across 0-100, xG hundredths, home 1/0, type 0 goal 1 saved 2 off 3 blocked 4 woodwork, situation 0 open 1 counter 2 set piece 3 penalty, player, minute] */
