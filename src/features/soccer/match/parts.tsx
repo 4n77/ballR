@@ -22,8 +22,8 @@ export function RankTag({ rank, n, better, className }: { rank: number; n: numbe
 }
 
 /** Two values from the middle out, each side's bar as its share of the pair. */
-export function Compare({ label, a, b, ra, rb, fmt, better = "high" }: {
-  label: string; a: number | null; b: number | null; ra?: [number, number]; rb?: [number, number]; fmt?: "pct" | "int" | "dec"; better?: "high" | "low";
+export function Compare({ label, a, b, ra, rb, fmt, better = "high", colors = [HOME_C, AWAY_C] }: {
+  label: string; a: number | null; b: number | null; ra?: [number, number]; rb?: [number, number]; fmt?: "pct" | "int" | "dec"; better?: "high" | "low"; colors?: [string, string];
 }) {
   const sa = a ?? 0, sb = b ?? 0;
   const tot = sa + sb || 1;
@@ -44,10 +44,10 @@ export function Compare({ label, a, b, ra, rb, fmt, better = "high" }: {
       </div>
       <div className="flex h-1.5 gap-1">
         <span className="flex flex-1 justify-end overflow-hidden rounded-l-full bg-card-3">
-          <span className="h-full rounded-l-full" style={{ width: `${(sa / tot) * 100}%`, background: HOME_C, opacity: aWins ? 1 : 0.45 }} />
+          <span className="h-full rounded-l-full" style={{ width: `${(sa / tot) * 100}%`, background: colors[0], opacity: aWins ? 1 : 0.45 }} />
         </span>
         <span className="flex flex-1 overflow-hidden rounded-r-full bg-card-3">
-          <span className="h-full rounded-r-full" style={{ width: `${(sb / tot) * 100}%`, background: AWAY_C, opacity: bWins ? 1 : 0.45 }} />
+          <span className="h-full rounded-r-full" style={{ width: `${(sb / tot) * 100}%`, background: colors[1], opacity: bWins ? 1 : 0.45 }} />
         </span>
       </div>
     </div>

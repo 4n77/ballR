@@ -1,0 +1,115 @@
+import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { ArrowDown, ArrowUp } from "lucide-react";
+import { Empty, Num, Segmented, Skeleton } from "@/components/ui";
+import { cn } from "@/lib/cn";
+import { ordinal } from "@/lib/format";
+import { DVP_STATS, POSITIONS, dvpTable, type PosKey } from "@/data/nhl/analysis";
+import { heatN } from "@/features/soccer/SoccerDvp";
+import { Crest, nick, useNhl } from "./common";
+
+type Win = "szn" | "10" | "5";
+const SHORT: Record<string, string> = { goals: "G", assists: "A", points: "P", sog: "SOG", hits: "HIT", blocks: "BLK", ppp: "PPP", fow: "FOW", ppg: "PPG", pim: "PIM", saves: "SV", ga: "GA" };
+
+/** What each team allows opposing centres, wingers, defence and goalies, or as a team, per game. */
+export function NhlDvp() {
+  const { data: w, loading, error } = useNhl();
+  const [pos, setPos] = useState<PosKey>("C");
+  const [win, setWin] = useState<Win>("szn");
+  const [sort, setSort] = useState<{ key: string; dir: 1 | -1 }>({ key: "points", dir: -1 });
+  const [onlyNext, setOnlyNext] = useState(false);
+  const stats = DVP_STATS.filter((s) => s.pos.includes(pos));
+  const rows = useMemo(() => (w ? dvpTable(w, pos, win === "szn" ? null : Number(win)) : []), [w, pos, win]);
+  // Teams with a game in the next two days, and who they play.
+  const playing = useMemo(() => {
+    const m = new Map<number, { opp: number; fid: number }>();
+    for (const f of w?.fixtures ?? []) {
+      if (f.t > Date.now() / 1000 + 2 * 86400) continue;
+      if (!m.has(f.h)) m.set(f.h, { opp: f.a, fid: f.id });
+      if (!m.has(f.a)) m.set(f.a, { opp: f.h, fid: f.id });
+    }
+    return m;
+  }, [w]);
+  const sortKey = stats.some((s) => s.key === sort.key) || sort.key === "team" ? sort.key : stats[0].key;
+  const sorted = useMemo(() => {
+    const list = rows.filter((r) => !onlyNext || playing.has(r.team));
+    if (sortKey === "team") return list.slice().sort((a, b) => (w?.teams.get(a.team)?.common ?? "").localeCompare(w?.teams.get(b.team)?.common ?? "") * -sort.dir);
+    return list.slice().sort((a, b) => ((a.stats[sortKey]?.allowed ?? 0) - (b.stats[sortKey]?.allowed ?? 0)) * sort.dir);
+  }, [rows, sortKey, sort.dir, onlyNext, playing, w]);
+
+  if (error) return <Empty title="Couldn't load the NHL" body={error.message} />;
+  if (loading || !w) return <div className="space-y-3 p-4"><Skeleton className="h-10" /><Skeleton className="h-96" /></div>;
+  const n = rows.length;
+  const posLabel = POSITIONS.find((p) => p.key === pos)!;
+  const head = (key: string, text: string) => (
+    <th key={key} className="px-1.5 py-2.5 text-right font-normal whitespace-nowrap">
+      <button onClick={() => setSort({ key, dir: sortKey === key ? (-sort.dir as 1 | -1) : -1 })} className={cn("inline-flex items-center gap-0.5", sortKey === key ? "text-ink" : "hover:text-ink-2")}>
+        {text}{sortKey === key && (sort.dir === -1 ? <ArrowDown size={11} /> : <ArrowUp size={11} />)}
+      </button>
+    </th>
+  );
+
+  return (
+    <div className="mx-auto max-w-6xl">
+      <header className="px-4 pt-6 pb-3">
+        <h1 className="text-3xl text-ink">Defence vs position</h1>
+        <p className="mt-1.5 max-w-2xl text-sm text-ink-3">
+          {pos === "T" ? "What each team gives up as a team per game: goals, shots on goal, hits and blocks by the opponent, power-play goals and the opponent's penalty minutes."
+            : pos === "G" ? "What opposing goalies do against each team per game: saves made and goals let in."
+            : `What each team allows opposing ${posLabel.plural} per game, added up across every one who dressed.`}{" "}
+          Rank 1 allows the least. Green is soft, red is tough. Tap a column to sort.
+        </p>
+      </header>
+      <div className="flex flex-wrap items-center gap-2 px-4 pb-4">
+        <Segmented size="sm" value={pos} onChange={setPos} options={POSITIONS.map((p) => ({ value: p.key, label: p.label }))} />
+        <Segmented size="sm" value={win} onChange={setWin} options={[{ value: "szn", label: "Season" }, { value: "10", label: "L10" }, { value: "5", label: "L5" }]} />
+        <button onClick={() => setOnlyNext(!onlyNext)} aria-pressed={onlyNext} className={cn("h-8 rounded-[6px] border px-2.5 text-xs", onlyNext ? "border-accent text-accent" : "border-line-2 text-ink-2 hover:text-ink")}>Playing soon</button>
+      </div>
+      {!n ? <Empty title="Not enough games yet" /> : (
+        <>
+          <div className="overflow-x-auto border-t border-line">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-line text-[11px] text-ink-3">
+                  <th className="sticky left-0 z-10 bg-bg py-2.5 pr-2 pl-4 text-left font-normal">
+                    <button onClick={() => setSort({ key: "team", dir: sortKey === "team" ? (-sort.dir as 1 | -1) : -1 })} className={sortKey === "team" ? "text-ink" : ""}>TEAM</button>
+                  </th>
+                  <th className="px-1.5 text-left font-normal">Next</th>
+                  <th className="px-1.5 text-right font-normal">GP</th>
+                  {stats.map((s) => head(s.key, SHORT[s.key]))}
+                </tr>
+              </thead>
+              <tbody>
+                {sorted.map((r) => {
+                  const nx = playing.get(r.team);
+                  return (
+                    <tr key={r.team} className="border-b border-line hover:bg-card">
+                      <td className="sticky left-0 z-10 bg-bg py-1.5 pr-2 pl-4">
+                        <span className="flex items-center gap-2"><Crest w={w} id={r.team} size={22} /><span className="max-w-[110px] truncate text-sm text-ink sm:max-w-none">{nick(w, r.team)}</span></span>
+                      </td>
+                      <td className="px-1.5">{nx ? <Link to={`/nhl/match/${nx.fid}`} className="inline-flex items-center gap-1 text-ink-3 hover:text-ink"><Crest w={w} id={nx.opp} size={16} />{w.teams.get(nx.opp)?.abbr}</Link> : <span className="text-ink-3">-</span>}</td>
+                      <td className="px-1.5 text-right text-ink-3"><Num>{String(r.games)}</Num></td>
+                      {stats.map((s) => {
+                        const c = r.stats[s.key];
+                        return (
+                          <td key={s.key} className="px-1 py-1 text-right">
+                            <span className="block rounded-[4px] px-1.5 py-1 text-ink" style={c ? heatN(c.rank, n) : undefined} title={c ? `${ordinal(c.rank)} of ${n}` : ""}>
+                              <Num>{c ? c.allowed.toFixed(c.allowed < 10 ? 2 : 1) : "-"}</Num>
+                            </span>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="px-4 pt-2 pb-6 text-xs text-ink-3">
+            G goals, A assists, P points, SOG shots on goal, HIT hits, BLK blocked shots, PPP power-play points, FOW faceoffs won, PPG power-play goals, PIM penalty minutes, SV saves, GA goals against, all by the opponents. Wingers are left and right wings together. Regular season only.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}

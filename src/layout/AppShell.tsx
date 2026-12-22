@@ -26,6 +26,13 @@ const SOCCER_NAV = [
   { to: "/soccer/live", label: "Live", icon: Radio },
   { to: "/soccer/dvp", label: "DvP", icon: Shield },
 ];
+const NHL_NAV = [
+  { to: "/", label: "Home", icon: House, end: true },
+  { to: "/props", label: "Edges", icon: LayoutList },
+  { to: "/nhl/dvp", label: "DvP", icon: Shield },
+];
+/** Sports with their own pages; the rest use the NBA layout. */
+const OWN_NAV: Partial<Record<string, typeof SOCCER_NAV>> = { soccer: SOCCER_NAV, nhl: NHL_NAV };
 
 export function ThemeToggle({ className }: { className?: string }) {
   const theme = useSettings((s) => s.theme);
@@ -81,8 +88,8 @@ export function AppShell() {
   // A shared link to a sport's page switches the header to that sport.
   const setSport = useSettings((s) => s.setSport);
   useEffect(() => {
-    const m = /^\/(soccer|nba)\//.exec(pathname);
-    if (m && m[1] !== sport) setSport(m[1] as "soccer" | "nba");
+    const m = /^\/(soccer|nba|nhl)\//.exec(pathname);
+    if (m && m[1] !== sport) setSport(m[1] as "soccer" | "nba" | "nhl");
   }, [pathname, sport, setSport]);
 
   return (
@@ -95,7 +102,7 @@ export function AppShell() {
               <NavLink to="/" aria-label="ballR home"><Logo /></NavLink>
             </div>
             <nav className="hidden items-center gap-1 md:flex">
-              {(sport === "soccer" ? SOCCER_NAV : [...NAV.slice(0, 2), ...(sport === "nba" ? [{ to: `/${sport}/dvp`, label: "DvP", icon: Shield, end: false }] : []), ...NAV.slice(2)]).map((n) => (
+              {(OWN_NAV[sport] ?? [...NAV.slice(0, 2), ...(sport === "nba" ? [{ to: `/${sport}/dvp`, label: "DvP", icon: Shield, end: false }] : []), ...NAV.slice(2)]).map((n) => (
                 <NavLink
                   key={n.to}
                   to={n.to}
@@ -104,7 +111,7 @@ export function AppShell() {
                     cn("relative inline-flex h-9 items-center rounded-md px-3 text-sm transition-colors", isActive ? "bg-card-2 text-ink" : "text-ink-3 hover:text-ink")
                   }
                 >
-                  {sport === "soccer" && n.to === "/props" ? "Edges" : n.label}
+                  {n.label}
                   {n.to === "/slip" && <SlipCount className="-top-1 -right-1" />}
                 </NavLink>
               ))}
@@ -131,8 +138,8 @@ export function AppShell() {
       </main>
 
       <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg/95 backdrop-blur-md md:hidden" aria-label="Main">
-        <div className={cn("grid h-16", sport === "soccer" ? "grid-cols-4" : "grid-cols-5")}>
-          {(sport === "soccer" ? SOCCER_NAV : NAV).map((n) => (
+        <div className={cn("grid h-16", { 3: "grid-cols-3", 4: "grid-cols-4", 5: "grid-cols-5" }[(OWN_NAV[sport] ?? NAV).length])}>
+          {(OWN_NAV[sport] ?? NAV).map((n) => (
             <NavLink key={n.to} to={n.to} end={n.end} className="flex flex-col items-center justify-center gap-1">
               {({ isActive }) => (
                 <>
@@ -140,7 +147,7 @@ export function AppShell() {
                     <n.icon size={20} strokeWidth={isActive ? 2.2 : 1.8} className={isActive ? "text-ink" : "text-ink-3"} />
                     {n.to === "/slip" && <SlipCount className="-top-1.5 -right-2.5" />}
                   </span>
-                  <span className={cn("text-[10px]", isActive ? "text-ink" : "text-ink-3")}>{sport === "soccer" && n.to === "/props" ? "Edges" : n.label}</span>
+                  <span className={cn("text-[10px]", isActive ? "text-ink" : "text-ink-3")}>{n.label}</span>
                 </>
               )}
             </NavLink>

@@ -15,14 +15,21 @@ import { SoccerPlayer } from "./features/soccer/SoccerPlayer";
 import { SoccerEdges } from "./features/soccer/SoccerEdges";
 import { SoccerDvp } from "./features/soccer/SoccerDvp";
 import { SoccerLive } from "./features/soccer/SoccerLive";
+import { NhlHome } from "./features/nhl/NhlHome";
+import { NhlMatch } from "./features/nhl/NhlMatch";
+import { NhlPlayer } from "./features/nhl/NhlPlayer";
+import { NhlEdges } from "./features/nhl/NhlEdges";
+import { NhlDvp } from "./features/nhl/NhlDvp";
 import { useSettings } from "./store/settings";
 
 /** Home and Props follow the sport picked in the header. */
 function SportHome() {
-  return useSettings((s) => s.sport) === "soccer" ? <SoccerHome /> : <Home />;
+  const sport = useSettings((s) => s.sport);
+  return sport === "soccer" ? <SoccerHome /> : sport === "nhl" ? <NhlHome /> : <Home />;
 }
 function SportProps() {
-  return useSettings((s) => s.sport) === "soccer" ? <SoccerEdges /> : <PropsFeed />;
+  const sport = useSettings((s) => s.sport);
+  return sport === "soccer" ? <SoccerEdges /> : sport === "nhl" ? <NhlEdges /> : <PropsFeed />;
 }
 
 // Embedded hosts (such as a sandboxed preview frame) use in-memory routing; the web build uses the URL hash.
@@ -37,6 +44,9 @@ export default function App() {
           <Route path="props" element={<SportProps />} />
           <Route path="soccer/match/:id" element={<MatchPage />} />
           <Route path="soccer/player/:id" element={<SoccerPlayer />} />
+          <Route path="nhl/match/:id" element={<NhlMatch />} />
+          <Route path="nhl/player/:id" element={<NhlPlayer />} />
+          <Route path="nhl/dvp" element={<NhlDvp />} />
           <Route path=":sport/player/:slug" element={<PlayerPage />} />
           <Route path="player/:id" element={<LegacyPlayerRedirect />} />
           <Route path="soccer/dvp" element={<SoccerDvp />} />
