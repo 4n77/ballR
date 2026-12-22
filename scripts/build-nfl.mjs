@@ -208,9 +208,20 @@ const flagsOf = new Map(ftn.map((r) => [`${r.nflverse_game_id}|${r.nflverse_play
   | (T(r.is_qb_out_of_pocket) ? 32 : 0) | (T(r.is_contested_ball) ? 64 : 0) | (T(r.is_catchable_ball) ? 128 : 0) | (T(r.is_drop) ? 256 : 0)
   | (T(r.is_created_reception) ? 512 : 0) | (Number(r.n_defense_box) >= 7 ? 1024 : 0)]));
 const targets = [], carries = [];
+// First quarter and first half, per game and player: [Q1 rec, Q1 rec yds, Q1 rush yds, Q1 pass yds, then the same for 1H].
+const periods = {};
+const per = (gi, pid) => ((periods[gi] ??= {})[pid] ??= [0, 0, 0, 0, 0, 0, 0, 0]);
+const addPer = (gi, pid, q, i, x) => { if (!pid || pid === "NA" || !(q <= 2)) return; const p = per(gi, pid); if (q === 1) p[i] += x; p[i + 4] += x; };
 for (const r of pbp) {
   const gi = gameIx.get(r.game_id);
   if (gi == null || r.two_point_attempt === "1" || r.season_type === "PRE") continue;
+  const q = Number(r.qtr);
+  if (gi != null) periods[gi] ??= {};
+  if (r.play_type === "pass" && r.complete_pass === "1") {
+    addPer(gi, r.receiver_player_id, q, 0, 1);
+    addPer(gi, r.receiver_player_id, q, 1, n0(r.receiving_yards));
+    addPer(gi, r.passer_player_id, q, 3, n0(r.passing_yards));
+  } else if (r.play_type === "run") addPer(gi, r.rusher_player_id, q, 2, n0(r.rushing_yards));
   const yl = num(r.yardline_100);
   if (r.play_type === "pass" && r.receiver_player_id && r.receiver_player_id !== "NA") {
     const rd = readOf.get(`${r.game_id}|${r.play_id}`);
@@ -223,7 +234,7 @@ for (const r of pbp) {
 }
 console.log("targets", targets.length, "carries", carries.length, "charted", ftn.length);
 
-const out = { v: 1, generatedAt: new Date().toISOString(), source: "nflverse", season: SEASON, teams, players, games, rowKeys: KEYS, rows, injuries: inj, injWeeks, targets, carries };
+const out = { v: 1, generatedAt: new Date().toISOString(), source: "nflverse", season: SEASON, teams, players, games, rowKeys: KEYS, rows, injuries: inj, injWeeks, targets, carries, periods };
 mkdirSync("public/data", { recursive: true });
 const json = JSON.stringify(out);
 writeFileSync("public/data/nfl.json", json);

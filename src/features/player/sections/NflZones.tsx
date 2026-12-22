@@ -1,82 +1,153 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Card, Num, Segmented, SectionHeader, Skeleton } from "@/components/ui";
-import { useAsync } from "@/data/hooks";
+import { useAdapter, useAsync } from "@/data/hooks";
+import { surname } from "@/features/common/StatWeb";
 import { RankChip } from "@/features/common/NextCard";
-import { ordinal } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { useView } from "../view";
 
 const snapshot = () => import("@/data/adapters/nfl/snapshot");
-const DEPTHS = ["Deep 20+", "Intermediate 10-19", "Short 0-9", "Behind the line"];
-const DIRS = ["Left", "Middle", "Right"];
+const DEPTHS = ["Deep", "Intermediate", "Short", "Behind LOS"];
+const DEPTH_SHORT = ["Deep", "Mid", "Short", "Behind"];
+const DEPTH_SUB = ["20+ yds", "10-19 yds", "0-9 yds", "screens, flats"];
+const DIRS = ["Outside L", "Middle", "Outside R"];
+/** Share of the field's height for each band, deep at the top. */
+const BAND = [30, 25, 27, 18];
+const WINDOWS = [{ value: "3", label: "L3" }, { value: "5", label: "L5" }, { value: "10", label: "L10" }, { value: "all", label: "Season" }];
+const TURF = "repeating-linear-gradient(to bottom, #1f4a2c 0 24px, #1b4227 24px 48px)";
 
 /**
- * Where his targets go, on a field split by depth and side, with tonight's defence ranked for
- * targets it allows to his position in each zone (rank 1 allows the fewest).
+ * Where his targets land on the field, by depth past the line of scrimmage and side, next to a second
+ * field for tonight's defence: what it gives up to his position in each zone, ranked against the league.
  */
 export function NflZonesSection() {
   const v = useView();
+  const adapter = useAdapter();
   const opp = v.data.opponent;
   const pos = v.data.player.position;
+  const posName = adapter.positionNames[pos] ?? `${pos}s`;
+  const last = surname(v.data.player.name);
   const [win, setWin] = useState("all");
-  const [view, setView] = useState<"him" | "def">("him");
-  const z = useAsync(() => snapshot().then((m) => m.getTargetZones(v.data.player.id, opp.id, win === "all" ? null : 6)), [v.data.player.id, opp.id, win]);
+  const z = useAsync(() => snapshot().then((m) => m.getTargetZones(v.data.player.id, opp.id, win === "all" ? null : Number(win))), [v.data.player.id, opp.id, win]);
   if (z.data === null || (z.data && z.data.total < 5 && win === "all")) return null;
   const cells = z.data?.cells ?? [];
-  const best = cells.slice().sort((a, b) => b.share - a.share)[0];
   const n = z.data?.teams ?? 32;
+  const hot = cells.slice().sort((a, b) => b.share - a.share)[0];
+  // Best fit: where he lives and they leak. Weight his share by how soft the zone is.
+  const fit = cells.filter((c) => c.n >= 2).sort((a, b) => b.share * (b.rank / n) - a.share * (a.rank / n))[0];
+  const soft = cells.slice().sort((a, b) => b.rank - a.rank)[0];
   const maxShare = Math.max(0.01, ...cells.map((c) => c.share));
+  const name = (c: { depth: number; dir: number }) => `${DEPTHS[c.depth].toLowerCase()} ${DIRS[c.dir].toLowerCase()}`;
   return (
     <Card>
       <SectionHeader
-        title="Target zones"
-        sub={`His targets by depth and side of the field, and what ${opp.abbr} allows to ${pos}s there.`}
-        right={<Segmented size="sm" value={win} onChange={setWin} options={[{ value: "6", label: "L6" }, { value: "all", label: "Season" }]} />}
+        title="Target map"
+        sub={`Where ${last} gets targeted, by air yards past the line and side of the field, and what ${opp.abbr} gives up to ${posName} in each zone.`}
+        right={<Segmented size="sm" value={win} onChange={setWin} options={WINDOWS} />}
       />
-      <div className="px-4 pb-2">
-        <Segmented size="sm" value={view} onChange={(x) => setView(x as "him" | "def")} options={[{ value: "him", label: "His targets" }, { value: "def", label: `${opp.abbr} defence` }]} />
-      </div>
-      {!z.data ? <Skeleton className="mx-4 mb-4 h-64" /> : (
-        <div className="px-4 pb-3">
-          <div className="mx-auto max-w-xl">
-            <div className="mb-1 grid grid-cols-[72px_repeat(3,minmax(0,1fr))] gap-1 text-center text-[10px] text-ink-3">
-              <span />{DIRS.map((d) => <span key={d}>{d}</span>)}
-            </div>
-            {DEPTHS.map((label, dp) => (
-              <div key={label}>
-                {dp === 3 && <div className="my-1 ml-[76px] border-t-2 border-dashed border-ink-3" title="Line of scrimmage" />}
-                <div className="mb-1 grid grid-cols-[72px_repeat(3,minmax(0,1fr))] gap-1">
-                  <span className="flex items-center text-[10px] leading-tight text-ink-3">{label}</span>
-                  {DIRS.map((_, dir) => {
-                    const c = cells[dp * 3 + dir];
-                    const r30 = (c.rank * 30) / n;
-                    const heat = view === "him" ? c.share / maxShare : r30 / 30;
-                    return (
-                      <div key={dir}
-                        title={`${label}, ${DIRS[dir].toLowerCase()}: ${c.n} targets, ${Math.round(c.catch * 100)}% caught, ${c.ypt.toFixed(1)} yards a target. ${opp.abbr} allows ${c.allowed.toFixed(2)} a game to ${pos}s here, ${ordinal(c.rank)} fewest of ${n}.`}
-                        className="relative flex h-16 flex-col items-center justify-center gap-1 overflow-hidden rounded-md border border-line bg-card-2">
-                        <span aria-hidden className="absolute inset-0" style={{ background: view === "him" ? "var(--accent)" : r30 >= 19 ? "var(--pos)" : r30 <= 11 ? "var(--neg)" : "var(--text-3)", opacity: 0.08 + heat * (view === "him" ? 0.5 : 0.35) }} />
-                        <Num className={cn("relative text-base leading-none", c.n ? "text-ink" : "text-ink-3")}>{`${Math.round(c.share * 100)}%`}</Num>
-                        <span className="relative flex items-center gap-1 text-[10px] text-ink-3">
-                          <Num>{`${c.n} tgt`}</Num>
-                          <RankChip rank={c.rank} n={n} />
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
+      {!z.data ? <Skeleton className="mx-4 mb-4 h-72" /> : (
+        <div className="px-4 pb-4">
+          <div className="mb-3 grid grid-cols-3 gap-2">
+            <Tile k="His hot zone" v={hot?.n ? name(hot) : "-"} sub={hot?.n ? `${Math.round(hot.share * 100)}% of targets, ${hot.ypt.toFixed(1)} yds a target` : "No targets"} tone="text-accent" />
+            <Tile k={`${opp.abbr} softest zone`} v={soft ? name(soft) : "-"} sub={soft ? `${soft.allowed.toFixed(1)} tgts a game to ${pos}s, #${soft.rank} of ${n}` : ""} tone="text-yellow" />
+            <Tile k="Best fit" v={fit ? name(fit) : "-"} sub={fit ? `He sees ${Math.round(fit.share * 100)}%, ${opp.abbr} ranks #${fit.rank} of ${n}` : "Not enough targets"} tone={fit && fit.rank * 30 / n >= 19 ? "text-pos" : "text-ink"} />
           </div>
-          <p className="mt-2 text-xs text-ink-2">
-            {best && best.n ? <>Most of his targets: <span className="text-ink">{DEPTHS[best.depth].toLowerCase()}, {DIRS[best.dir].toLowerCase()}</span>, <Num className="text-ink">{`${Math.round(best.share * 100)}%`}</Num>. {opp.abbr} allows <Num className="text-ink">{best.allowed.toFixed(2)}</Num> targets a game to {pos}s there, <span className={best.rank * 30 / n >= 19 ? "text-pos" : best.rank * 30 / n <= 11 ? "text-neg" : "text-ink"}>{ordinal(best.rank)} fewest of {n}</span>.</> : "No targets in this window."}
-          </p>
-          <p className="mt-1 text-[10px] text-ink-3">
-            From play by play: <Num>{String(z.data.total)}</Num> targets in <Num>{String(z.data.games)}</Num> games. Depth is air yards past the line. Left and right are from the offence's side. Chips rank {opp.abbr} for targets allowed to {pos}s in each zone: #1 allows the fewest, green the most.
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            <Field
+              title={`${last}'s targets`} badge={`${z.data.total} tgts · ${z.data.games} gms`}
+              cells={cells}
+              heat={(c) => ({ colour: "190,242,100", a: 0.08 + (c.share / maxShare) * 0.55 })}
+              main={(c) => `${Math.round(c.share * 100)}%`}
+              sub={(c) => (c.n ? [`${c.n} tgt`, `${Math.round(c.catch * 100)}% caught · ${c.ypt.toFixed(1)} Y/T`] : ["no targets"])}
+              tip={(c) => `${name(c)}: ${c.n} targets, ${Math.round(c.catch * 100)}% caught, ${c.ypt.toFixed(1)} yards a target`}
+            />
+            <Field
+              title={`${opp.abbr} defence v ${posName}`} badge={`${z.data.dTotal} tgts · ${z.data.dGames} gms`}
+              cells={cells}
+              heat={(c) => { const r = (c.rank * 30) / n; return r >= 19 ? { colour: "52,211,153", a: 0.12 + ((r - 19) / 11) * 0.45 } : r <= 11 ? { colour: "248,113,113", a: 0.12 + ((11 - r) / 11) * 0.4 } : { colour: "255,255,255", a: 0.04 }; }}
+              main={(c) => c.allowed.toFixed(1)}
+              sub={(c) => { const vs = c.lgAllowed ? c.allowed / c.lgAllowed - 1 : 0; return [`${vs > 0 ? "+" : ""}${Math.round(vs * 100)}% v avg`, `${Math.round(c.dCatch * 100)}% caught · ${c.dYpt.toFixed(1)} Y/T`]; }}
+              chip={(c) => <RankChip rank={c.rank} n={n} />}
+              tip={(c) => `${name(c)}: ${opp.abbr} allows ${c.allowed.toFixed(2)} targets a game to ${posName} (league ${c.lgAllowed.toFixed(2)}), ${Math.round(c.dCatch * 100)}% caught, ${c.dYpt.toFixed(1)} yards a target. #${c.rank} of ${n}, #1 allows the fewest.`}
+            />
+          </div>
+          <p className="mt-2 text-[10px] leading-snug text-ink-3">
+            From play-by-play. Depth is air yards at the catch point past the line of scrimmage; sides are from the offence's view. Left: share of his targets per zone, with catch rate and yards a target. Right: targets a game {opp.abbr} allows to {posName} per zone over {win === "all" ? "the season" : `its last ${win} games`}, against the league average. Chips: #1 allows the fewest, green the most.
           </p>
         </div>
       )}
     </Card>
+  );
+}
+
+function Tile({ k, v, sub, tone }: { k: string; v: string; sub: string; tone: string }) {
+  return (
+    <div className="min-w-0 rounded-lg border border-line bg-card-2 px-2 py-1.5 sm:px-3 sm:py-2">
+      <div className="truncate text-[9px] tracking-wide text-ink-3 uppercase sm:text-[10px]">{k}</div>
+      <div className={cn("text-xs capitalize sm:text-sm", tone)}>{v}</div>
+      <div className="hidden text-[11px] text-ink-3 sm:block"><Num>{sub}</Num></div>
+    </div>
+  );
+}
+
+type Cell = import("@/data/adapters/nfl/snapshot").ZoneCell;
+
+/** A strip of football field: turf, sidelines, hash marks, yard markers and the line of scrimmage, with a zone grid on top. */
+function Field({ title, badge, cells, heat, main, sub, chip, tip }: {
+  title: string; badge: string; cells: Cell[];
+  heat: (c: Cell) => { colour: string; a: number };
+  main: (c: Cell) => string; sub: (c: Cell) => string[]; chip?: (c: Cell) => ReactNode; tip: (c: Cell) => string;
+}) {
+  return (
+    <div className="overflow-hidden rounded-lg border border-line">
+      <div className="flex items-center justify-between gap-2 border-b border-line bg-card-2 px-3 py-1.5">
+        <span className="truncate text-xs text-ink">{title}</span>
+        <Num className="shrink-0 text-[10px] text-ink-3">{badge}</Num>
+      </div>
+      <div className="relative flex h-[330px] sm:h-[380px]" style={{ background: TURF }}>
+        {/* Yard markers down the left. */}
+        <div className="relative w-12 shrink-0 border-r-2 border-white/70 sm:w-16">
+          {DEPTHS.map((d, i) => {
+            const top = BAND.slice(0, i).reduce((a, b) => a + b, 0);
+            return (
+              <div key={d} className="absolute inset-x-0 flex flex-col justify-center px-1 text-white/80" style={{ top: `${top}%`, height: `${BAND[i]}%` }}>
+                <span className="text-[10px] leading-tight uppercase"><span className="sm:hidden">{DEPTH_SHORT[i]}</span><span className="hidden sm:inline">{d === "Intermediate" ? "Inter-mediate" : d}</span></span>
+                <span className="text-[9px] leading-tight text-white/50">{DEPTH_SUB[i]}</span>
+              </div>
+            );
+          })}
+        </div>
+        <div className="relative min-w-0 flex-1 border-r-2 border-white/70">
+          {/* Yard lines every band, hash marks between the thirds, the line of scrimmage in blue. */}
+          {[1, 2].map((k) => (
+            <div key={k} aria-hidden className="absolute inset-y-0 w-px" style={{ left: `${(k * 100) / 3}%`, background: "repeating-linear-gradient(to bottom, rgba(255,255,255,.55) 0 2px, transparent 2px 12px)" }} />
+          ))}
+          {cells.length > 0 && DEPTHS.map((d, dp) => {
+            const top = BAND.slice(0, dp).reduce((a, b) => a + b, 0);
+            return (
+              <div key={d} className="absolute inset-x-0 grid grid-cols-3" style={{ top: `${top}%`, height: `${BAND[dp]}%` }}>
+                {dp > 0 && <div aria-hidden className={cn("absolute inset-x-0 top-0", dp === 3 ? "h-[3px] bg-sky-400" : "h-px bg-white/45")} />}
+                {[0, 1, 2].map((dir) => {
+                  const c = cells[dp * 3 + dir];
+                  const h = heat(c);
+                  return (
+                    <div key={dir} title={tip(c)} className="relative m-1 flex flex-col items-center justify-center gap-0.5 rounded-md text-center" style={{ background: `rgba(${h.colour},${h.a})`, boxShadow: "inset 0 0 0 1px rgba(255,255,255,.12)" }}>
+                      <Num className="text-base leading-none text-white drop-shadow">{main(c)}</Num>
+                      {chip?.(c)}
+                      {sub(c).map((t, k) => <span key={k} className={cn("px-1 text-[9px] leading-tight text-white/75", k > 0 && "hidden sm:block")}><Num>{t}</Num></span>)}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })}
+          <span aria-hidden className="absolute right-1 rounded bg-sky-400/90 px-1 text-[8px] leading-3 text-black" style={{ top: `calc(${BAND[0] + BAND[1] + BAND[2]}% - 6px)` }}>LOS</span>
+        </div>
+      </div>
+      <div className="grid grid-cols-[48px_repeat(3,minmax(0,1fr))] bg-card-2 sm:grid-cols-[64px_repeat(3,minmax(0,1fr))] text-center text-[10px] text-ink-3">
+        <span />{DIRS.map((d) => <span key={d} className="py-1">{d}</span>)}
+      </div>
+    </div>
   );
 }
 
@@ -93,7 +164,7 @@ export function NflPassTypesSection() {
   const qb = pos === "QB";
   const [win, setWin] = useState("all");
   const [sort, setSort] = useState<"share" | "edge">("share");
-  const d = useAsync(() => snapshot().then((m) => m.getPassTypes(v.data.player.id, opp.id, win === "all" ? null : 6)), [v.data.player.id, opp.id, win]);
+  const d = useAsync(() => snapshot().then((m) => m.getPassTypes(v.data.player.id, opp.id, win === "all" ? null : Number(win))), [v.data.player.id, opp.id, win]);
   if (d.data === null) return null;
   const n = d.data?.teams ?? 32;
   const rows = (d.data?.rows ?? []).slice().sort((a, b) => (sort === "share" ? b.share - a.share : (b.share - b.lgShare) - (a.share - a.lgShare)));
@@ -104,7 +175,7 @@ export function NflPassTypesSection() {
       <SectionHeader
         title={qb ? "Pass types" : "Target types"}
         sub={`His ${noun} by kind of throw against the league for ${pos}s, and what ${opp.abbr} gives up of each.`}
-        right={<Segmented size="sm" value={win} onChange={setWin} options={[{ value: "6", label: "L6" }, { value: "all", label: "Season" }]} />}
+        right={<Segmented size="sm" value={win} onChange={setWin} options={WINDOWS} />}
       />
       <div className="flex items-center gap-2 px-4 pb-2">
         <Segmented size="sm" value={sort} onChange={(x) => setSort(x as "share" | "edge")} options={[{ value: "share", label: "Most used" }, { value: "edge", label: "Above league" }]} />

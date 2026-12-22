@@ -25,12 +25,33 @@ export const NFL_MARKETS: MarketDef[] = [
   // Defenders. A half sack (shared) counts as recording one.
   { id: "dsk", label: "To Record a Sack", short: "Sack", kind: "yesno", primaryStat: "dsk", max: 0.5, value: (s) => (g(s, "dsk") > 0 ? 1 : 0) },
 ];
+/** First quarter and first half of the yardage and catch markets, from play-by-play. Player pages only. */
+function periodMarkets(): MarketDef[] {
+  const base: [string, string, string, string, string[], number][] = [
+    ["pyd", "Passing Yards", "Pass Yds", "pyd", ["pyd"], 500],
+    ["ryd", "Rushing Yards", "Rush Yds", "ryd", ["ryd"], 220],
+    ["rec", "Receptions", "Rec", "rec", ["rec"], 16],
+    ["recyd", "Receiving Yards", "Rec Yds", "recyd", ["recyd"], 220],
+    ["rry", "Rush+Rec Yards", "R+R Yds", "ryd", ["ryd", "recyd"], 260],
+    ["pry", "Pass+Rush Yards", "P+R Yds", "pyd", ["pyd", "ryd"], 550],
+  ];
+  return base.flatMap(([id, label, short, primaryStat, keys, max]) => (["q1", "h1"] as const).map((p): MarketDef => ({
+    id: `${p}${id}`, label: `${p === "q1" ? "1st Quarter" : "1st Half"} ${label}`, short: `${p === "q1" ? "Q1" : "1H"} ${short}`, kind: "ou",
+    primaryStat, max: Math.ceil(max * (p === "q1" ? 0.4 : 0.65)) + 0.5, noValue: true, cardOnly: true, parent: id, period: p, needs: "q1rec",
+    value: (s) => keys.reduce((a, k) => a + g(s, `${p}${k}`), 0),
+  })));
+}
+
 /** Defensive groups: only the sack market applies. */
 export const NFL_DEF = new Set(["DL", "LB"]);
+NFL_MARKETS.push(...periodMarkets());
 export const NFL_MARKET_MAP = Object.fromEntries(NFL_MARKETS.map((m) => [m.id, m]));
 
 /** Which markets suit each position, given his averages. */
 export function nflEligible(marketId: string, pos: string, s: StatLine): boolean {
+  // A quarter or half goes with its full-game market.
+  const base = marketId.replace(/^(q1|h1)/, "");
+  if (base !== marketId) return nflEligible(base, pos, s);
   const qb = pos === "QB";
   if (NFL_DEF.has(pos)) return marketId === "dsk" && (s.dsk >= 0.12 || s.qbh >= 0.5);
   switch (marketId) {

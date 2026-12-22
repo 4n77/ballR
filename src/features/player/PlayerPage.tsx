@@ -186,9 +186,11 @@ function Report({ data }: { data: PlayerDetail }) {
 
   const view: PlayerView = useMemo(() => {
     const ctx = { tonightOpp: opponent.id, oppRank };
-    const { pool, games } = applyFilter(market.needs ? data.games.filter((g) => g.stats[market.needs!] != null) : data.games, filter, ctx);
+    // A quarter or half market only counts games that play-by-play covers.
+    const mdata = market.needs ? { ...data, games: data.games.filter((g) => g.stats[market.needs!] != null) } : data;
+    const { pool, games } = applyFilter(mdata.games, filter, ctx);
     return {
-      ...ctx, data, market, prop, line, defaultLine, filter, pool, games, teams, players, statLabel,
+      ...ctx, data: mdata, market, prop, line, defaultLine, filter, pool, games, teams, players, statLabel,
       setLine: (n) => {
         const c = clampLine(n, market.max);
         setLive({ market: market.id, line: c });
@@ -304,7 +306,7 @@ function Report({ data }: { data: PlayerDetail }) {
               {t.value === "log" && <Card><GameLogSection /></Card>}
               {t.value === "teammates" && <Card><TeammatesSection /></Card>}
               {t.value === "shooting" && <ShootingSection data={data} />}
-              {t.value === "defense" && <><LikelyDefendersSection /><DefenseSection data={data} market={market} /></>}
+              {t.value === "defense" && <><LikelyDefendersSection /><DefenseSection data={data} market={market} />{adapter.sport === "nfl" && !["QB", "DL", "LB"].includes(player.position) && <NflZonesSection />}</>}
               {t.value === "similar" && <SimilarSection data={data} market={market} />}
               {t.value === "injuries" && <InjuriesSection data={data} />}
               {t.value === "odds" && <OddsSection data={data} prop={prop} market={market} />}

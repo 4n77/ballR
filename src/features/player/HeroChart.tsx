@@ -16,6 +16,7 @@ import { nflVenues } from "@/data/adapters/nfl/snapshot";
 import { useFavourites, pickKey } from "@/store/favourites";
 import { useUi } from "@/store/ui";
 import { RANGES, activeChips, applyFilter, summarise, type GameRecord, type RestKey } from "@/stats/engine";
+import type { MarketDef } from "@/data/types";
 import { BarChart, SideToggle, STEP_PX } from "./BarChart";
 import { useView } from "./view";
 import { PlayerGameSheet } from "./GameSheet";
@@ -198,7 +199,7 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
                 aria-label="Show opponents' defence on the chart"
                 className={cn("inline-flex h-8 items-center gap-1 rounded-[6px] border px-2 text-xs transition-colors", prefs.def ? "border-yellow bg-yellow-soft text-yellow" : "border-line-2 text-ink-2 hover:text-ink")}
               >
-                <Shield size={13} /> {!(prefs.def && (table.data?.length ?? 0) > 1) && <span className="hidden max-w-40 truncate min-[400px]:inline">{prefs.def && metric ? metric.label : `${market.short} allowed`}</span>}
+                <Shield size={13} /> {!(prefs.def && (table.data?.length ?? 0) > 1) && <span className="hidden max-w-40 truncate min-[400px]:inline">{prefs.def && metric ? metric.label : `${market.short.replace(/^(Q1|1H) /, "")} allowed`}</span>}
               </button>
             )}
             {!yes && prefs.type !== "dist" && prefs.def && (table.data?.length ?? 0) > 1 && (
@@ -331,7 +332,7 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
               bars={chronological.map((g) => {
                 const val = market.value(g.stats);
                 return {
-                  key: g.id, value: val, date: g.date, opp: v.teams[g.opp], home: g.home, outline: g.opp === v.data.opponent.id, ...ghostFor(market.id, g),
+                  key: g.id, value: val, date: g.date, opp: v.teams[g.opp], home: g.home, outline: g.opp === v.data.opponent.id, ...ghostFor(market, g, adapter.markets),
                   title: `${shortDate(g.date, tz)} ${g.home ? "v" : "@"} ${v.teams[g.opp]?.abbr ?? ""}: ${val} ${market.short} in ${g.minutes}${ui.min.unit}${ui.min.unit === "%" ? " of snaps" : ""}${market.id === "rec" ? ` on ${g.stats.tgt ?? 0} targets` : market.id === "cmp" ? ` on ${g.stats.att ?? 0} attempts` : market.id === "dsk" ? `: ${g.stats.dsk ?? 0} sacks, ${g.stats.qbh ?? 0} QB hits` : ""}`,
                 };
               })}
@@ -539,7 +540,11 @@ function LineStepper() {
 }
 
 /** NFL: the chances behind the count, drawn as a grey bar: targets behind receptions, attempts behind completions. */
-function ghostFor(marketId: string, g: GameRecord): { ghost?: number; ghostLabel?: string } {
+function ghostFor(market: MarketDef, g: GameRecord, all: MarketDef[]): { ghost?: number; ghostLabel?: string } {
+  const marketId = market.id;
+  // A quarter or half: the full game behind it, greyed out.
+  const parent = market.parent ? all.find((m) => m.id === market.parent) : undefined;
+  if (parent) return { ghost: Math.round(parent.value(g.stats) * 10) / 10, ghostLabel: "game" };
   if (marketId === "rec") return { ghost: g.stats.tgt ?? 0, ghostLabel: "tgt" };
   if (marketId === "cmp") return { ghost: g.stats.att ?? 0, ghostLabel: "att" };
   return {};

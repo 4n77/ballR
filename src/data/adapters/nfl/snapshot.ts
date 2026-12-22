@@ -27,6 +27,8 @@ type RawGame = [
   string | null, string | null, number | null, number | null, number | null, number | null, number | null, number | null,
 ];
 interface Raw {
+  /** Per game index and player: [Q1 rec, rec yds, rush yds, pass yds, then the same for the first half]. */
+  periods?: Record<string, Record<string, number[]>>;
   v: number;
   generatedAt: string;
   source: string;
@@ -145,6 +147,12 @@ function build(raw: Raw): World {
     stats.min = (r[k.snap] as number | null) ?? Math.round(avg(snapsOf.get(pid) ?? [0]));
     stats.td = scrimmageTds(stats);
     stats.yds = stats.ryd + stats.recyd;
+    // First quarter and half, where play-by-play covers the game.
+    const per = raw.periods?.[String(gi)];
+    if (per) {
+      const q = per[pid] ?? [0, 0, 0, 0, 0, 0, 0, 0];
+      [stats.q1rec, stats.q1recyd, stats.q1ryd, stats.q1pyd, stats.h1rec, stats.h1recyd, stats.h1ryd, stats.h1pyd] = q;
+    }
     const row = { pid, team: r[2] as string, stats, starter: r[3] === 1 };
     if (!rowsByGame.has(gi)) rowsByGame.set(gi, []);
     rowsByGame.get(gi)!.push(row);
@@ -332,11 +340,13 @@ function buildProps(w: World): Prop[] {
       const implied = total != null && spread != null ? (total - spread) / 2 : null;
       const script = implied ? Math.max(0.85, Math.min(1.15, implied / pts(w, team))) : 1;
       for (const pl of activeRoster(w, team)) {
-        const log = w.logs[pl.id];
+        const log0 = w.logs[pl.id];
         const all = w.records[pl.id] ?? [];
-        const s = averages(log);
+        const s = averages(log0);
         for (const m of NFL_MARKETS) {
           if (!nflEligible(m.id, pl.position, s)) continue;
+          const log = m.needs ? log0.filter((g) => g.stats[m.needs!] != null) : log0;
+          if (m.needs && log.length < 3) continue;
           const vals = log.map((g) => m.value(g.stats));
           const yes = m.kind === "yesno";
           const l10 = avg(vals.slice(0, 10)), l5 = avg(vals.slice(0, 5)), szn = avg(vals);
@@ -370,7 +380,7 @@ function buildProps(w: World): Prop[] {
             const v = m.value(g.stats);
             return { value: v, hit: v > line, date: g.date, opp: w.teams[g.opponentId]?.abbr ?? "" };
           });
-          const h2hVals = all.filter((g) => g.opp === opp).map((g) => m.value(g.stats));
+          const h2hVals = all.filter((g) => g.opp === opp && (!m.needs || g.stats[m.needs] != null)).map((g) => m.value(g.stats));
           const sum = summarise(vals, line);
           props.push({
             id: `${game.id}:${pl.id}:${m.id}`, sport: "nfl", playerId: pl.id, gameId: game.id, marketId: m.id,
@@ -412,7 +422,7 @@ function world(): Promise<World> {
 
 export async function getSlate(): Promise<Slate> {
   const w = await world();
-  return { sport: "nfl", games: w.games, teams: w.teams, players: w.players, props: w.props, generatedAt: w.generatedAt, source: "nflverse", season: String(w.season) };
+  return { sport: "nfl", games: w.games, teams: w.teams, players: w.players, props: w.props.filter((p) => !NFL_MARKET_MAP[p.marketId]?.cardOnly), generatedAt: w.generatedAt, source: "nflverse", season: String(w.season) };
 }
 
 export async function resolvePlayer(slugOrId: string): Promise<string | null> {
@@ -946,46 +956,59 @@ export const ZONE_DIRS = ["Left", "Middle", "Right"] as const;
 /** 0 deep to 3 behind the line, matching ZONE_DEPTHS. */
 const depthOf = (ay: number | null) => (ay == null ? null : ay >= 20 ? 0 : ay >= 10 ? 1 : ay >= 0 ? 2 : 3);
 
-export interface ZoneCell { depth: number; dir: number; n: number; share: number; ypt: number; catch: number; allowed: number; rank: number }
+export interface ZoneCell {
+  depth: number; dir: number;
+  /** His targets here, their share of his total, yards a target and catch rate. */
+  n: number; share: number; ypt: number; catch: number;
+  /** Tonight's defence: targets a game it allows to his position here, its rank (1 = fewest), the league average,
+   *  the share of its targets to the position that land here, and the yards a target and catch rate it allows. */
+  allowed: number; rank: number; lgAllowed: number; dShare: number; dYpt: number; dCatch: number;
+}
 /**
  * Where his targets go, by depth and side of the field, and what tonight's defence allows to his position there.
- * Rank 1 allows the fewest targets a game in that zone (toughest).
+ * `last` counts his last N games and each defence's last N games alike. Rank 1 allows the fewest targets a game in that zone.
  */
-export async function getTargetZones(pid: string, oppId: string, last: number | null): Promise<{ total: number; games: number; teams: number; cells: ZoneCell[] } | null> {
+export async function getTargetZones(pid: string, oppId: string, last: number | null): Promise<{ total: number; games: number; teams: number; dTotal: number; dGames: number; cells: ZoneCell[] } | null> {
   const w = await world();
   const all = w.raw.targets;
   if (!all?.length) return null;
   const pos = posKey(w, pid);
   const cur = (gi: number) => w.raw.games[gi]?.[1] === w.season;
+  const when = (gi: number) => w.raw.games[gi]?.[4] ?? 0;
+  const lastN = <T,>(ids: Iterable<T>, key: (x: T) => number) => new Set([...new Set(ids)].sort((a, b) => key(b) - key(a)).slice(0, last ?? 99));
   const mine = all.filter((t) => t[1] === pid && cur(t[0]) && t[5] != null && t[4] != null);
-  const order = [...new Set(mine.map((t) => t[0]))].sort((a, b) => w.raw.games[b][4] - w.raw.games[a][4]);
-  const keep = new Set(order.slice(0, last ?? 99));
+  const keep = lastN(mine.map((t) => t[0]), when);
   const list = mine.filter((t) => keep.has(t[0]));
-  // Each defence: targets to this position by zone, and the games it played.
-  const def: Record<string, { games: Set<number>; z: number[] }> = {};
+  // Each defence, over its own last N games: targets to this position by zone.
+  const games: Record<string, number[]> = {};
+  for (const t of all) if (cur(t[0])) (games[t[3]] ??= []).push(t[0]);
+  const window: Record<string, Set<number>> = Object.fromEntries(Object.entries(games).map(([d, g]) => [d, lastN(g, when)]));
+  const def: Record<string, Tgt[][]> = {};
   for (const t of all) {
-    if (!cur(t[0])) continue;
-    const d = (def[t[3]] ??= { games: new Set(), z: Array(12).fill(0) });
-    d.games.add(t[0]);
+    if (!cur(t[0]) || !window[t[3]]?.has(t[0])) continue;
     const dp = depthOf(t[4]);
     if (dp == null || t[5] == null || posKey(w, t[1]) !== pos) continue;
-    d.z[dp * 3 + t[5]]++;
+    ((def[t[3]] ??= Array.from({ length: 12 }, () => []))[dp * 3 + t[5]]).push(t);
   }
-  const teams = Object.keys(def).filter((t) => w.teams[t]);
-  const per = (t: string, i: number) => def[t].z[i] / Math.max(1, def[t].games.size);
+  const teams = Object.keys(games).filter((t) => w.teams[t]);
+  const per = (t: string, i: number) => (def[t]?.[i]?.length ?? 0) / Math.max(1, window[t]?.size ?? 1);
+  const dAll = (def[oppId] ?? []).flat();
   const cells: ZoneCell[] = [];
   for (let dp = 0; dp < 4; dp++) for (let dir = 0; dir < 3; dir++) {
     const i = dp * 3 + dir;
     const z = list.filter((t) => depthOf(t[4]) === dp && t[5] === dir);
-    const allowed = def[oppId] ? per(oppId, i) : 0;
+    const dz = def[oppId]?.[i] ?? [];
+    const allowed = per(oppId, i);
     const vals = teams.map((t) => per(t, i));
     cells.push({
       depth: dp, dir, n: z.length, share: list.length ? z.length / list.length : 0,
       ypt: z.length ? z.reduce((a, t) => a + t[7], 0) / z.length : 0, catch: z.length ? z.reduce((a, t) => a + t[6], 0) / z.length : 0,
-      allowed, rank: vals.filter((x) => x < allowed).length + 1,
+      allowed, rank: vals.filter((x) => x < allowed).length + 1, lgAllowed: vals.reduce((a, b) => a + b, 0) / Math.max(1, vals.length),
+      dShare: dAll.length ? dz.length / dAll.length : 0,
+      dYpt: dz.length ? dz.reduce((a, t) => a + t[7], 0) / dz.length : 0, dCatch: dz.length ? dz.reduce((a, t) => a + t[6], 0) / dz.length : 0,
     });
   }
-  return { total: list.length, games: keep.size, teams: teams.length, cells };
+  return { total: list.length, games: keep.size, teams: teams.length, dTotal: dAll.length, dGames: window[oppId]?.size ?? 0, cells };
 }
 
 type Tgt = NonNullable<Raw["targets"]>[number];
