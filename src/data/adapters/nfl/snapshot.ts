@@ -808,3 +808,27 @@ export async function getWeek(): Promise<{ week: number | null; season: number; 
   return { week: w.week, season: w.season, games: w.raw.games.filter((g) => g[1] === w.season), teams: w.teams, standings: w.standings };
 }
 export type { RawGame as NflRawGame };
+
+export interface UsageRow { id: string; gp: number; snap: number; tgt: number; rec: number; recyd: number; car: number; ryd: number; td: number; tgtShare: number; carShare: number }
+/** Who gets the ball for a team this season, over its last `last` games (all when null): targets, carries and their shares. */
+export async function getTeamUsage(teamId: string, last: number | null): Promise<{ games: number; tgt: number; car: number; rows: UsageRow[] }> {
+  const w = await world();
+  const tg = (w.teamGamesNow[teamId] ?? []).filter((g) => g.current).slice(0, last ?? 99);
+  const by: Record<string, UsageRow> = {};
+  const den: Record<string, { tgt: number; car: number }> = {};
+  let tgt = 0, car = 0;
+  for (const g of tg) {
+    const mine = (w.rowsByGame.get(g.gi) ?? []).filter((r) => r.team === teamId);
+    const gt = mine.reduce((a, r) => a + (r.stats.tgt ?? 0), 0), gc = mine.reduce((a, r) => a + (r.stats.car ?? 0), 0);
+    for (const r of mine) { const d = (den[r.pid] ??= { tgt: 0, car: 0 }); d.tgt += gt; d.car += gc; }
+    for (const r of mine) {
+      if (r.team !== teamId) continue;
+      const s = r.stats;
+      const u = (by[r.pid] ??= { id: r.pid, gp: 0, snap: 0, tgt: 0, rec: 0, recyd: 0, car: 0, ryd: 0, td: 0, tgtShare: 0, carShare: 0 });
+      u.gp++; u.snap += s.snap ?? 0; u.tgt += s.tgt ?? 0; u.rec += s.rec ?? 0; u.recyd += s.recyd ?? 0; u.car += s.car ?? 0; u.ryd += s.ryd ?? 0; u.td += (s.rtd ?? 0) + (s.rectd ?? 0);
+      tgt += s.tgt ?? 0; car += s.car ?? 0;
+    }
+  }
+  const rows = Object.values(by).filter((u) => u.tgt + u.car > 0 && w.players[u.id]).map((u) => ({ ...u, snap: u.gp ? u.snap / u.gp : 0, tgtShare: den[u.id]?.tgt ? u.tgt / den[u.id].tgt : 0, carShare: den[u.id]?.car ? u.car / den[u.id].car : 0 }));
+  return { games: tg.length, tgt, car, rows };
+}
