@@ -281,6 +281,7 @@ function compactOdds(o) {
       const prices = (m.bookmakers ?? []).map((b) => ({ p: n(b.prices?.[s]?.price), by: b.bookmaker })).filter((x) => x.p > 1);
       if (!prices.length) continue;
       const best = bestOf(prices);
+      if (!best) continue;
       sel[s] = [best.p, best.by, r2(median(prices.map((x) => x.p))), prices.length];
     }
     if (Object.keys(sel).length) res[key] = sel;

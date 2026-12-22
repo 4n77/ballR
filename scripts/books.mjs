@@ -27,7 +27,8 @@ export const pretty = (name) => PRETTY[key(name)] ?? String(name);
 export function bestOf(prices) {
   const real = prices.filter((x) => !SKIP.test(String(x.by)));
   const pool = real.filter((x) => isGlobal(x.by));
-  const list = pool.length ? pool : real.length ? real : prices;
+  if (!real.length) return null;
+  const list = pool.length ? pool : real;
   const b = list.reduce((a, c) => (c.p > a.p ? c : a));
   return { p: b.p, by: pretty(b.by) };
 }

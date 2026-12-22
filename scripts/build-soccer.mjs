@@ -257,6 +257,7 @@ function compactOdds(cmp) {
       // Book names, if the feed keys them by id only, fall back to its own best.
       const named = list.some((x) => isNaN(Number(x.by)));
       const best = named ? bestOf(list) : { p: o.best_odds, by: o.best_bookmaker_name };
+      if (!best) continue;
       m[key] = [best.p, best.by, r2(median(list.map((x) => x.p))), list.length];
     }
     if (Object.keys(m).length) out[market] = m;
