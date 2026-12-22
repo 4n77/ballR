@@ -73,3 +73,16 @@ export function shortName(name: string) {
 export function dayMonth(iso: string, tz: string) {
   return new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "numeric", timeZone: tz }).format(new Date(iso));
 }
+
+/** When something next happens, as people say it: "Tonight 7:30pm", "Tomorrow 3:00am", "Sunday 11:30pm", "Next Sunday 2:00am", "Sat 10 Jan". */
+export function whenNext(iso: string, tz: string, now = new Date()) {
+  const d = new Date(iso);
+  const time = timeOnly(iso, tz);
+  const days = Math.round((Date.parse(`${dayKey(iso, tz)}T12:00:00Z`) - Date.parse(`${dayKey(now.toISOString(), tz)}T12:00:00Z`)) / 86_400_000);
+  const weekday = new Intl.DateTimeFormat("en-AU", { weekday: "long", timeZone: tz }).format(d);
+  if (days <= 0) return `${Number(new Intl.DateTimeFormat("en-AU", { hour: "numeric", hourCycle: "h23", timeZone: tz }).format(d)) >= 17 ? "Tonight" : "Today"} ${time}`;
+  if (days === 1) return `Tomorrow ${time}`;
+  if (days < 7) return `${weekday} ${time}`;
+  if (days < 14) return `Next ${weekday} ${time}`;
+  return new Intl.DateTimeFormat("en-AU", { weekday: "short", day: "numeric", month: "short", timeZone: tz }).format(d);
+}

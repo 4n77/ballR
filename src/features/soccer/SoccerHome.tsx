@@ -4,7 +4,7 @@ import { Bookmark, ChevronLeft, List } from "lucide-react";
 import { Sheet } from "@/components/Sheet";
 import { Empty, Num, PANEL, Skeleton } from "@/components/ui";
 import { useTimeZone } from "@/store/settings";
-import { dayKey, ordinal, relTime, timeOnly } from "@/lib/format";
+import { dayKey, ordinal, relTime, timeOnly, whenNext } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { edges, type Outcome } from "@/data/soccer/markets";
 import { leagueLogo, type SoccerWorld } from "@/data/soccer/world";
@@ -41,6 +41,11 @@ export function SoccerHome() {
   if (!w.fixtures.length) return <Empty title="No fixtures soon" body="Covered leagues have no matches in the next two weeks." />;
 
   const withGames = w.leagues.filter((l) => w.fixtures.some((f) => f.l === l.id));
+  // Every covered competition, with when it next plays: the first fixture in the window, else the feed's next kickoff.
+  const nextOf = (id: number) => {
+    const t = w.fixtures.filter((f) => f.l === id).map((f) => f.t).sort((a, b) => a - b)[0] ?? w.leagues.find((l) => l.id === id)?.next;
+    return t ? whenNext(iso(t), tz) : "No games scheduled";
+  };
   const leaguesToday = withGames.filter((l) => w.fixtures.some((f) => f.l === l.id && dayKey(iso(f.t), tz) === active));
   const picked = league != null ? w.league.get(league) : null;
   // One league: every fixture it has coming up, by date. Otherwise the chosen day, by league.
@@ -69,9 +74,9 @@ export function SoccerHome() {
         <nav className={cn(PANEL, "hidden overflow-hidden lg:sticky lg:top-3 lg:block")} aria-label="Leagues">
           <div className="border-b border-line px-3 py-2 text-[11px] tracking-wide text-ink-3 uppercase">Leagues</div>
           <ul className="max-h-[calc(100vh-120px)] overflow-y-auto py-1">
-            <li><LeagueRow on={league == null} onClick={() => setLeague(null)} label="All matches" n={w.fixtures.length} /></li>
-            {withGames.map((l) => (
-              <li key={l.id}><LeagueRow on={league === l.id} onClick={() => setLeague(l.id)} icon={<LeagueBadge id={l.id} />} label={l.name} sub={l.country} n={w.fixtures.filter((f) => f.l === l.id).length} /></li>
+            <li><LeagueRow on={league == null} onClick={() => setLeague(null)} label="All matches" /></li>
+            {w.leagues.map((l) => (
+              <li key={l.id}><LeagueRow on={league === l.id} onClick={() => setLeague(l.id)} icon={<LeagueBadge id={l.id} />} label={l.name} sub={nextOf(l.id)} /></li>
             ))}
           </ul>
         </nav>
@@ -85,14 +90,13 @@ export function SoccerHome() {
           ) : (
             <>
               <div className="no-scrollbar -mx-3 flex gap-1.5 overflow-x-auto px-3">
-                {days.map(([d, n]) => {
+                {days.map(([d]) => {
                   const date = new Date(`${d}T12:00:00`);
                   return (
                     <button key={d} onClick={() => setDay(d)} aria-pressed={d === active}
                       className={cn("flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-lg border text-xs transition-colors", d === active ? "border-accent bg-accent-soft text-accent" : "border-line bg-card text-ink-2 hover:border-line-2")}>
                       <span>{date.toLocaleDateString("en-AU", { weekday: "short" })}</span>
                       <span className="text-base leading-tight text-ink">{date.getDate()}</span>
-                      <span className="text-[10px] text-ink-3"><Num>{String(n)}</Num></span>
                     </button>
                   );
                 })}
@@ -109,9 +113,14 @@ export function SoccerHome() {
             </>
           )}
 
+          {picked && !groups.length && (
+            <div className={cn(PANEL, "px-4 py-6 text-sm text-ink-2")}>
+              Next game: <span className="text-ink">{nextOf(picked.id)}</span>. Fixtures show here from two weeks out.
+            </div>
+          )}
           {groups.map((g) => (
             <section key={g.key} className="space-y-2">
-              <h2 className="flex items-center justify-between gap-2 px-1 text-sm">{g.head}<span className="shrink-0 text-xs text-ink-3"><Num>{String(g.list.length)}</Num></span></h2>
+              <h2 className="flex items-center justify-between gap-2 px-1 text-sm">{g.head}</h2>
               <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 lg:grid-cols-1">
                 {g.list.map((f) => <FixtureCard key={f.id} w={w} f={f} tz={tz} live={live.data?.get(f.id)} />)}
               </div>
@@ -127,8 +136,8 @@ export function SoccerHome() {
 
       <Sheet open={allOpen} onClose={() => setAllOpen(false)} title="Leagues" subtitle="Tap one for all its fixtures.">
         <ul className="-mx-1">
-          {withGames.map((l) => (
-            <li key={l.id}><LeagueRow on={league === l.id} onClick={() => { setLeague(l.id); setAllOpen(false); }} icon={<LeagueBadge id={l.id} />} label={l.name} sub={l.country} n={w.fixtures.filter((f) => f.l === l.id).length} /></li>
+          {w.leagues.map((l) => (
+            <li key={l.id}><LeagueRow on={league === l.id} onClick={() => { setLeague(l.id); setAllOpen(false); }} icon={<LeagueBadge id={l.id} />} label={l.name} sub={nextOf(l.id)} /></li>
           ))}
         </ul>
       </Sheet>
@@ -140,7 +149,7 @@ function LeagueBadge({ id, size = 20 }: { id: number; size?: number }) {
   return <img src={leagueLogo(id)} alt="" className="shrink-0 rounded-full bg-white object-contain p-0.5" style={{ width: size, height: size }} />;
 }
 
-function LeagueRow({ on, onClick, icon, label, sub, n }: { on: boolean; onClick: () => void; icon?: ReactNode; label: string; sub?: string; n: number }) {
+function LeagueRow({ on, onClick, icon, label, sub }: { on: boolean; onClick: () => void; icon?: ReactNode; label: string; sub?: string }) {
   return (
     <button onClick={onClick} aria-pressed={on}
       className={cn("flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors", on ? "bg-accent-soft text-accent" : "text-ink-2 hover:bg-card-2 hover:text-ink")}>
@@ -149,7 +158,6 @@ function LeagueRow({ on, onClick, icon, label, sub, n }: { on: boolean; onClick:
         <span className="block truncate">{label}</span>
         {sub && <span className="block truncate text-[10px] text-ink-3">{sub}</span>}
       </span>
-      <Num className="shrink-0 text-ink-3">{String(n)}</Num>
     </button>
   );
 }
