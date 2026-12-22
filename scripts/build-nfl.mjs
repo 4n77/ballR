@@ -229,7 +229,14 @@ for (const r of pbp) {
       r.complete_pass === "1" ? 1 : 0, n0(r.receiving_yards), r.pass_touchdown === "1" ? 1 : 0, yl, rd == null || rd === "" ? null : rd === "1" || rd === "DES" ? 1 : 0,
       flagsOf.get(`${r.game_id}|${r.play_id}`) ?? null]);
   } else if (r.play_type === "run" && r.rusher_player_id && r.rusher_player_id !== "NA") {
-    carries.push([gi, r.rusher_player_id, r.posteam, r.defteam, n0(r.rushing_yards), yl, r.rush_touchdown === "1" ? 1 : 0]);
+    // Lane: 0 left end, 1 left tackle, 2 inside (guards and up the middle), 3 right tackle, 4 right end.
+    const lane = r.run_location === "middle" ? 2 : r.run_location === "left" || r.run_location === "right"
+      ? (r.run_gap === "end" ? 0 : r.run_gap === "tackle" ? 1 : r.run_gap === "guard" ? 2 : null) : null;
+    const side = lane == null || lane === 2 ? lane : r.run_location === "right" ? 4 - lane : lane;
+    const f = flagsOf.get(`${r.game_id}|${r.play_id}`);
+    // Flags: 1 QB scramble, 2 first down, 4 seven or more in the box, 8 charted (box known).
+    const flags = (r.qb_scramble === "1" ? 1 : 0) | (r.first_down_rush === "1" ? 2 : 0) | (f != null && f & 1024 ? 4 : 0) | (f != null ? 8 : 0);
+    carries.push([gi, r.rusher_player_id, r.posteam, r.defteam, n0(r.rushing_yards), yl, r.rush_touchdown === "1" ? 1 : 0, side, flags]);
   }
 }
 console.log("targets", targets.length, "carries", carries.length, "charted", ftn.length);

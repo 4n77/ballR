@@ -24,7 +24,7 @@ import { ViewContext, useView, type PlayerView } from "./view";
 import { MatchupSection } from "./sections/Matchup";
 import { NflUsageSection } from "./sections/NflUsage";
 import { StatWebSection } from "./sections/StatWebSection";
-import { NflPassTypesSection, NflZonesSection } from "./sections/NflZones";
+import { NflPassTypesSection, NflRushMapSection, NflZonesSection } from "./sections/NflZones";
 import { LikelyDefendersSection, VsOpponentSection } from "./sections/VsOpponent";
 import { OddsSection } from "./sections/Odds";
 import { DefenseSection } from "./sections/Defense";
@@ -131,6 +131,10 @@ function Report({ data }: { data: PlayerDetail }) {
   const propsByMarket = useMemo(() => Object.fromEntries(data.props.map((p) => [p.marketId, p])), [data.props]);
   const marketId = byId[params.get("market") ?? ""] ? params.get("market")! : data.props[0]?.marketId ?? (adapter.sport === "nfl" ? POS_MARKETS[player.position]?.[0] : undefined) ?? adapter.markets[0].id;
   const market: MarketDef = byId[marketId];
+  // NFL maps follow the market: a run map for backs and quarterbacks on rushing markets, target maps otherwise.
+  const baseMkt = market.parent ?? market.id;
+  const rushMap = ["ryd", "car", "rry", "pry"].includes(baseMkt) && ["RB", "QB"].includes(player.position);
+  const passMaps = !["ryd", "car"].includes(baseMkt);
   const prop: Prop | null = propsByMarket[marketId] ?? null;
   const defaultLine = useMemo(() => {
     if (market.kind === "yesno") return 0.5;
@@ -304,12 +308,12 @@ function Report({ data }: { data: PlayerDetail }) {
         <div className="min-h-[70vh] pt-3 pb-1">
           {tabs.filter((t) => visited.includes(t.value) || t.value === tab).map((t) => (
             <div key={t.value} hidden={t.value !== tab} role="tabpanel">
-              {t.value === "matchup" && <><VsOpponentSection /><StatWebSection />{adapter.sport === "nfl" && !["DL", "LB"].includes(player.position) && <><NflZonesSection /><NflPassTypesSection /><NflUsageSection /></>}<MatchupSection data={data} /><AveragesCarousel data={data} market={market} /></>}
+              {t.value === "matchup" && <><VsOpponentSection /><StatWebSection />{adapter.sport === "nfl" && !["DL", "LB"].includes(player.position) && <>{rushMap && <NflRushMapSection />}{passMaps && <><NflZonesSection /><NflPassTypesSection /></>}<NflUsageSection /></>}<MatchupSection data={data} /><AveragesCarousel data={data} market={market} /></>}
               {t.value === "splits" && <Card><SplitsSection /></Card>}
               {t.value === "log" && <Card><GameLogSection /></Card>}
               {t.value === "teammates" && <Card><TeammatesSection /></Card>}
               {t.value === "shooting" && <ShootingSection data={data} />}
-              {t.value === "defense" && <><LikelyDefendersSection /><DefenseSection data={data} market={market} />{adapter.sport === "nfl" && !["QB", "DL", "LB"].includes(player.position) && <NflZonesSection />}</>}
+              {t.value === "defense" && <><LikelyDefendersSection /><DefenseSection data={data} market={market} />{adapter.sport === "nfl" && rushMap && <NflRushMapSection />}{adapter.sport === "nfl" && passMaps && !["QB", "DL", "LB"].includes(player.position) && <NflZonesSection />}</>}
               {t.value === "similar" && <SimilarSection data={data} market={market} />}
               {t.value === "injuries" && <InjuriesSection data={data} />}
               {t.value === "odds" && <OddsSection data={data} prop={prop} market={market} />}

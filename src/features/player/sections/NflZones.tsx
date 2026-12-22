@@ -12,7 +12,7 @@ const DEPTH_SHORT = ["Deep", "Mid", "Short", "Behind"];
 const DEPTH_SUB = ["20+ yds", "10-19 yds", "0-9 yds", "screens, flats"];
 const DIRS = ["Outside L", "Middle", "Outside R"];
 /** Share of the field's height for each band, deep at the top. */
-const BAND = [30, 25, 27, 18];
+const BAND = [26, 24, 26, 24];
 const WINDOWS = [{ value: "3", label: "L3" }, { value: "5", label: "L5" }, { value: "10", label: "L10" }, { value: "all", label: "Season" }];
 const TURF = "repeating-linear-gradient(to bottom, #1f4a2c 0 24px, #1b4227 24px 48px)";
 
@@ -37,7 +37,7 @@ export function NflZonesSection() {
   const fit = cells.filter((c) => c.n >= 2).sort((a, b) => b.share * (b.rank / n) - a.share * (a.rank / n))[0];
   const soft = cells.slice().sort((a, b) => b.rank - a.rank)[0];
   const maxShare = Math.max(0.01, ...cells.map((c) => c.share));
-  const name = (c: { depth: number; dir: number }) => `${DEPTHS[c.depth].toLowerCase()} ${DIRS[c.dir].toLowerCase()}`;
+  const name = (c: { depth: number; dir: number }) => `${DEPTHS[c.depth]}, ${DIRS[c.dir].toLowerCase()}`;
   return (
     <Card>
       <SectionHeader
@@ -84,7 +84,7 @@ function Tile({ k, v, sub, tone }: { k: string; v: string; sub: string; tone: st
   return (
     <div className="min-w-0 rounded-lg border border-line bg-card-2 px-2 py-1.5 sm:px-3 sm:py-2">
       <div className="truncate text-[9px] tracking-wide text-ink-3 uppercase sm:text-[10px]">{k}</div>
-      <div className={cn("text-xs capitalize sm:text-sm", tone)}>{v}</div>
+      <div className={cn("text-xs sm:text-sm", tone)}>{v}</div>
       <div className="hidden text-[11px] text-ink-3 sm:block"><Num>{sub}</Num></div>
     </div>
   );
@@ -151,7 +151,160 @@ function Field({ title, badge, cells, heat, main, sub, chip, tip }: {
   );
 }
 
-/** Six numbers for his position on one web: him against other regulars, and tonight's defence against the league. */
+const LANES = ["Left end", "Left tackle", "Inside", "Right tackle", "Right end"];
+const LANE_SHORT = ["L end", "L tackle", "Inside", "R tackle", "R end"];
+/** Lane widths across the field, left to right; the inside lane covers both guards and the centre. */
+const LANE_W = [18, 20, 24, 20, 18];
+const LANE_X = LANE_W.map((_, i) => LANE_W.slice(0, i).reduce((a, b) => a + b, 0));
+/** The offensive line, drawn under the line of scrimmage: tackles mid-lane, guards and centre inside. */
+const LINE: [string, number][] = [["TE", 12], ["LT", 28], ["LG", 41], ["C", 50], ["RG", 59], ["RT", 72], ["TE", 88]];
+/** Where the line of scrimmage sits, as a share of the field's height from the top. */
+const LOS = 70;
+type Lane = import("@/data/adapters/nfl/snapshot").LaneCell;
+
+/**
+ * Where he runs along the line, lane by lane, next to what tonight's defence gives up on the ground to his
+ * position in each lane, and his run profile against what that defence allows.
+ */
+export function NflRushMapSection() {
+  const v = useView();
+  const adapter = useAdapter();
+  const opp = v.data.opponent;
+  const pos = v.data.player.position;
+  const posName = adapter.positionNames[pos] ?? `${pos}s`;
+  const last = surname(v.data.player.name);
+  const [win, setWin] = useState("all");
+  const z = useAsync(() => snapshot().then((m) => m.getRushLanes(v.data.player.id, opp.id, win === "all" ? null : Number(win))), [v.data.player.id, opp.id, win]);
+  if (z.data === null || (z.data && z.data.total < 5 && win === "all")) return null;
+  const lanes = z.data?.lanes ?? [];
+  const n = z.data?.teams ?? 32;
+  const fav = lanes.slice().sort((a, b) => b.share - a.share)[0];
+  const soft = lanes.slice().sort((a, b) => b.rank - a.rank)[0];
+  const fit = lanes.filter((c) => c.n >= 3).sort((a, b) => b.share * (b.rank / n) - a.share * (a.rank / n))[0];
+  const maxShare = Math.max(0.01, ...lanes.map((c) => c.share));
+  const maxAllowed = Math.max(1, ...lanes.map((c) => Math.max(c.allowed, c.lgAllowed)));
+  const lname = (c: Lane) => LANES[c.lane];
+  const qb = pos === "QB";
+  return (
+    <Card>
+      <SectionHeader
+        title="Run map"
+        sub={`Where ${last} runs along the line, and what ${opp.abbr} gives up on the ground to ${posName} in each lane.${qb && z.data ? ` ${z.data.scrambles} of his ${z.data.total} carries were scrambles.` : ""}`}
+        right={<Segmented size="sm" value={win} onChange={setWin} options={WINDOWS} />}
+      />
+      {!z.data ? <Skeleton className="mx-4 mb-4 h-72" /> : (
+        <div className="px-4 pb-4">
+          <div className="mb-3 grid grid-cols-3 gap-2">
+            <Tile k="His go-to lane" v={fav?.n ? lname(fav) : "-"} sub={fav?.n ? `${Math.round(fav.share * 100)}% of carries, ${fav.ypc.toFixed(1)} yds a carry` : "No carries"} tone="text-accent" />
+            <Tile k={`${opp.abbr} softest lane`} v={soft ? lname(soft) : "-"} sub={soft ? `${soft.allowed.toFixed(1)} rush yds a game to ${pos}s, #${soft.rank} of ${n}` : ""} tone="text-def" />
+            <Tile k="Best fit" v={fit ? lname(fit) : "-"} sub={fit ? `He runs ${Math.round(fit.share * 100)}% there, ${opp.abbr} ranks #${fit.rank} of ${n}` : "Not enough carries"} tone={fit && fit.rank * 30 / n >= 19 ? "text-pos" : "text-ink"} />
+          </div>
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            <RushField
+              title={`${last}'s carries`} badge={`${z.data.total} car · ${z.data.games} gms`} lanes={lanes}
+              h={(c) => c.share / maxShare} colour={() => "rgba(190,242,100,.85)"}
+              main={(c) => `${Math.round(c.share * 100)}%`}
+              sub={(c) => (c.n ? [`${c.ypc.toFixed(1)} YPC`, `${c.n} car`, `${Math.round(c.stuff * 100)}% stuffed`] : ["no carries"])}
+              tip={(c) => `${lname(c)}: ${c.n} carries, ${c.ypc.toFixed(1)} yards a carry, ${Math.round(c.stuff * 100)}% stuffed, ${Math.round(c.expl * 100)}% went 10+, ${c.td} TD`}
+            />
+            <RushField
+              title={`${opp.abbr} run defence v ${posName}`} badge={`${z.data.dTotal} car · ${z.data.dGames} gms`} lanes={lanes}
+              h={(c) => c.allowed / maxAllowed} lg={(c) => c.lgAllowed / maxAllowed}
+              colour={(c) => { const r = (c.rank * 30) / n; return r >= 19 ? "rgba(52,211,153,.85)" : r <= 11 ? "rgba(248,113,113,.85)" : "rgba(255,255,255,.45)"; }}
+              main={(c) => c.allowed.toFixed(1)}
+              chip={(c) => <RankChip rank={c.rank} n={n} />}
+              sub={(c) => { const vs = c.lgAllowed ? c.allowed / c.lgAllowed - 1 : 0; return [`${c.dYpc.toFixed(1)} YPC`, `${vs > 0 ? "+" : ""}${Math.round(vs * 100)}% v avg`]; }}
+              tip={(c) => `${lname(c)}: ${opp.abbr} allows ${c.allowed.toFixed(1)} rushing yards a game to ${posName} here (league ${c.lgAllowed.toFixed(1)}) on ${c.dCar.toFixed(1)} carries, ${c.dYpc.toFixed(1)} a carry. #${c.rank} of ${n}, #1 allows the fewest.`}
+            />
+          </div>
+          <div className="mt-3 overflow-hidden rounded-lg border border-line">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="bg-card-2 text-[10px] text-ink-3 uppercase">
+                  <th className="py-1.5 pl-3 text-left font-normal">Run profile</th>
+                  <th className="px-2 text-right font-normal">{last}</th>
+                  <th className="hidden px-2 text-right font-normal sm:table-cell">{pos} avg</th>
+                  <th className="py-1.5 pr-3 pl-2 text-right font-normal">{opp.abbr} allows</th>
+                </tr>
+              </thead>
+              <tbody>
+                {z.data.profile.map((r) => {
+                  const f = (x: number) => (r.fmt === "pct" ? `${Math.round(x * 100)}%` : x.toFixed(1));
+                  const better = r.key === "stuff" || r.key === "box" ? r.him < r.lg : r.him > r.lg;
+                  const close = Math.abs(r.him - r.lg) < (r.fmt === "pct" ? 0.02 : 0.15);
+                  return (
+                    <tr key={r.key} className="border-t border-line">
+                      <td className="py-1.5 pl-3 text-ink-2">{r.label}</td>
+                      <td className="px-2 text-right"><Num className={close ? "text-ink" : better ? "text-pos" : "text-neg"}>{f(r.him)}</Num></td>
+                      <td className="hidden px-2 text-right sm:table-cell"><Num className="text-ink-3">{f(r.lg)}</Num></td>
+                      <td className="py-1.5 pr-3 pl-2">
+                        <div className="flex items-center justify-end gap-2"><Num className="text-ink">{f(r.def)}</Num><RankChip rank={r.rank} n={n} /></div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-2 text-[10px] leading-snug text-ink-3">
+            From play-by-play: the lane is where the run was charted to go, from the offence's view; inside covers both guards and the centre. Left: share of his carries per lane, yards a carry and how often he was stuffed for no gain. Right: rushing yards a game {opp.abbr} allows to {posName} per lane over {win === "all" ? "the season" : `its last ${win} games`}; the white tick is the league average. Chips: #1 is toughest, green the softest. Box counts come from FTN charting.
+          </p>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/** The field from behind the offence: lanes along the line of scrimmage, the line drawn under it, a bar per lane rising upfield. */
+function RushField({ title, badge, lanes, h, lg, colour, main, sub, chip, tip }: {
+  title: string; badge: string; lanes: Lane[];
+  h: (c: Lane) => number; lg?: (c: Lane) => number; colour: (c: Lane) => string;
+  main: (c: Lane) => string; sub: (c: Lane) => string[]; chip?: (c: Lane) => ReactNode; tip: (c: Lane) => string;
+}) {
+  const room = LOS - 16;
+  return (
+    <div className="overflow-hidden rounded-lg border border-line">
+      <div className="flex items-center justify-between gap-2 border-b border-line bg-card-2 px-3 py-1.5">
+        <span className="truncate text-xs text-ink">{title}</span>
+        <Num className="shrink-0 text-[10px] text-ink-3">{badge}</Num>
+      </div>
+      <div className="relative h-[290px] border-x-2 border-white/70 sm:h-[320px]" style={{ background: "repeating-linear-gradient(to bottom, #1f4a2c 0 34px, #1b4227 34px 68px)" }}>
+        {/* Five-yard lines upfield, the line of scrimmage in blue. */}
+        {[LOS - 17, LOS - 34, LOS - 51].map((t) => <div key={t} aria-hidden className="absolute inset-x-0 h-px bg-white/30" style={{ top: `${t}%` }} />)}
+        {LANE_X.slice(1).map((x) => <div key={x} aria-hidden className="absolute w-px" style={{ left: `${x}%`, top: 0, height: `${LOS}%`, background: "repeating-linear-gradient(to bottom, rgba(255,255,255,.35) 0 2px, transparent 2px 10px)" }} />)}
+        <div aria-hidden className="absolute inset-x-0 h-[3px] bg-sky-400" style={{ top: `${LOS}%` }} />
+        <span aria-hidden className="absolute right-0.5 rounded bg-sky-400/90 px-1 text-[8px] leading-3 text-black" style={{ top: `calc(${LOS}% + 4px)` }}>LOS</span>
+        {/* The line. */}
+        {LINE.map(([k, x], i) => (
+          <span key={i} aria-hidden className={cn("absolute flex h-5 w-5 -translate-x-1/2 items-center justify-center rounded-full border text-[7px] leading-none", k === "TE" ? "border-dashed border-white/40 text-white/50" : "border-white/70 bg-black/30 text-white/85")} style={{ left: `${x}%`, top: `calc(${LOS}% + 7px)` }}>{k}</span>
+        ))}
+        {lanes.map((c) => {
+          const top = LOS - Math.max(0.03, h(c)) * room;
+          const lgTop = lg ? LOS - lg(c) * room : 100;
+          const labelAt = Math.min(top, lgTop);
+          return (
+            <div key={c.lane} title={tip(c)} className="absolute top-0 bottom-0" style={{ left: `${LANE_X[c.lane]}%`, width: `${LANE_W[c.lane]}%` }}>
+              {/* The bar runs upfield from the line. */}
+              <div className="absolute inset-x-[14%] rounded-t-md" style={{ top: `${top}%`, bottom: `${100 - LOS}%`, background: colour(c), boxShadow: "inset 0 0 0 1px rgba(255,255,255,.15)" }} />
+              {lg && <div aria-hidden className="absolute inset-x-[6%] h-0.5 bg-white/90" style={{ top: `${lgTop}%` }} />}
+              <div className="absolute inset-x-0 flex flex-col items-center gap-0.5" style={{ bottom: `calc(${100 - labelAt}% + 4px)` }}>
+                {chip?.(c)}
+                <Num className="text-sm leading-none text-white drop-shadow sm:text-base">{main(c)}</Num>
+              </div>
+              <div className="absolute inset-x-0 bottom-1.5 flex flex-col items-center text-center" style={{ top: `calc(${LOS}% + 34px)` }}>
+                {sub(c).map((t, k) => <span key={k} className={cn("text-[9px] leading-tight", k === 0 ? "text-white" : "text-white/65", k > 1 && "hidden sm:block")}><Num>{t}</Num></span>)}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="flex bg-card-2 text-center text-[10px] text-ink-3">
+        {LANES.map((d, i) => <span key={d} className="truncate py-1" style={{ width: `${LANE_W[i]}%` }}><span className="sm:hidden">{LANE_SHORT[i]}</span><span className="hidden sm:inline">{d}</span></span>)}
+      </div>
+    </div>
+  );
+}
+
 
 /**
  * His targets by kind of pass (passes, for a quarterback), next to the league's share for his position,

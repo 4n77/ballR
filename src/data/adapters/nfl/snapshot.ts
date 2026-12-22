@@ -43,7 +43,8 @@ interface Raw {
   /** [game index, receiver, offence, defence, air yards, direction 0 left 1 middle 2 right, caught, yards, td, yards to goal, first read 1/0/null] */
   targets?: [number, string, string, string, number | null, number | null, number, number, number, number | null, number | null, (number | null)?][];
   /** [game index, rusher, offence, defence, yards, yards to goal, td] */
-  carries?: [number, string, string, string, number, number | null, number][];
+  /** [game, rusher, offence, defence, yards, yards to goal, td, lane 0-4 (left end to right end) | null, flags: 1 scramble, 2 first down, 4 box 7+, 8 charted]. */
+  carries?: [number, string, string, string, number, number | null, number, (number | null)?, number?][];
 }
 
 /* ---------------------------------------------------------------- world */
@@ -1012,6 +1013,96 @@ export async function getTargetZones(pid: string, oppId: string, last: number | 
 }
 
 type Tgt = NonNullable<Raw["targets"]>[number];
+type Car = NonNullable<Raw["carries"]>[number];
+
+export interface LaneCell {
+  lane: number;
+  /** His carries in this lane, their share, yards a carry, stuffed (no gain or a loss) and 10+ yard shares, TDs. */
+  n: number; share: number; ypc: number; stuff: number; expl: number; td: number;
+  /** Tonight's defence: rushing yards a game it allows to his position in this lane, its rank (1 = fewest), the league
+   *  average, and the yards a carry it allows there. */
+  allowed: number; rank: number; lgAllowed: number; dYpc: number; dCar: number;
+}
+export interface RushProfileRow {
+  key: string; label: string; fmt: "pct" | "dec";
+  him: number; lg: number;
+  /** What tonight's defence allows to his position, the league average, and its rank: 1 is toughest. */
+  def: number; lgDef: number; rank: number;
+}
+
+/**
+ * Where he runs, by lane along the line (left end to right end, from the offence's view), and what tonight's
+ * defence allows to his position in each lane. `last` counts his last N games and each defence's last N games.
+ */
+export async function getRushLanes(pid: string, oppId: string, last: number | null): Promise<{ total: number; games: number; teams: number; dTotal: number; dGames: number; scrambles: number; lanes: LaneCell[]; profile: RushProfileRow[] } | null> {
+  const w = await world();
+  const all = w.raw.carries;
+  if (!all?.length || all[0].length < 8) return null;
+  const pos = posKey(w, pid);
+  const cur = (gi: number) => w.raw.games[gi]?.[1] === w.season;
+  const when = (gi: number) => w.raw.games[gi]?.[4] ?? 0;
+  const lastN = (ids: Iterable<number>) => new Set([...new Set(ids)].sort((a, b) => when(b) - when(a)).slice(0, last ?? 99));
+  const mine = all.filter((c) => c[1] === pid && cur(c[0]));
+  const keep = lastN(mine.map((c) => c[0]));
+  const list = mine.filter((c) => keep.has(c[0]));
+  const games: Record<string, number[]> = {};
+  for (const c of all) if (cur(c[0])) (games[c[3]] ??= []).push(c[0]);
+  const window: Record<string, Set<number>> = Object.fromEntries(Object.entries(games).map(([d, g]) => [d, lastN(g)]));
+  const def: Record<string, Car[]> = {};
+  for (const c of all) if (cur(c[0]) && window[c[3]]?.has(c[0]) && posKey(w, c[1]) === pos) (def[c[3]] ??= []).push(c);
+  const teams = Object.keys(games).filter((t) => w.teams[t]);
+  const gms = (t: string) => Math.max(1, window[t]?.size ?? 1);
+  const yds = (xs: Car[]) => xs.reduce((a, c) => a + c[4], 0);
+  const inLane = (xs: Car[], l: number) => xs.filter((c) => c[7] === l);
+  const lanes: LaneCell[] = [];
+  const known = list.filter((c) => c[7] != null);
+  for (let l = 0; l < 5; l++) {
+    const z = inLane(known, l);
+    const per = (t: string) => yds(inLane(def[t] ?? [], l)) / gms(t);
+    const vals = teams.map(per);
+    const dz = inLane(def[oppId] ?? [], l);
+    const allowed = per(oppId);
+    lanes.push({
+      lane: l, n: z.length, share: known.length ? z.length / known.length : 0,
+      ypc: z.length ? yds(z) / z.length : 0, stuff: z.length ? z.filter((c) => c[4] <= 0).length / z.length : 0,
+      expl: z.length ? z.filter((c) => c[4] >= 10).length / z.length : 0, td: z.reduce((a, c) => a + c[6], 0),
+      allowed, rank: vals.filter((x) => x < allowed).length + 1, lgAllowed: vals.reduce((a, b) => a + b, 0) / Math.max(1, vals.length),
+      dYpc: dz.length ? yds(dz) / dz.length : 0, dCar: dz.length / gms(oppId),
+    });
+  }
+  // His run profile against what the defence allows the position. For each row, a higher `soft` is better for the runner.
+  const rate = (xs: Car[], f: (c: Car) => boolean) => (xs.length ? xs.filter(f).length / xs.length : 0);
+  const rows: { key: string; label: string; fmt: "pct" | "dec"; of: (xs: Car[], t?: string) => number; soft: 1 | -1 }[] = [
+    { key: "ypc", label: "Yards a carry", fmt: "dec", of: (xs) => (xs.length ? yds(xs) / xs.length : 0), soft: 1 },
+    { key: "stuff", label: "Stuffed (0 or less)", fmt: "pct", of: (xs) => rate(xs, (c) => c[4] <= 0), soft: -1 },
+    { key: "expl", label: "10+ yard runs", fmt: "pct", of: (xs) => rate(xs, (c) => c[4] >= 10), soft: 1 },
+    { key: "fd", label: "First downs", fmt: "pct", of: (xs) => rate(xs, (c) => ((c[8] ?? 0) & 2) > 0), soft: 1 },
+    { key: "rz", label: "Red-zone carries a game", fmt: "dec", of: (xs, t) => xs.filter((c) => c[5] != null && c[5] <= 20).length / (t ? gms(t) : Math.max(1, keep.size)), soft: 1 },
+    { key: "box", label: "Into 7+ in the box", fmt: "pct", of: (xs) => { const ch = xs.filter((c) => ((c[8] ?? 0) & 8) > 0); return rate(ch, (c) => ((c[8] ?? 0) & 4) > 0); }, soft: -1 },
+  ];
+  // League "him": every regular at his position.
+  const posAll = all.filter((c) => cur(c[0]) && posKey(w, c[1]) === pos);
+  // Red-zone carries a game for a regular at his position (20+ carries this season).
+  const rzLeague = () => {
+    const by: Record<string, { n: number; rz: number; g: Set<number> }> = {};
+    for (const c of posAll) { const e = (by[c[1]] ??= { n: 0, rz: 0, g: new Set() }); e.n++; e.g.add(c[0]); if (c[5] != null && c[5] <= 20) e.rz++; }
+    const xs = Object.values(by).filter((e) => e.n >= 20).map((e) => e.rz / e.g.size);
+    return xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
+  };
+  const profile = rows.map((r) => {
+    const vals = teams.map((t) => r.of(def[t] ?? [], t));
+    const d = r.of(def[oppId] ?? [], oppId);
+    return {
+      key: r.key, label: r.label, fmt: r.fmt, him: r.of(list), lg: r.key === "rz" ? rzLeague() : r.of(posAll),
+      def: d, lgDef: vals.reduce((a, b) => a + b, 0) / Math.max(1, vals.length),
+      rank: vals.filter((x) => (r.soft === 1 ? x < d : x > d)).length + 1,
+    };
+  });
+  return {
+    total: list.length, games: keep.size, teams: teams.length, dTotal: (def[oppId] ?? []).length, dGames: window[oppId]?.size ?? 0,
+    scrambles: list.filter((c) => ((c[8] ?? 0) & 1) > 0).length, lanes, profile,
+  };
+}
 /** Kinds of pass. Charted ones need FTN charting for the play; the rest come from play-by-play. */
 const PASS_TYPES: { key: string; label: string; charted: boolean; test: (t: Tgt) => boolean }[] = [
   { key: "pa", label: "Play action", charted: true, test: (t) => ((t[11] ?? 0) & 1) > 0 },
