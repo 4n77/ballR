@@ -1,5 +1,5 @@
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, BarChart3, Flame, LayoutGrid, ListChecks, Users } from "lucide-react";
+import { Ambulance, ArrowLeft, BarChart3, History, Flame, LayoutGrid, ListChecks, Users } from "lucide-react";
 import { Empty, IconButton, Num, Skeleton } from "@/components/ui";
 import { useTimeZone } from "@/store/settings";
 import { ordinal, tipOff } from "@/lib/format";
@@ -10,18 +10,20 @@ import type { NhlStat, RawFixture } from "@/data/nhl/types";
 import { useOdds } from "@/features/soccer/common";
 import { AWAY_C, HOME_C, pctS } from "@/features/soccer/match/parts";
 import { Crest, modelFor, nick, useNhl } from "./common";
-import { Overview } from "./match/Overview";
+import { FormTab, NewsTab, Overview } from "./match/Overview";
 import { Markets } from "./match/Markets";
 import { Players } from "./match/Players";
 import { LiveTab } from "./match/Live";
 import { Lineups } from "./match/Lineup";
 
-type Tab = "overview" | "markets" | "players" | "lineups" | "live";
+type Tab = "overview" | "markets" | "players" | "lineups" | "news" | "form" | "live";
 const TABS: { key: Tab; short: string; long: string; icon: typeof BarChart3 }[] = [
   { key: "overview", short: "Overview", long: "Overview", icon: BarChart3 },
   { key: "markets", short: "Markets", long: "Game markets", icon: ListChecks },
   { key: "players", short: "Props", long: "Player props", icon: Users },
   { key: "lineups", short: "Lines", long: "Lineups", icon: LayoutGrid },
+  { key: "news", short: "Injuries", long: "Injuries", icon: Ambulance },
+  { key: "form", short: "Form", long: "Form and H2H", icon: History },
   { key: "live", short: "Scenarios", long: "Game states", icon: Flame },
 ];
 
@@ -66,7 +68,7 @@ export function NhlMatch() {
       <div className="no-scrollbar mx-3 mb-3 flex gap-1.5 overflow-x-auto">
         {TABS.map((t) => (
           <button key={t.key} onClick={() => set({ tab: t.key })} aria-pressed={tab === t.key}
-            className={cn("inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg border px-1.5 text-xs whitespace-nowrap sm:px-2 sm:text-sm transition-colors",
+            className={cn("inline-flex h-10 shrink-0 items-center sm:min-w-0 sm:flex-1 justify-center gap-1.5 rounded-lg border px-1.5 text-xs whitespace-nowrap sm:px-2 sm:text-sm transition-colors",
               tab === t.key ? "border-accent bg-accent-soft text-accent" : "border-line bg-card text-ink-2 hover:border-line-2")}>
             <t.icon size={14} className="hidden shrink-0 sm:block" />
             <span className="sm:hidden">{t.short}</span>
@@ -74,7 +76,9 @@ export function NhlMatch() {
           </button>
         ))}
       </div>
-      {tab === "overview" && <Overview w={w} f={f} m={m} />}
+      {tab === "overview" && <Overview w={w} f={f} m={m} onTab={(t) => { set({ tab: t }); window.scrollTo({ top: 0 }); }} />}
+      {tab === "news" && <NewsTab w={w} f={f} />}
+      {tab === "form" && <FormTab w={w} f={f} />}
       {tab === "markets" && <Markets w={w} f={f} m={m} group={q.get("m") === "all" ? null : ((q.get("m") as NhlGroup) ?? "Result")} onGroup={(g) => set({ m: g ?? "all" })} />}
       {tab === "players" && <Players w={w} f={f} stat={(q.get("stat") as NhlStat) ?? "points"} line={q.get("line") ? Number(q.get("line")) : null} onPick={(s, l) => set({ stat: s, line: l == null ? null : String(l) })} />}
       {tab === "lineups" && <Lineups w={w} f={f} />}

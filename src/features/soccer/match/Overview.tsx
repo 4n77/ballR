@@ -14,29 +14,113 @@ import { ChanceBar, Compare, HOME_C, AWAY_C, PanelHead, pctS } from "./parts";
 import { ShotMap } from "./ShotMap";
 
 /** Everything about the match that isn't a price: numbers with hit rates, goals, head to head, style, shots, team news, form. */
-export function Overview({ w, f, m }: { w: SoccerWorld; f: RawFixture; m: MatchModel }) {
+export function Overview({ w, f, m, onTab }: { w: SoccerWorld; f: RawFixture; m: MatchModel; onTab: (t: string) => void }) {
   const profiles = useMemo(() => leagueProfiles(w, f.l), [w, f.l]);
   const ph = profiles.get(f.h);
   const pa = profiles.get(f.a);
   return (
     <div className="space-y-3 px-3">
       <KeyNumbers w={w} f={f} m={m} />
+      {ph && pa && (
+        <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2 [&>*]:min-w-0">
+          <GoalsPanel w={w} f={f} ph={ph} pa={pa} />
+          <StylePanel w={w} f={f} ph={ph} pa={pa} />
+        </div>
+      )}
       <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2 [&>*]:min-w-0">
-        <div className="space-y-3">
-          {ph && pa && <GoalsPanel w={w} f={f} ph={ph} pa={pa} />}
-          <H2H w={w} f={f} />
-          <TeamNews w={w} f={f} />
-        </div>
-        <div className="space-y-3">
-          {ph && pa && <StylePanel w={w} f={f} ph={ph} pa={pa} />}
-          <Table w={w} f={f} />
-        </div>
+        <NewsSummary w={w} f={f} onMore={() => onTab("news")} />
+        <Table w={w} f={f} />
       </div>
-      <ShotMap w={w} f={f} />
+      <FormStrip w={w} f={f} onMore={() => onTab("form")} />
+    </div>
+  );
+}
+
+/** Injuries with the club's record with and without each player, both sides next to each other on wide screens. */
+export function NewsTab({ w, f }: { w: SoccerWorld; f: RawFixture }) {
+  return <div className="px-3"><TeamNews w={w} f={f} /></div>;
+}
+
+/** Head to head, the shot map and each side's recent results. */
+export function FormTab({ w, f }: { w: SoccerWorld; f: RawFixture }) {
+  return (
+    <div className="space-y-3 px-3">
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 [&>*]:min-w-0">
         {[f.h, f.a].map((t) => <TeamForm key={t} w={w} team={t} home={t === f.h} />)}
       </div>
+      <H2H w={w} f={f} />
+      <ShotMap w={w} f={f} />
     </div>
+  );
+}
+
+/** Who's out, key players first, one line each with how the side did without them. */
+function NewsSummary({ w, f, onMore }: { w: SoccerWorld; f: RawFixture; onMore: () => void }) {
+  const rank = { key: 0, rotation: 1, minor: 2 } as const;
+  const sides = [f.h, f.a].map((team) => {
+    const list = [...(w.squad.get(team) ?? [])].map((id) => w.players.get(id))
+      .filter((p): p is NonNullable<typeof p> => !!p && p.team === team && (!!p.inj || !!f.lineup?.out.includes(p.id)))
+      .map((p) => ({ p, imp: soccerImpact(w, team, p.id) }))
+      .sort((a, b) => (a.imp ? rank[a.imp.role.tier] : 3) - (b.imp ? rank[b.imp.role.tier] : 3) || (b.imp?.role.min ?? 0) - (a.imp?.role.min ?? 0));
+    return { team, list };
+  });
+  return (
+    <section className={PANEL}>
+      <PanelHead title="Team news" note="Who's out and how each side did without them." />
+      {sides.map(({ team, list }, i) => (
+        <div key={team} className="border-b border-line px-3.5 py-2 last:border-b-0">
+          <div className="mb-1 flex items-center gap-1.5 text-xs" style={{ color: i ? AWAY_C : HOME_C }}>
+            <Crest w={w} id={team} size={14} /> {clubName(w.teams.get(team)?.name ?? "")} <span className="text-ink-3">· {list.length} out</span>
+          </div>
+          {list.length === 0 ? <p className="text-xs text-ink-3">Nobody listed out.</p> : (
+            <ul className="space-y-1">
+              {list.slice(0, 3).map(({ p, imp }) => {
+                const dm = imp && imp.without.n ? imp.without.margin - imp.with.margin : null;
+                return (
+                  <li key={p.id} className="flex items-center gap-2 text-xs">
+                    <Face w={w} id={p.id} size={22} />
+                    <span className="min-w-0 flex-1 truncate text-ink">{p.short} <span className="text-ink-3">{p.pos}</span></span>
+                    {imp && imp.role.tier !== "minor" && <span className={cn("rounded-[3px] px-1 text-[9px] uppercase", imp.role.tier === "key" ? "bg-neg-soft text-neg" : "bg-yellow-soft text-yellow")}>{imp.role.tier === "key" ? "Key" : "Rotation"}</span>}
+                    {dm != null && imp!.role.tier !== "minor" ? (
+                      <span className={cn("w-24 text-right text-[10px]", dm <= -0.3 ? "text-neg" : dm >= 0.3 ? "text-pos" : "text-ink-3")}>
+                        w/o <Num>{`${dm > 0 ? "+" : ""}${dm.toFixed(1)}`}</Num> GD/g
+                      </span>
+                    ) : <span className="w-28 truncate text-right text-[10px] text-ink-3" title={p.inj ? injLabel(p.inj) : undefined}>{p.inj ? injLabel(p.inj).split(/[,:]/)[0] : "Left out"}</span>}
+                  </li>
+                );
+              })}
+              {list.length > 3 && <li className="text-[10px] text-ink-3">+{list.length - 3} more</li>}
+            </ul>
+          )}
+        </div>
+      ))}
+      <button onClick={onMore} className="w-full border-t border-line py-2 text-xs text-ink-2 hover:bg-card-2 hover:text-ink">Full team news with and without</button>
+    </section>
+  );
+}
+
+/** Last five for each side as coloured boxes, linking to the Form tab. */
+function FormStrip({ w, f, onMore }: { w: SoccerWorld; f: RawFixture; onMore: () => void }) {
+  const last = (team: number) => (w.byTeam.get(team) ?? []).slice(0, 5).map((x) => {
+    const [a, b] = x.h === team ? x.s : [x.s[1], x.s[0]];
+    return { id: x.id, r: a > b ? "W" : a < b ? "L" : "D", s: `${a}-${b}`, opp: x.h === team ? x.a : x.h };
+  });
+  const CLS = { W: "bg-pos-soft text-pos", L: "bg-neg-soft text-neg", D: "bg-card-3 text-ink-2" } as const;
+  return (
+    <button onClick={onMore} className={cn(PANEL, "grid w-full grid-cols-1 gap-2 px-3.5 py-3 text-left hover:border-line-2 sm:grid-cols-2")}>
+      {[f.h, f.a].map((t, i) => (
+        <span key={t} className="flex items-center gap-2">
+          <Crest w={w} id={t} size={16} />
+          <span className="w-20 truncate text-xs" style={{ color: i ? AWAY_C : HOME_C }}>{clubName(w.teams.get(t)?.name ?? "")}</span>
+          <span className="flex gap-1">
+            {last(t).map((g) => (
+              <span key={g.id} title={`${g.s} v ${clubName(w.teams.get(g.opp)?.name ?? "")}`} className={cn("inline-flex h-5 w-5 items-center justify-center rounded text-[10px]", CLS[g.r as "W"])}>{g.r}</span>
+            ))}
+          </span>
+          <span className="ml-auto text-[10px] text-ink-3 sm:hidden">{i === 0 ? "Form, H2H, shots" : ""}</span>
+        </span>
+      ))}
+    </button>
   );
 }
 
@@ -236,10 +320,11 @@ function TeamNews({ w, f }: { w: SoccerWorld; f: RawFixture }) {
   return (
     <section className={PANEL}>
       <PanelHead title="Injuries and team news" note={`${lineup}. The club with and without each player this season; key players open.`} />
+      <div className="grid grid-cols-1 lg:grid-cols-2 lg:divide-x lg:divide-line">
       {[f.h, f.a].map((t, i) => {
         const list = out(t);
         return (
-          <div key={t} className="border-b border-line last:border-b-0">
+          <div key={t} className="border-b border-line last:border-b-0 lg:border-b-0">
             <div className="flex items-center gap-1.5 bg-card-2 px-4 py-1.5 text-xs" style={{ color: i ? AWAY_C : HOME_C }}><Crest w={w} id={t} size={16} /> {clubName(w.teams.get(t)?.name ?? "")} <span className="text-ink-3">· {list.length} out</span></div>
             {list.length ? list.slice(0, 10).map(({ p, imp }) => {
               const status = <span className="text-neg">{p.inj ? injLabel(p.inj) : "Left out of the lineup"}</span>;
@@ -255,6 +340,7 @@ function TeamNews({ w, f }: { w: SoccerWorld; f: RawFixture }) {
           </div>
         );
       })}
+      </div>
     </section>
   );
 }

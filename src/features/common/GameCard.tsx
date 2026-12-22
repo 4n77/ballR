@@ -112,20 +112,30 @@ export interface EdgeItem {
 }
 
 /**
- * Best value: edges on the day, else the week's, else the prices closest to fair, so the panel always
- * says something true about the board.
+ * How strong a bet is for its odds: the Kelly stake, edge divided by the net odds. A 60% shot with a
+ * 3% edge beats a 17% shot with an 8% edge, because the longshot's edge rests on the model being right
+ * about an upset the market doesn't believe.
+ */
+export const strength = (e: Pick<EdgeItem, "ev" | "bet">) => e.ev / Math.max(0.02, e.bet.price - 1);
+/** The home panel only shows outcomes the model makes at least this likely. */
+export const LIKELY = 0.5;
+
+/**
+ * Best bets: likely outcomes priced above fair, on the day, else the week, else the likely ones
+ * closest to fair, so the panel always has something to watch.
  */
 export function EdgesPanel({ day, week, allHref }: { day: EdgeItem[]; week: EdgeItem[]; allHref: string }) {
   // At most two per game, so one mispriced match doesn't fill the list.
   const spread = (x: EdgeItem[]) => { const n = new Map<string, number>(); return x.filter((e) => { const g = e.href.split("?")[0]; n.set(g, (n.get(g) ?? 0) + 1); return n.get(g)! <= 2; }); };
-  const pos = (x: EdgeItem[]) => spread(x.filter((e) => e.ev > 0).sort((a, b) => b.ev - a.ev));
+  const likely = (x: EdgeItem[]) => x.filter((e) => e.p >= LIKELY);
+  const pos = (x: EdgeItem[]) => spread(likely(x).filter((e) => e.ev > 0).sort((a, b) => strength(b) - strength(a)));
   const today = pos(day), wk = pos(week);
   const mode = today.length ? "day" : wk.length ? "week" : "near";
-  const rows = (mode === "day" ? today : mode === "week" ? wk : spread([...week].sort((a, b) => b.ev - a.ev))).slice(0, 8);
-  const title = mode === "day" ? "Best edges today" : mode === "week" ? "Best edges this week" : "Closest to value";
-  const note = mode === "day" ? `${today.length} priced ${today.length === 1 ? "outcome beats" : "outcomes beat"} the model on this day.`
-    : mode === "week" ? "Nothing beats the model on this day, so these are the week's best."
-    : "No price beats the model this week. These are the nearest to fair: watch for them to drift.";
+  const rows = (mode === "day" ? today : mode === "week" ? wk : spread(likely(week).sort((a, b) => b.ev - a.ev))).slice(0, 8);
+  const title = mode === "day" ? "Best bets today" : mode === "week" ? "Best bets this week" : "Closest to fair";
+  const note = mode === "day" ? "The model gives these 50% or better and the price is above fair. Ranked by edge for the odds."
+    : mode === "week" ? "None on this day, so these are the week's: 50% or better, priced above fair."
+    : "No likely outcome is priced above fair this week. These are the closest: watch for them to drift.";
   return (
     <section className={PANEL}>
       <header className="flex items-center gap-2.5 border-b border-line px-3.5 py-2.5">
@@ -144,9 +154,10 @@ export function EdgesPanel({ day, week, allHref }: { day: EdgeItem[]; week: Edge
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm text-ink">{e.label}</span>
                   <span className="block truncate text-[11px] text-ink-3">{e.sub}</span>
-                  <span className="mt-0.5 flex items-center gap-1.5 text-[10px]">
-                    <span className="text-ink-3">Model <Num className="text-ink-2">{`${Math.round(e.p * 100)}%`}</Num></span>
-                    <Num className={e.ev > 0 ? "text-pos" : "text-ink-3"}>{`${e.ev > 0 ? "+" : ""}${(e.ev * 100).toFixed(1)}%`}</Num>
+                  <span className="mt-0.5 flex items-center gap-1.5 text-[10px] text-ink-3">
+                    <span><Num className="text-ink">{`${Math.round(e.p * 100)}%`}</Num> chance</span>
+                    <span>fair <Num className="text-ink-2">{(1 / e.p).toFixed(2)}</Num></span>
+                    <span>edge <Num className={e.ev > 0 ? "text-pos" : "text-ink-3"}>{`${e.ev > 0 ? "+" : ""}${(e.ev * 100).toFixed(1)}%`}</Num></span>
                   </span>
                 </span>
                 <PriceButton bet={e.bet} ev={e.ev} />

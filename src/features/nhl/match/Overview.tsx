@@ -16,27 +16,82 @@ import { nhlImpact } from "@/data/nhl/impact";
 import { Crest, Face, injLabel, isOut, nick, propsFor } from "../common";
 import { Rink } from "./Rink";
 
-export function Overview({ w, f, m }: { w: NhlWorld; f: RawFixture; m: NhlModel }) {
+export function Overview({ w, f, m, onTab }: { w: NhlWorld; f: RawFixture; m: NhlModel; onTab: (t: string) => void }) {
   return (
     <div className="space-y-3 px-3">
       <KeyTiles w={w} f={f} m={m} />
-      {/* Two stacks on wide screens, balanced by height, so short panels don't leave gaps. */}
       <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2 [&>*]:min-w-0">
         <div className="space-y-3 [&>*]:min-w-0">
           <Goalies w={w} f={f} />
           <TeamCompare w={w} f={f} />
-          <Injuries w={w} f={f} />
         </div>
         <div className="space-y-3 [&>*]:min-w-0">
           <Periods w={w} f={f} />
-          <H2H w={w} f={f} />
-          <Form w={w} f={f} />
-          <Leaders w={w} f={f} />
+          <NewsSummary w={w} f={f} onMore={() => onTab("news")} />
         </div>
       </div>
-      <Rink w={w} f={f} />
-      <Division w={w} f={f} />
+      <button onClick={() => onTab("form")} className={cn(PANEL, "flex w-full items-center justify-between px-3.5 py-3 text-left text-xs text-ink-2 hover:border-line-2 hover:text-ink")}>
+        <span>Form, head to head, team leaders, shot map and standings</span><span className="text-ink-3">Form tab</span>
+      </button>
     </div>
+  );
+}
+
+/** Injuries with each team's results with and without the player. */
+export function NewsTab({ w, f }: { w: NhlWorld; f: RawFixture }) {
+  return <div className="px-3"><Injuries w={w} f={f} /></div>;
+}
+
+/** Recent form, head to head, leaders, the shot map and the division table. */
+export function FormTab({ w, f }: { w: NhlWorld; f: RawFixture }) {
+  return (
+    <div className="space-y-3 px-3">
+      <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2 [&>*]:min-w-0">
+        <div className="space-y-3 [&>*]:min-w-0"><Form w={w} f={f} /><H2H w={w} f={f} /></div>
+        <div className="space-y-3 [&>*]:min-w-0"><Leaders w={w} f={f} /><Division w={w} f={f} /></div>
+      </div>
+      <Rink w={w} f={f} />
+    </div>
+  );
+}
+
+/** Who's out, key players first, with how the team did without them. */
+function NewsSummary({ w, f, onMore }: { w: NhlWorld; f: RawFixture; onMore: () => void }) {
+  const rank = { key: 0, rotation: 1, minor: 2 } as const;
+  const sides = [f.a, f.h].map((team) => ({
+    team,
+    list: [...(w.squad.get(team) ?? [])].map((id) => w.players.get(id)!).filter((p) => p?.inj && p.team === team)
+      .map((p) => ({ p, imp: nhlImpact(w, team, p.id) }))
+      .sort((a, b) => (a.imp ? rank[a.imp.role.tier] : 3) - (b.imp ? rank[b.imp.role.tier] : 3) || (b.imp?.role.min ?? 0) - (a.imp?.role.min ?? 0)),
+  }));
+  return (
+    <section className={PANEL}>
+      <PanelHead title="Injuries" note="Who's out and how each team did without them." right={<Ambulance size={15} className="text-neg" />} />
+      {sides.map(({ team, list }) => (
+        <div key={team} className="border-b border-line px-3.5 py-2 last:border-b-0">
+          <div className="mb-1 flex items-center gap-1.5 text-xs text-ink-2"><Crest w={w} id={team} size={14} />{nick(w, team)} <span className="text-ink-3">· {list.length} out</span></div>
+          {list.length === 0 ? <p className="text-xs text-ink-3">None listed.</p> : (
+            <ul className="space-y-1">
+              {list.slice(0, 3).map(({ p, imp }) => {
+                const dm = imp && imp.without.n && imp.role.tier !== "minor" ? imp.without.margin - imp.with.margin : null;
+                return (
+                  <li key={p.id} className="flex items-center gap-2 text-xs">
+                    <Face w={w} id={p.id} size={22} />
+                    <span className="min-w-0 flex-1 truncate text-ink">{p.short} <span className="text-ink-3">{p.pos}</span></span>
+                    {imp && imp.role.tier !== "minor" && <span className={cn("rounded-[3px] px-1 text-[9px] uppercase", imp.role.tier === "key" ? "bg-neg-soft text-neg" : "bg-yellow-soft text-yellow")}>{imp.role.tier === "key" ? "Key" : "Rotation"}</span>}
+                    {dm != null ? (
+                      <span className={cn("w-24 text-right text-[10px]", dm <= -0.3 ? "text-neg" : dm >= 0.3 ? "text-pos" : "text-ink-3")}>w/o <Num>{`${dm > 0 ? "+" : ""}${dm.toFixed(1)}`}</Num> GD/g</span>
+                    ) : <span className="w-28 truncate text-right text-[10px] text-ink-3">{injLabel(p.inj!)}</span>}
+                  </li>
+                );
+              })}
+              {list.length > 3 && <li className="text-[10px] text-ink-3">+{list.length - 3} more</li>}
+            </ul>
+          )}
+        </div>
+      ))}
+      <button onClick={onMore} className="w-full border-t border-line py-2 text-xs text-ink-2 hover:bg-card-2 hover:text-ink">Full injury report with and without</button>
+    </section>
   );
 }
 
