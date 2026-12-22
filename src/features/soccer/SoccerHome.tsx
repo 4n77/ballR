@@ -9,6 +9,8 @@ import { edges } from "@/data/soccer/markets";
 import { leagueLogo, type SoccerWorld } from "@/data/soccer/world";
 import type { RawFixture } from "@/data/soccer/types";
 import { Crest, EdgeTag, clubName, modelFor, useOdds, useSoccer } from "./common";
+import { useLiveList, type LiveState } from "@/data/soccer/live";
+import { LiveDot } from "./match/Live";
 
 const iso = (t: number) => new Date(t * 1000).toISOString();
 
@@ -18,6 +20,7 @@ export function SoccerHome() {
   const tz = useTimeZone();
   const [day, setDay] = useState<string | null>(null);
   const [league, setLeague] = useState<number | null>(null);
+  const live = useLiveList();
 
   const days = useMemo(() => {
     if (!w) return [];
@@ -74,7 +77,7 @@ export function SoccerHome() {
                 <span className="text-sm text-ink">{l.name}</span>
                 <span className="ml-auto grid w-[90px] grid-cols-3 text-center text-[10px] text-ink-3"><span>1</span><span>X</span><span>2</span></span>
               </header>
-              <ul>{list.filter((f) => f.l === l.id).map((f) => <FixtureRow key={f.id} w={w} f={f} tz={tz} />)}</ul>
+              <ul>{list.filter((f) => f.l === l.id).map((f) => <FixtureRow key={f.id} w={w} f={f} tz={tz} live={live.data?.get(f.id)} />)}</ul>
             </section>
           ))}
         </div>
@@ -87,20 +90,23 @@ export function SoccerHome() {
   );
 }
 
-function FixtureRow({ w, f, tz }: { w: SoccerWorld; f: RawFixture; tz: string }) {
+export function FixtureRow({ w, f, tz, live }: { w: SoccerWorld; f: RawFixture; tz: string; live?: LiveState }) {
   const m = modelFor(w, f);
   const r = m.markets.find((x) => x.id === "1x2")!.outcomes;
   const best = edges(m)[0];
   const top = Math.max(...r.map((o) => o.p));
   return (
     <li className="border-b border-line last:border-b-0">
-      <Link to={`/soccer/match/${f.id}`} className="flex items-center gap-2.5 px-3.5 py-2.5 hover:bg-card-2">
-        <span className="w-[52px] shrink-0 text-xs text-ink-3">{f.live ? <span className="text-neg">Live</span> : timeOnly(iso(f.t), tz)}</span>
+      <Link to={`/soccer/match/${f.id}${live?.live ? "?tab=live" : ""}`} className={cn("flex items-center gap-2.5 px-3.5 py-2.5 hover:bg-card-2", live?.live && "bg-neg-soft/30")}>
+        <span className="w-[52px] shrink-0 text-xs text-ink-3">
+          {live?.live ? <span className="inline-flex items-center gap-1 text-neg"><LiveDot /> <Num>{`${live.minute}'`}</Num></span> : live?.finished ? "FT" : timeOnly(iso(f.t), tz)}
+        </span>
         <span className="min-w-0 flex-1 space-y-1">
-          {[f.h, f.a].map((id) => (
+          {[f.h, f.a].map((id, i) => (
             <span key={id} className="flex items-center gap-2">
               <Crest w={w} id={id} size={18} />
-              <span className="truncate text-sm text-ink">{clubName(w.teams.get(id)?.name ?? "")}</span>
+              <span className="min-w-0 flex-1 truncate text-sm text-ink">{clubName(w.teams.get(id)?.name ?? "")}</span>
+              {live && (live.live || live.finished) && <Num className={cn("text-sm", live.live ? "text-neg" : "text-ink")}>{String(live.score[i])}</Num>}
             </span>
           ))}
           {best && <span className="flex items-center gap-1.5 text-[11px] text-ink-3"><EdgeTag ev={best.o.ev!} /> <span className="truncate">{best.o.label}</span></span>}

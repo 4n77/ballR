@@ -13,6 +13,8 @@ import { SoccerHome } from "./features/soccer/SoccerHome";
 import { MatchPage } from "./features/soccer/MatchPage";
 import { SoccerPlayer } from "./features/soccer/SoccerPlayer";
 import { SoccerEdges } from "./features/soccer/SoccerEdges";
+import { SoccerDvp } from "./features/soccer/SoccerDvp";
+import { SoccerLive } from "./features/soccer/SoccerLive";
 import { useSettings } from "./store/settings";
 
 /** Home and Props follow the sport picked in the header. */
@@ -37,6 +39,8 @@ export default function App() {
           <Route path="soccer/player/:id" element={<SoccerPlayer />} />
           <Route path=":sport/player/:slug" element={<PlayerPage />} />
           <Route path="player/:id" element={<LegacyPlayerRedirect />} />
+          <Route path="soccer/dvp" element={<SoccerDvp />} />
+          <Route path="soccer/live" element={<SoccerLive />} />
           <Route path=":sport/dvp" element={<DvpPage />} />
           <Route path="favourites" element={<Favourites />} />
           <Route path="slip" element={<Slip />} />

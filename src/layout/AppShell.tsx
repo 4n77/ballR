@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { ChevronDown, House, Shield, LayoutList, Moon, Search, Settings, Star, Sun, ReceiptText } from "lucide-react";
+import { ChevronDown, House, Radio, Shield, LayoutList, Moon, Search, Settings, Star, Sun, ReceiptText } from "lucide-react";
 import { useEffect } from "react";
 import { Logo } from "./Logo";
 import { SportPicker } from "./SportPicker";
@@ -17,6 +17,14 @@ const NAV = [
   { to: "/favourites", label: "Favourites", icon: Star },
   { to: "/slip", label: "Bet Slip", icon: ReceiptText },
   { to: "/search", label: "Search", icon: Search },
+];
+
+/** Soccer has its own pages: favourites, the slip and search are NBA-only for now. */
+const SOCCER_NAV = [
+  { to: "/", label: "Home", icon: House, end: true },
+  { to: "/props", label: "Edges", icon: LayoutList },
+  { to: "/soccer/live", label: "Live", icon: Radio },
+  { to: "/soccer/dvp", label: "DvP", icon: Shield },
 ];
 
 export function ThemeToggle({ className }: { className?: string }) {
@@ -87,7 +95,7 @@ export function AppShell() {
               <NavLink to="/" aria-label="ballR home"><Logo /></NavLink>
             </div>
             <nav className="hidden items-center gap-1 md:flex">
-              {[...NAV.slice(0, 2), ...(sport === "nba" ? [{ to: `/${sport}/dvp`, label: "DvP", icon: Shield, end: false }] : []), ...NAV.slice(2)].map((n) => (
+              {(sport === "soccer" ? SOCCER_NAV : [...NAV.slice(0, 2), ...(sport === "nba" ? [{ to: `/${sport}/dvp`, label: "DvP", icon: Shield, end: false }] : []), ...NAV.slice(2)]).map((n) => (
                 <NavLink
                   key={n.to}
                   to={n.to}
@@ -123,8 +131,8 @@ export function AppShell() {
       </main>
 
       <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg/95 backdrop-blur-md md:hidden" aria-label="Main">
-        <div className="grid h-16 grid-cols-5">
-          {NAV.map((n) => (
+        <div className={cn("grid h-16", sport === "soccer" ? "grid-cols-4" : "grid-cols-5")}>
+          {(sport === "soccer" ? SOCCER_NAV : NAV).map((n) => (
             <NavLink key={n.to} to={n.to} end={n.end} className="flex flex-col items-center justify-center gap-1">
               {({ isActive }) => (
                 <>

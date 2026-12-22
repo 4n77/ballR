@@ -1,5 +1,5 @@
 import { ordinal } from "@/lib/format";
-import type { App, RawMatch } from "./types";
+import type { App, RawMatch, RawShots, Shot } from "./types";
 import type { SoccerWorld } from "./world";
 
 /** Player research for soccer: defence vs position, match context, and game filters. */
@@ -279,4 +279,212 @@ export function summarise(values: number[], line: number): Summary {
     streak = { side: s, count: c };
   }
   return { n, hits, avg: n ? values.reduce((a, b) => a + b, 0) / n : 0, median, streak };
+}
+
+/* ------------------------------------------------------------------ team profiles, ranked within a league */
+
+/** Style columns written by the pipeline, per side. */
+export const STYLE = { poss: 0, passes: 1, acc: 2, crosses: 3, long: 4, big: 5, inBox: 6, outBox: 7, touches: 8, tackles: 9, ints: 10, clear: 11, dribbles: 12, aerial: 13, f3: 14, xgot: 15 } as const;
+
+export interface ProfileStat { key: string; label: string; value: number; rank: number; n: number; better: "high" | "low"; fmt?: "pct" | "int" | "dec" }
+export interface TeamProfile {
+  team: number;
+  games: number;
+  /** Per-game numbers and rates, each ranked in the league (1 = most). */
+  stats: Record<string, ProfileStat>;
+  /** Venue-only versions of the main ones. */
+  home: Record<string, number>;
+  away: Record<string, number>;
+  style: boolean;
+  tags: string[];
+}
+
+const DEFS: { key: string; label: string; better: "high" | "low"; fmt?: "pct" | "int" | "dec"; get: (m: RawMatch, home: boolean) => number | null }[] = [
+  { key: "gf", label: "Goals scored", better: "high", get: (m, h) => (h ? m.s[0] : m.s[1]) },
+  { key: "ga", label: "Goals conceded", better: "low", get: (m, h) => (h ? m.s[1] : m.s[0]) },
+  { key: "xgf", label: "xG for", better: "high", get: (m, h) => side(m, h)?.[6] ?? null },
+  { key: "xga", label: "xG against", better: "low", get: (m, h) => side(m, !h)?.[6] ?? null },
+  { key: "shf", label: "Shots", better: "high", get: (m, h) => side(m, h)?.[3] ?? null },
+  { key: "sha", label: "Shots faced", better: "low", get: (m, h) => side(m, !h)?.[3] ?? null },
+  { key: "sotf", label: "On target", better: "high", get: (m, h) => side(m, h)?.[4] ?? null },
+  { key: "sota", label: "On target faced", better: "low", get: (m, h) => side(m, !h)?.[4] ?? null },
+  { key: "cf", label: "Corners won", better: "high", get: (m, h) => side(m, h)?.[0] ?? null },
+  { key: "ca", label: "Corners conceded", better: "low", get: (m, h) => side(m, !h)?.[0] ?? null },
+  { key: "yf", label: "Yellow cards", better: "low", get: (m, h) => side(m, h)?.[1] ?? null },
+  { key: "fouls", label: "Fouls", better: "low", get: (m, h) => side(m, h)?.[5] ?? null },
+  { key: "cs", label: "Clean sheets", better: "high", fmt: "pct", get: (m, h) => ((h ? m.s[1] : m.s[0]) === 0 ? 1 : 0) },
+  { key: "fts", label: "Failed to score", better: "low", fmt: "pct", get: (m, h) => ((h ? m.s[0] : m.s[1]) === 0 ? 1 : 0) },
+  { key: "o25", label: "Over 2.5 goals", better: "high", fmt: "pct", get: (m) => (m.s[0] + m.s[1] > 2.5 ? 1 : 0) },
+  { key: "btts", label: "Both teams scored", better: "high", fmt: "pct", get: (m) => (m.s[0] > 0 && m.s[1] > 0 ? 1 : 0) },
+  { key: "g1h", label: "Conceded first half", better: "low", get: (m, h) => (m.s1[0] == null ? null : (h ? m.s1[1] : m.s1[0])) },
+  // Style, from the richer match stats.
+  { key: "poss", label: "Possession", better: "high", fmt: "pct", get: (m, h) => st(m, h, STYLE.poss, 100) },
+  { key: "passes", label: "Passes", better: "high", fmt: "int", get: (m, h) => st(m, h, STYLE.passes) },
+  { key: "passPct", label: "Pass accuracy", better: "high", fmt: "pct", get: (m, h) => { const s = m.st?.[h ? 0 : 1]; return s && s[1] ? s[2] / s[1] : null; } },
+  { key: "long", label: "Long balls", better: "high", get: (m, h) => st(m, h, STYLE.long) },
+  { key: "crosses", label: "Crosses", better: "high", get: (m, h) => st(m, h, STYLE.crosses) },
+  { key: "big", label: "Big chances", better: "high", get: (m, h) => st(m, h, STYLE.big) },
+  { key: "bigA", label: "Big chances allowed", better: "low", get: (m, h) => st(m, !h, STYLE.big) },
+  { key: "boxShare", label: "Shots from inside the box", better: "high", fmt: "pct", get: (m, h) => { const s = m.st?.[h ? 0 : 1]; return s && s[6] + s[7] ? s[6] / (s[6] + s[7]) : null; } },
+  { key: "touches", label: "Touches in the box", better: "high", get: (m, h) => st(m, h, STYLE.touches) },
+  { key: "f3", label: "Final third entries", better: "high", get: (m, h) => st(m, h, STYLE.f3) },
+  { key: "def", label: "Tackles + interceptions", better: "high", get: (m, h) => { const s = m.st?.[h ? 0 : 1]; return s ? s[9] + s[10] : null; } },
+  { key: "dribbles", label: "Dribbles tried", better: "high", get: (m, h) => st(m, h, STYLE.dribbles) },
+  { key: "aerial", label: "Aerial duels won", better: "high", fmt: "pct", get: (m, h) => st(m, h, STYLE.aerial, 100) },
+];
+function st(m: RawMatch, home: boolean, i: number, div = 1) {
+  const s = m.st?.[home ? 0 : 1];
+  return s ? s[i] / div : null;
+}
+
+const profCache = new WeakMap<SoccerWorld, Map<number, Map<number, TeamProfile>>>();
+/** Every team in a competition with per-game numbers from that competition, ranked 1 (most) to n. */
+export function leagueProfiles(w: SoccerWorld, league: number): Map<number, TeamProfile> {
+  let c = profCache.get(w);
+  if (!c) profCache.set(w, (c = new Map()));
+  const hit = c.get(league);
+  if (hit) return hit;
+  const raw: { team: number; games: number; v: Record<string, number | null>; home: Record<string, number>; away: Record<string, number>; style: boolean }[] = [];
+  for (const [team, all] of w.byTeam) {
+    const ms = all.filter((m) => m.l === league);
+    if (ms.length < 3) continue;
+    const mean = (list: RawMatch[], d: (typeof DEFS)[number]) => {
+      const xs = list.map((m) => d.get(m, m.h === team)).filter((x): x is number => x != null);
+      return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
+    };
+    const v: Record<string, number | null> = {};
+    const home: Record<string, number> = {}, away: Record<string, number> = {};
+    for (const d of DEFS) {
+      v[d.key] = mean(ms, d);
+      const hm = mean(ms.filter((m) => m.h === team), d), am = mean(ms.filter((m) => m.a === team), d);
+      if (hm != null) home[d.key] = hm;
+      if (am != null) away[d.key] = am;
+    }
+    raw.push({ team, games: ms.length, v, home, away, style: ms.some((m) => m.st) });
+  }
+  const out = new Map<number, TeamProfile>();
+  for (const r of raw) out.set(r.team, { team: r.team, games: r.games, stats: {}, home: r.home, away: r.away, style: r.style, tags: [] });
+  for (const d of DEFS) {
+    const have = raw.filter((r) => r.v[d.key] != null).sort((a, b) => b.v[d.key]! - a.v[d.key]!);
+    have.forEach((r, i) => { out.get(r.team)!.stats[d.key] = { key: d.key, label: d.label, value: r.v[d.key]!, rank: i + 1, n: have.length, better: d.better, fmt: d.fmt }; });
+  }
+  for (const p of out.values()) p.tags = styleTags(p);
+  c.set(league, out);
+  return out;
+}
+
+/** Plain labels for how a team plays, from where it ranks in its league. Top or bottom quarter only. */
+function styleTags(p: TeamProfile): string[] {
+  const s = p.stats;
+  const top = (k: string) => s[k] && s[k].rank <= Math.ceil(s[k].n / 4);
+  const bottom = (k: string) => s[k] && s[k].rank > s[k].n - Math.ceil(s[k].n / 4);
+  const tags: string[] = [];
+  if (top("poss") && top("passes")) tags.push("Keeps the ball");
+  if (bottom("poss") && top("long")) tags.push("Direct, long balls");
+  else if (bottom("poss")) tags.push("Happy without the ball");
+  if (top("crosses")) tags.push("Crosses a lot");
+  if (top("boxShare")) tags.push("Shoots from close in");
+  if (bottom("boxShare") && s.boxShare) tags.push("Shoots from distance");
+  if (top("def")) tags.push("Presses and wins it back");
+  if (top("dribbles")) tags.push("Takes players on");
+  if (top("aerial")) tags.push("Strong in the air");
+  if (bottom("ga")) tags.push("Tight at the back");
+  if (top("ga")) tags.push("Leaky defence");
+  if (top("gf")) tags.push("Scores freely");
+  if (top("cf")) tags.push("Wins lots of corners");
+  if (top("yf")) tags.push("Picks up cards");
+  return tags.slice(0, 6);
+}
+
+/* ------------------------------------------------------------------ shot zones */
+
+export type ZoneKey = "six" | "boxC" | "boxL" | "boxR" | "edge" | "wideL" | "wideR" | "long";
+/** Zones on a half pitch, x metres-as-percent from the goal line (0-50), y across (0-100). */
+export const ZONES: { key: ZoneKey; label: string; x: [number, number]; y: [number, number] }[] = [
+  { key: "six", label: "Six-yard box", x: [0, 5.2], y: [36.8, 63.2] },
+  { key: "boxC", label: "Middle of the box", x: [5.2, 15.7], y: [36.8, 63.2] },
+  { key: "boxL", label: "Box, left side", x: [0, 15.7], y: [20.4, 36.8] },
+  { key: "boxR", label: "Box, right side", x: [0, 15.7], y: [63.2, 79.6] },
+  { key: "edge", label: "Edge of the box", x: [15.7, 25], y: [20.4, 79.6] },
+  { key: "wideL", label: "Wide left", x: [0, 25], y: [0, 20.4] },
+  { key: "wideR", label: "Wide right", x: [0, 25], y: [79.6, 100] },
+  { key: "long", label: "Long range", x: [25, 100], y: [0, 100] },
+];
+export function zoneOf(x: number, y: number): ZoneKey {
+  for (const z of ZONES) if (x >= z.x[0] && x < z.x[1] && y >= z.y[0] && y <= z.y[1]) return z.key;
+  return x >= 25 ? "long" : y < 50 ? "wideL" : "wideR";
+}
+
+export interface ZoneRow { shots: number; xg: number; goals: number; rank: number; n: number }
+export interface ShotProfile { games: number; zones: Record<ZoneKey, ZoneRow>; total: ZoneRow; shots: Shot[] }
+
+/**
+ * Shots each team took (for) or faced (against) in one competition, per game by zone, ranked in
+ * that league. Rank 1 takes or allows the most.
+ */
+export function shotProfiles(w: SoccerWorld, shots: RawShots, league: number, against: boolean): Map<number, ShotProfile> {
+  const out = new Map<number, ShotProfile>();
+  for (const [team, all] of w.byTeam) {
+    const ms = all.filter((m) => m.l === league && shots.shots[m.id]);
+    if (ms.length < 3) continue;
+    const zones = Object.fromEntries(ZONES.map((z) => [z.key, { shots: 0, xg: 0, goals: 0, rank: 0, n: 0 }])) as Record<ZoneKey, ZoneRow>;
+    const total = { shots: 0, xg: 0, goals: 0, rank: 0, n: 0 };
+    const list: Shot[] = [];
+    for (const m of ms) {
+      const homeSide = m.h === team ? 1 : 0;
+      for (const s of shots.shots[m.id]) {
+        const mine = s[3] === homeSide;
+        if (mine === against) continue;
+        if (s[5] === 3) continue; // penalties tell you little about shape
+        const z = zones[zoneOf(s[0], s[1])];
+        z.shots++; z.xg += s[2] / 100; z.goals += s[4] === 0 ? 1 : 0;
+        total.shots++; total.xg += s[2] / 100; total.goals += s[4] === 0 ? 1 : 0;
+        list.push(s);
+      }
+    }
+    for (const z of Object.values(zones)) { z.shots /= ms.length; z.xg /= ms.length; z.goals /= ms.length; }
+    total.shots /= ms.length; total.xg /= ms.length; total.goals /= ms.length;
+    out.set(team, { games: ms.length, zones, total, shots: list });
+  }
+  const rank = (get: (p: ShotProfile) => ZoneRow) => {
+    const all = [...out.values()].sort((a, b) => get(b).shots - get(a).shots);
+    all.forEach((p, i) => { get(p).rank = i + 1; get(p).n = all.length; });
+  };
+  for (const z of ZONES) rank((p) => p.zones[z.key]);
+  rank((p) => p.total);
+  return out;
+}
+
+/* ------------------------------------------------------------------ market hit rates in each side's season */
+
+/** How often an outcome happened in a team's matches this season: [hits, games]. Null where history says nothing. */
+export function marketHistory(w: SoccerWorld, team: number, isHome: boolean, market: string, key: string, line?: number): [number, number] | null {
+  const ms = w.byTeam.get(team) ?? [];
+  const test = (m: RawMatch): boolean | null => {
+    const h = m.h === team;
+    const gf = h ? m.s[0] : m.s[1], ga = h ? m.s[1] : m.s[0];
+    const tot = m.s[0] + m.s[1];
+    const ov = (v: number | null | undefined) => (v == null || line == null ? null : key.startsWith("over") ? v > line : v < line);
+    const sum = (i: number) => (m.sh && m.sa ? m.sh[i] + m.sa[i] : null);
+    const mine = (i: number) => (h ? m.sh : m.sa)?.[i] ?? null;
+    switch (market) {
+      case "1x2": return key === "DRAW" ? gf === ga : key === (isHome ? "HOME" : "AWAY") ? gf > ga : gf < ga;
+      case "goals": return ov(tot);
+      case "btts": return key === "yes" ? m.s[0] > 0 && m.s[1] > 0 : !(m.s[0] > 0 && m.s[1] > 0);
+      case "tth": case "tta": return ov(gf);
+      case "1hgoals": return m.s1[0] == null ? null : ov(m.s1[0] + (m.s1[1] ?? 0));
+      case "2hgoals": return m.s1[0] == null ? null : ov(tot - m.s1[0] - (m.s1[1] ?? 0));
+      case "corners": return ov(sum(0));
+      case "corh": case "cora": return ov(mine(0));
+      case "cards": return ov(sum(1));
+      case "cardh": case "carda": return ov(mine(1));
+      case "red": return sum(2) == null ? null : key === "yes" ? sum(2)! > 0 : sum(2) === 0;
+      case "pen": return key === "yes" ? m.pens[0] + m.pens[1] > 0 : m.pens[0] + m.pens[1] === 0;
+      case "cs": return ga === 0;
+      default: return null;
+    }
+  };
+  let hits = 0, n = 0;
+  for (const m of ms) { const r = test(m); if (r == null) continue; n++; if (r) hits++; }
+  return n ? [hits, n] : null;
 }
