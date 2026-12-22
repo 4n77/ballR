@@ -130,7 +130,7 @@ export function DualRange({ min, max, step, value, onChange, marks, fmt }: {
  * Minutes (or TOI) played: drag a window in minutes, or as a share of his average. One button
  * for both, with a few presets.
  */
-export function MinutesButton({ label, icon, value, onChange, maxMin, avg, games, fmtMin }: {
+export function MinutesButton({ label, icon, value, onChange, maxMin, avg, games, fmtMin, count, minLabel }: {
   label: string;
   icon: ReactNode;
   value: MinRange | null;
@@ -141,12 +141,21 @@ export function MinutesButton({ label, icon, value, onChange, maxMin, avg, games
   /** Minutes each game, to show how many fall in the window. */
   games: number[];
   fmtMin?: (n: number) => string;
+  /** A second absolute measure, such as snaps played next to snap share. */
+  count?: { label: string; games: number[]; avg: number; max: number };
+  /** Name of the main measure in the toggle. */
+  minLabel?: string;
 }) {
-  const fm = fmtMin ?? ((n: number) => `${Math.round(n)}`);
   const unit = value?.unit ?? "min";
-  const scale = unit === "pct" ? { min: 0, max: 150, step: 5 } : { min: 0, max: Math.ceil(maxMin), step: maxMin > 40 ? 5 : 1 };
+  const fm0 = fmtMin ?? ((n: number) => `${Math.round(n)}`);
+  const fm = unit === "count" ? (n: number) => `${Math.round(n)}` : fm0;
+  if (unit === "count" && count) { avg = count.avg; games = count.games; }
+  const scale = unit === "pct" ? { min: 0, max: 150, step: 5 } : unit === "count" && count ? { min: 0, max: Math.ceil(count.max / 5) * 5, step: 1 } : { min: 0, max: Math.ceil(maxMin), step: maxMin > 40 ? 5 : 1 };
   const cur: [number, number] = value ? [value.lo, value.hi] : [scale.min, scale.max];
-  const set = (u: "min" | "pct", lo: number, hi: number) => onChange(lo <= (u === "pct" ? 0 : 0) && hi >= (u === "pct" ? 150 : scale.max) ? null : { unit: u, lo, hi });
+  const set = (u: MinRange["unit"], lo: number, hi: number) => {
+    const top = u === "pct" ? 150 : u === "count" && count ? Math.ceil(count.max / 5) * 5 : Math.ceil(maxMin);
+    onChange(lo <= 0 && hi >= top ? null : { unit: u, lo, hi });
+  };
   const inWin = (m: number) => {
     const x = unit === "pct" ? (avg ? (m / avg) * 100 : 0) : m;
     return x >= cur[0] && x <= cur[1];
@@ -164,11 +173,11 @@ export function MinutesButton({ label, icon, value, onChange, maxMin, avg, games
     <FilterButton icon={icon} label={label} value={shown} active={!!value} onClear={() => onChange(null)}>
       {() => (
         <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-1 rounded-lg bg-card-2 p-1">
-            {(["min", "pct"] as const).map((u) => (
-              <button key={u} onClick={() => u !== unit && (u === "pct" ? set("pct", 80, 150) : set("min", Math.round(avg * 0.8), scale.max))}
-                className={cn("h-7 rounded-md text-xs", unit === u ? "bg-card text-ink shadow" : "text-ink-3")}>
-                {u === "min" ? (label === "TOI" ? "Minutes on ice" : "Minutes") : "% of his average"}
+          <div className={cn("grid gap-1 rounded-lg bg-card-2 p-1", count ? "grid-cols-3" : "grid-cols-2")}>
+            {(count ? (["min", "count", "pct"] as const) : (["min", "pct"] as const)).map((u) => (
+              <button key={u} onClick={() => u !== unit && (u === "pct" ? set("pct", 80, 150) : u === "count" && count ? set("count", Math.round(count.avg * 0.8), Math.ceil(count.max / 5) * 5) : set("min", Math.round(avg * 0.8), Math.ceil(maxMin)))}
+                className={cn("h-7 rounded-md px-1 text-xs", unit === u ? "bg-card text-ink shadow" : "text-ink-3")}>
+                {u === "min" ? minLabel ?? (label === "TOI" ? "Minutes on ice" : "Minutes") : u === "count" ? count!.label : "% of his average"}
               </button>
             ))}
           </div>

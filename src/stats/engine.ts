@@ -112,7 +112,7 @@ export function matches(g: GameRecord, f: GameFilter, ctx: FilterContext): boole
   if (f.opp && g.opp !== f.opp) return false;
   if (f.opps.length && !f.opps.includes(g.opp)) return false;
   if (f.band && !inBand({ rank: ctx.oppRank(g.opp), n: 30 }, f.band)) return false;
-  if (f.mins && !minsOk(g.minutes, ctx.avgMin ?? 0, f.mins)) return false;
+  if (f.mins && !minsOk(f.mins.unit === "count" ? g.stats.snaps ?? 0 : g.minutes, ctx.avgMin ?? 0, f.mins)) return false;
   if (f.tiers.length && !f.tiers.includes(tierOf(ctx.oppRank(g.opp)))) return false;
   if (f.location && (f.location === "home") !== g.home) return false;
   if (f.rest.length) {
@@ -189,7 +189,7 @@ export function activeChips(f: GameFilter, names: { team: (id: string) => string
   if (f.opp) chips.push({ key: "opp", label: `vs ${names.team(f.opp)}`, clear: { opp: null } });
   if (f.opps.length) chips.push({ key: "opps", label: `vs ${f.opps.map(names.team).join(", ")}`, clear: { opps: [] } });
   if (f.band) chips.push({ key: "band", label: bandLabel(f.band), clear: { band: null } });
-  if (f.mins) chips.push({ key: "mins", label: f.mins.unit === "pct" ? `${f.mins.lo}-${f.mins.hi}% of avg ${names.minUnit === "%" ? "snaps" : "min"}` : `${f.mins.lo}-${f.mins.hi}${names.minUnit ?? " min"}`, clear: { mins: null } });
+  if (f.mins) chips.push({ key: "mins", label: f.mins.unit === "pct" ? `${f.mins.lo}-${f.mins.hi}% of avg ${names.minUnit === "%" ? "snaps" : "min"}` : f.mins.unit === "count" ? `${f.mins.lo}-${f.mins.hi} snaps` : `${f.mins.lo}-${f.mins.hi}${names.minUnit ?? " min"}`, clear: { mins: null } });
   if (f.tiers.length) chips.push({ key: "tiers", label: `${f.tiers.join(" / ")} D`, clear: { tiers: [] } });
   if (f.location) chips.push({ key: "loc", label: f.location === "home" ? "Home" : "Away", clear: { location: null } });
   if (f.rest.length) chips.push({ key: "rest", label: f.rest.map((r) => ({ b2b: "B2B", short: "Short week", normal: "Normal week", bye: "Off a bye" } as Record<string, string>)[r] ?? `${r} rest`).join(", "), clear: { rest: [] } });

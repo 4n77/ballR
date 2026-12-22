@@ -13,6 +13,7 @@
 //   injuries gsis id -> [status, injury, practice status, week], the latest week's report
 //   injWeeks week -> gsis id -> [status, injury], every week this season
 import { mkdirSync, writeFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 
 const REL = "https://github.com/nflverse/nflverse-data/releases/download";
 const now = new Date();
@@ -27,6 +28,7 @@ async function csv(url, optional = false) {
       const r = await fetch(url, { redirect: "follow" });
       if (r.status === 404 && optional) return [];
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      if (url.endsWith(".gz")) return parse(gunzipSync(Buffer.from(await r.arrayBuffer())).toString("utf8"));
       return parse(await r.text());
     } catch (e) {
       if (i === 3) { if (optional) { console.log("skip", url, e.message); return []; } throw new Error(`${url}: ${e.message}`); }
@@ -76,11 +78,15 @@ const [teamsRaw, sched, ...rest] = await Promise.all([
   ...SEASONS.map((s) => csv(`${REL}/snap_counts/snap_counts_${s}.csv`, true)),
   ...SEASONS.map((s) => csv(`${REL}/rosters/roster_${s}.csv`, true)),
   csv(`${REL}/injuries/injuries_${SEASON}.csv`, true),
+  csv(`${REL}/pbp/play_by_play_${SEASON}.csv.gz`, true),
+  csv(`${REL}/ftn_charting/ftn_charting_${SEASON}.csv`, true),
 ]);
 const stats = [...rest[0], ...rest[1]];
 const snaps = [...rest[2], ...rest[3]];
 const rosters = [...rest[4], ...rest[5]];
 const injuries = rest[6];
+const pbp = rest[7];
+const ftn = rest[8];
 console.log("stat rows", stats.length, "snap rows", snaps.length, "roster rows", rosters.length, "injury rows", injuries.length);
 
 // Teams: current franchises only (the file also lists old names such as OAK and STL).
@@ -171,7 +177,27 @@ for (const r of injuries) {
 const lastWeek = Math.max(0, ...Object.values(inj).map((x) => x[3]));
 for (const [k, x] of Object.entries(inj)) if (x[3] < lastWeek) delete inj[k];
 
-const out = { v: 1, generatedAt: new Date().toISOString(), source: "nflverse", season: SEASON, teams, players, games, rowKeys: KEYS, rows, injuries: inj, injWeeks };
+// Every target and carry this season, for target zones, first reads and red-zone work.
+//   targets [game index, receiver, offence, defence, air yards, direction 0 left 1 middle 2 right, caught 1/0, yards, td 1/0, yards to goal, first read 1/0/null]
+//   carries [game index, rusher, offence, defence, yards, yards to goal, td 1/0]
+// First read: FTN charting marks the throw as the first read or a designed throw (screens and the like).
+const readOf = new Map(ftn.map((r) => [`${r.nflverse_game_id}|${r.nflverse_play_id}`, r.read_thrown]));
+const targets = [], carries = [];
+for (const r of pbp) {
+  const gi = gameIx.get(r.game_id);
+  if (gi == null || r.two_point_attempt === "1" || r.season_type === "PRE") continue;
+  const yl = num(r.yardline_100);
+  if (r.play_type === "pass" && r.receiver_player_id && r.receiver_player_id !== "NA") {
+    const rd = readOf.get(`${r.game_id}|${r.play_id}`);
+    targets.push([gi, r.receiver_player_id, r.posteam, r.defteam, num(r.air_yards), { left: 0, middle: 1, right: 2 }[r.pass_location] ?? null,
+      r.complete_pass === "1" ? 1 : 0, n0(r.receiving_yards), r.pass_touchdown === "1" ? 1 : 0, yl, rd == null || rd === "" ? null : rd === "1" || rd === "DES" ? 1 : 0]);
+  } else if (r.play_type === "run" && r.rusher_player_id && r.rusher_player_id !== "NA") {
+    carries.push([gi, r.rusher_player_id, r.posteam, r.defteam, n0(r.rushing_yards), yl, r.rush_touchdown === "1" ? 1 : 0]);
+  }
+}
+console.log("targets", targets.length, "carries", carries.length, "charted", ftn.length);
+
+const out = { v: 1, generatedAt: new Date().toISOString(), source: "nflverse", season: SEASON, teams, players, games, rowKeys: KEYS, rows, injuries: inj, injWeeks, targets, carries };
 mkdirSync("public/data", { recursive: true });
 const json = JSON.stringify(out);
 writeFileSync("public/data/nfl.json", json);

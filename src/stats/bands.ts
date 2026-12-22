@@ -3,7 +3,8 @@
 /** Opponents ranked by defence against this stat (1 = hardest) or by the league table (1 = top). */
 export interface Band { by: "dvp" | "table"; side: "top" | "bottom"; n: number }
 /** Minutes (or ice time) played, either in minutes or as a share of the player's average. */
-export interface MinRange { lo: number; hi: number; unit: "min" | "pct" }
+/** min: minutes (snap share in the NFL); pct: share of his average; count: snaps played (NFL). */
+export interface MinRange { lo: number; hi: number; unit: "min" | "pct" | "count" }
 
 export const inBand = (r: { rank: number; n: number } | null | undefined, b: Band) =>
   !!r && (b.side === "top" ? r.rank <= b.n : r.rank > r.n - b.n);

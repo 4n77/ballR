@@ -38,6 +38,10 @@ interface Raw {
   rows: (string | number | null)[][];
   injuries: Record<string, [string, string, string, number]>;
   injWeeks?: Record<string, Record<string, [string, string]>>;
+  /** [game index, receiver, offence, defence, air yards, direction 0 left 1 middle 2 right, caught, yards, td, yards to goal, first read 1/0/null] */
+  targets?: [number, string, string, string, number | null, number | null, number, number, number, number | null, number | null][];
+  /** [game index, rusher, offence, defence, yards, yards to goal, td] */
+  carries?: [number, string, string, string, number, number | null, number][];
 }
 
 /* ---------------------------------------------------------------- world */
@@ -810,12 +814,23 @@ export async function getWeek(): Promise<{ week: number | null; season: number; 
 }
 export type { RawGame as NflRawGame };
 
-export interface UsageRow { id: string; gp: number; snap: number; tgt: number; rec: number; recyd: number; car: number; ryd: number; td: number; tgtShare: number; carShare: number }
+export interface UsageRow {
+  id: string; gp: number; snap: number; tgt: number; rec: number; recyd: number; car: number; ryd: number; td: number;
+  tgtShare: number; carShare: number;
+  /** Targets plus carries over the team's. */
+  oppShare: number;
+  /** Targets that were the quarterback's first read (or a designed throw), from charting. */
+  first: number; firstShare: number;
+  /** Air yards on his targets, and his share of the team's. */
+  air: number; airShare: number;
+  /** Inside the 20: targets and carries. End zone: targets thrown past the goal line. */
+  rzTgt: number; rzCar: number; rzShare: number; ezTgt: number;
+}
 /** Who gets the ball for a team this season, over its last `last` games (all when null): targets, carries and their shares. */
-export async function getTeamUsage(teamId: string, last: number | null): Promise<{ games: number; tgt: number; car: number; rows: UsageRow[] }> {
+export async function getTeamUsage(teamId: string, last: number | null): Promise<{ games: number; tgt: number; car: number; rows: UsageRow[]; charted: boolean }> {
   const w = await world();
   const tg = (w.teamGamesNow[teamId] ?? []).filter((g) => g.current).slice(0, last ?? 99);
-  const by: Record<string, UsageRow> = {};
+  const by: Record<string, Pick<UsageRow, "id" | "gp" | "snap" | "tgt" | "rec" | "recyd" | "car" | "ryd" | "td">> = {};
   const den: Record<string, { tgt: number; car: number }> = {};
   let tgt = 0, car = 0;
   for (const g of tg) {
@@ -825,13 +840,46 @@ export async function getTeamUsage(teamId: string, last: number | null): Promise
     for (const r of mine) {
       if (r.team !== teamId) continue;
       const s = r.stats;
-      const u = (by[r.pid] ??= { id: r.pid, gp: 0, snap: 0, tgt: 0, rec: 0, recyd: 0, car: 0, ryd: 0, td: 0, tgtShare: 0, carShare: 0 });
+      const u = (by[r.pid] ??= { id: r.pid, gp: 0, snap: 0, tgt: 0, rec: 0, recyd: 0, car: 0, ryd: 0, td: 0 });
       u.gp++; u.snap += s.snap ?? 0; u.tgt += s.tgt ?? 0; u.rec += s.rec ?? 0; u.recyd += s.recyd ?? 0; u.car += s.car ?? 0; u.ryd += s.ryd ?? 0; u.td += (s.rtd ?? 0) + (s.rectd ?? 0);
       tgt += s.tgt ?? 0; car += s.car ?? 0;
     }
   }
-  const rows = Object.values(by).filter((u) => u.tgt + u.car > 0 && w.players[u.id]).map((u) => ({ ...u, snap: u.gp ? u.snap / u.gp : 0, tgtShare: den[u.id]?.tgt ? u.tgt / den[u.id].tgt : 0, carShare: den[u.id]?.car ? u.car / den[u.id].car : 0 }));
-  return { games: tg.length, tgt, car, rows };
+  // Play by play for the extras: first reads, air yards and the red zone.
+  const gis = new Set(tg.map((g) => g.gi));
+  const team = new Map<number, { first: number; air: number; rz: number }>();
+  const extra: Record<string, { first: number; air: number; rzTgt: number; rzCar: number; ezTgt: number }> = {};
+  const ex = (pid: string) => (extra[pid] ??= { first: 0, air: 0, rzTgt: 0, rzCar: 0, ezTgt: 0 });
+  const tm = (gi: number) => { let t = team.get(gi); if (!t) team.set(gi, (t = { first: 0, air: 0, rz: 0 })); return t; };
+  for (const t of w.raw.targets ?? []) {
+    if (t[2] !== teamId || !gis.has(t[0])) continue;
+    const e = ex(t[1]), T = tm(t[0]);
+    if (t[10] === 1) { e.first++; T.first++; }
+    if (t[4] != null) { e.air += t[4]; T.air += t[4]; }
+    if (t[9] != null && t[9] <= 20) { e.rzTgt++; T.rz++; }
+    if (t[9] != null && t[4] != null && t[4] >= t[9]) e.ezTgt++;
+  }
+  for (const c of w.raw.carries ?? []) {
+    if (c[2] !== teamId || !gis.has(c[0])) continue;
+    if (c[5] != null && c[5] <= 20) { ex(c[1]).rzCar++; tm(c[0]).rz++; }
+  }
+  // Each player's denominators: the team's totals only in the games he played.
+  const pden: Record<string, { first: number; air: number; rz: number }> = {};
+  for (const g of tg) {
+    const T = team.get(g.gi);
+    if (!T) continue;
+    for (const r of (w.rowsByGame.get(g.gi) ?? []).filter((r) => r.team === teamId)) { const d = (pden[r.pid] ??= { first: 0, air: 0, rz: 0 }); d.first += T.first; d.air += T.air; d.rz += T.rz; }
+  }
+  const sh = (a: number, b: number | undefined) => (b ? a / b : 0);
+  const rows = Object.values(by).filter((u) => u.tgt + u.car > 0 && w.players[u.id]).map((u) => {
+    const e = extra[u.id] ?? { first: 0, air: 0, rzTgt: 0, rzCar: 0, ezTgt: 0 };
+    const d = den[u.id], pd = pden[u.id];
+    return {
+      ...u, snap: u.gp ? u.snap / u.gp : 0, tgtShare: sh(u.tgt, d?.tgt), carShare: sh(u.car, d?.car), oppShare: sh(u.tgt + u.car, d ? d.tgt + d.car : 0),
+      first: e.first, firstShare: sh(e.first, pd?.first), air: e.air, airShare: sh(Math.max(0, e.air), pd?.air), rzTgt: e.rzTgt, rzCar: e.rzCar, rzShare: sh(e.rzTgt + e.rzCar, pd?.rz), ezTgt: e.ezTgt,
+    };
+  });
+  return { games: tg.length, tgt, car, rows, charted: (w.raw.targets ?? []).some((t) => t[10] != null) };
 }
 
 /** Defence numbers that bear on each stat, most direct first. */
@@ -883,4 +931,135 @@ export async function getMatchupTable(pos: string, marketId: string): Promise<Ma
 
 export async function getMatchupStats(oppId: string, pos: string, marketId: string): Promise<MatchupStat[]> {
   return statsFromTable(oppId, await getMatchupTable(pos, marketId));
+}
+
+
+/* ---------------------------------------------------------------- target zones and the stat web */
+
+const posKey = (w: World, pid: string) => { const p = w.raw.players[pid]?.[1]; return p === "FB" ? "RB" : p; };
+export const ZONE_DEPTHS = ["Deep 20+", "Intermediate 10-19", "Short 0-9", "Behind the line"] as const;
+export const ZONE_DIRS = ["Left", "Middle", "Right"] as const;
+/** 0 deep to 3 behind the line, matching ZONE_DEPTHS. */
+const depthOf = (ay: number | null) => (ay == null ? null : ay >= 20 ? 0 : ay >= 10 ? 1 : ay >= 0 ? 2 : 3);
+
+export interface ZoneCell { depth: number; dir: number; n: number; share: number; ypt: number; catch: number; allowed: number; rank: number }
+/**
+ * Where his targets go, by depth and side of the field, and what tonight's defence allows to his position there.
+ * Rank 1 allows the fewest targets a game in that zone (toughest).
+ */
+export async function getTargetZones(pid: string, oppId: string, last: number | null): Promise<{ total: number; games: number; teams: number; cells: ZoneCell[] } | null> {
+  const w = await world();
+  const all = w.raw.targets;
+  if (!all?.length) return null;
+  const pos = posKey(w, pid);
+  const cur = (gi: number) => w.raw.games[gi]?.[1] === w.season;
+  const mine = all.filter((t) => t[1] === pid && cur(t[0]) && t[5] != null && t[4] != null);
+  const order = [...new Set(mine.map((t) => t[0]))].sort((a, b) => w.raw.games[b][4] - w.raw.games[a][4]);
+  const keep = new Set(order.slice(0, last ?? 99));
+  const list = mine.filter((t) => keep.has(t[0]));
+  // Each defence: targets to this position by zone, and the games it played.
+  const def: Record<string, { games: Set<number>; z: number[] }> = {};
+  for (const t of all) {
+    if (!cur(t[0])) continue;
+    const d = (def[t[3]] ??= { games: new Set(), z: Array(12).fill(0) });
+    d.games.add(t[0]);
+    const dp = depthOf(t[4]);
+    if (dp == null || t[5] == null || posKey(w, t[1]) !== pos) continue;
+    d.z[dp * 3 + t[5]]++;
+  }
+  const teams = Object.keys(def).filter((t) => w.teams[t]);
+  const per = (t: string, i: number) => def[t].z[i] / Math.max(1, def[t].games.size);
+  const cells: ZoneCell[] = [];
+  for (let dp = 0; dp < 4; dp++) for (let dir = 0; dir < 3; dir++) {
+    const i = dp * 3 + dir;
+    const z = list.filter((t) => depthOf(t[4]) === dp && t[5] === dir);
+    const allowed = def[oppId] ? per(oppId, i) : 0;
+    const vals = teams.map((t) => per(t, i));
+    cells.push({
+      depth: dp, dir, n: z.length, share: list.length ? z.length / list.length : 0,
+      ypt: z.length ? z.reduce((a, t) => a + t[7], 0) / z.length : 0, catch: z.length ? z.reduce((a, t) => a + t[6], 0) / z.length : 0,
+      allowed, rank: vals.filter((x) => x < allowed).length + 1,
+    });
+  }
+  return { total: list.length, games: keep.size, teams: teams.length, cells };
+}
+
+export interface WebAxis { key: string; label: string; player: number; playerPct: number; def: number; defPct: number }
+const WEB: Record<string, [string, string][]> = {
+  WR: [["tgt", "Targets"], ["rec", "Receptions"], ["recyd", "Rec yards"], ["airyd", "Air yards"], ["yac", "Yards after catch"], ["rzt", "Red-zone targets"]],
+  TE: [["tgt", "Targets"], ["rec", "Receptions"], ["recyd", "Rec yards"], ["airyd", "Air yards"], ["yac", "Yards after catch"], ["rzt", "Red-zone targets"]],
+  RB: [["car", "Carries"], ["ryd", "Rush yards"], ["rzc", "Red-zone carries"], ["tgt", "Targets"], ["recyd", "Rec yards"], ["td", "Touchdowns"]],
+  QB: [["att", "Pass attempts"], ["cmp", "Completions"], ["pyd", "Pass yards"], ["ptd", "Pass TDs"], ["car", "Carries"], ["ryd", "Rush yards"]],
+};
+interface WebSums { games: number; s: Record<string, number> }
+const webCache = new WeakMap<World, { players: Record<string, WebSums>; defs: Record<string, Record<string, WebSums>> }>();
+/** Per game this season: every player's numbers, and what each defence allows to each position. */
+function webSums(w: World) {
+  const hit = webCache.get(w);
+  if (hit) return hit;
+  const players: Record<string, WebSums> = {};
+  const defs: Record<string, Record<string, WebSums>> = {};
+  const oppOf = new Map<string, string>();
+  for (const [team, list] of Object.entries(w.teamGamesNow)) for (const g of list) if (g.current) oppOf.set(`${g.gi}|${team}`, g.opp);
+  const defGames: Record<string, Set<number>> = {};
+  const add = (o: WebSums, k: string, x: number) => { o.s[k] = (o.s[k] ?? 0) + x; };
+  for (const [gi, rows] of w.rowsByGame) {
+    if (w.raw.games[gi]?.[1] !== w.season) continue;
+    for (const r of rows) {
+      const p = (players[r.pid] ??= { games: 0, s: {} });
+      p.games++;
+      const opp = oppOf.get(`${gi}|${r.team}`);
+      const pos = posKey(w, r.pid);
+      const d = opp && pos ? ((defs[opp] ??= {})[pos] ??= { games: 0, s: {} }) : null;
+      if (opp) (defGames[opp] ??= new Set()).add(gi);
+      for (const k of ["tgt", "rec", "recyd", "airyd", "car", "ryd", "att", "cmp", "pyd", "ptd"]) { add(p, k, r.stats[k] ?? 0); if (d) add(d, k, r.stats[k] ?? 0); }
+      const td = (r.stats.rtd ?? 0) + (r.stats.rectd ?? 0);
+      add(p, "td", td); if (d) add(d, "td", td);
+    }
+  }
+  for (const t of w.raw.targets ?? []) {
+    if (w.raw.games[t[0]]?.[1] !== w.season) continue;
+    const pos = posKey(w, t[1]);
+    const p = (players[t[1]] ??= { games: 0, s: {} }), d = pos ? ((defs[t[3]] ??= {})[pos] ??= { games: 0, s: {} }) : null;
+    const yac = t[6] && t[4] != null ? t[7] - t[4] : 0;
+    add(p, "yac", yac); if (d) add(d, "yac", yac);
+    if (t[9] != null && t[9] <= 20) { add(p, "rzt", 1); if (d) add(d, "rzt", 1); }
+  }
+  for (const c of w.raw.carries ?? []) {
+    if (w.raw.games[c[0]]?.[1] !== w.season || c[5] == null || c[5] > 20) continue;
+    const pos = posKey(w, c[1]);
+    add((players[c[1]] ??= { games: 0, s: {} }), "rzc", 1);
+    if (pos) add(((defs[c[3]] ??= {})[pos] ??= { games: 0, s: {} }), "rzc", 1);
+  }
+  for (const [team, byPos] of Object.entries(defs)) for (const d of Object.values(byPos)) d.games = defGames[team]?.size ?? 0;
+  const out = { players, defs };
+  webCache.set(w, out);
+  return out;
+}
+
+/**
+ * Six numbers for his position: where he ranks among players at it (percentile, per game) and where
+ * tonight's defence ranks for allowing the same to the position (percentile, 100 = gives up the most).
+ */
+export async function getStatWeb(pid: string, oppId: string): Promise<{ pos: string; axes: WebAxis[]; pool: number } | null> {
+  const w = await world();
+  const pos = posKey(w, pid);
+  const axes = WEB[pos ?? ""];
+  if (!axes) return null;
+  const { players, defs } = webSums(w);
+  const me = players[pid];
+  if (!me?.games) return null;
+  // The pool: regulars at his position, so backups don't drag the scale down.
+  const lead = pos === "QB" ? "att" : pos === "RB" ? "car" : "tgt";
+  const floor = pos === "QB" ? 15 : pos === "RB" ? 6 : 3;
+  const pool = Object.entries(players).filter(([id, p]) => posKey(w, id) === pos && p.games >= 3 && (p.s[lead] ?? 0) / p.games >= floor);
+  const pct = (x: number, vals: number[]) => (vals.length > 1 ? (vals.filter((v) => v < x).length / (vals.length - 1)) * 100 : 50);
+  const out: WebAxis[] = axes.map(([key, label]) => {
+    const v = (me.s[key] ?? 0) / me.games;
+    const vals = pool.map(([, p]) => (p.s[key] ?? 0) / p.games);
+    const dv = (t: string) => { const d = defs[t]?.[pos!]; return d?.games ? (d.s[key] ?? 0) / d.games : 0; };
+    const dvals = Object.keys(defs).filter((t) => w.teams[t]).map(dv);
+    return { key, label, player: v, playerPct: Math.min(100, pct(v, vals)), def: dv(oppId), defPct: pct(dv(oppId), dvals) };
+  });
+  return { pos: pos!, axes: out, pool: pool.length };
 }

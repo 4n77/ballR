@@ -56,6 +56,13 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
   const listed = chips.filter((c) => !["loc", "tip", "opps", "band", "mins", "rest", "result", "margin", "role"].includes(c.key) && !(c.key === "venue" && filter.venue === tonight));
   const tonightOpp = v.data.game.homeId === v.data.player.teamId ? v.data.game.awayId : v.data.game.homeId;
   const oppTeams: OppTeam[] = Object.values(v.teams).filter((t) => t.id !== v.data.player.teamId).map((t) => ({ id: t.id, abbr: t.abbr, name: t.name, logo: <TeamLogo team={t} size={16} />, dvp: v.oppRank(t.id) }));
+  // NFL: snaps played as well as snap share.
+  const snapCount = (() => {
+    const xs = v.data.games.map((g) => g.stats.snaps ?? 0).filter((x) => x > 0);
+    const cur = v.data.games.filter((g) => g.season === "current").map((g) => g.stats.snaps ?? 0).filter((x) => x > 0);
+    const ys = cur.length ? cur : xs;
+    return { label: "Snaps played", games: pool.map((g) => g.stats.snaps ?? 0), avg: ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : 0, max: Math.max(1, ...xs) };
+  })();
   const avgMin = (() => { const xs = v.data.games.filter((g) => g.season === "current" && g.minutes > 0); const ys = xs.length ? xs : v.data.games; return ys.length ? ys.reduce((a, g) => a + g.minutes, 0) / ys.length : 0; })();
   const [savingPreset, setSavingPreset] = useState(false);
   const [sel, setSel] = useState<number | null>(null);
@@ -232,7 +239,8 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
             onChange={({ ids, band }) => v.patch({ opps: ids, band, opp: null, tiers: [] })}
           />
           <MinutesButton label={ui.min.short === "Min" ? "Mins" : ui.min.short} icon={<Timer size={15} />} value={filter.mins} onChange={(mins) => v.patch({ mins, minutes: null })}
-            maxMin={ui.min.max} avg={avgMin} games={pool.map((g) => g.minutes)} />
+            maxMin={ui.min.max} avg={avgMin} games={pool.map((g) => g.minutes)}
+            {...(v.sport === "nfl" ? { minLabel: "Snap share", count: snapCount } : {})} />
           <ChoiceButton icon={<MapPin size={15} />} label="Venue" empty="Anywhere" onClear={() => v.patch({ location: null, venue: null, tip: null })} groups={[
             { title: "Where", options: [
               { key: "h", label: "Home", on: filter.location === "home", toggle: () => v.patch({ location: filter.location === "home" ? null : "home" }) },
