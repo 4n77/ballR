@@ -11,7 +11,7 @@ import {
   type Meeting, type Race, type RacingWorld, type Rated,
 } from "@/data/racing/data";
 import { cleanName, offTime, raceNo, useRacing } from "./RacingHome";
-import { HitRateTable, RunHitChart, CaseMeter, ChanceRing, Cloth, CountryFlag, DebutTag, FactorList, DrawBias, FormBoxes, FormHeatmap, OffTimer, PersonChip, PlaceSpark, PriceFormChart, PrizeLadder, Silk } from "./parts";
+import { HitRateTable, RunHitChart, CaseMeter, ChanceRing, Cloth, CountryFlag, DebutTag, FactorList, DrawBias, FormBoxes, OffTimer, PersonChip, PlaceSpark, PriceFormChart, PrizeLadder, Silk } from "./parts";
 
 const SEX: Record<string, string> = { g: "gelding", c: "colt", f: "filly", m: "mare", h: "horse", r: "rig" };
 
@@ -80,16 +80,11 @@ function Body({ w, race, m, tz }: { w: RacingWorld; race: Race; m: Meeting | und
         </>
       )}
       {tab === "form" && (
-        <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
-          <Module icon={<BarChart3 size={14} />} tone="bg-pos-soft text-pos" title="Form guide" note="Every runner's last six runs, newest on the left.">
-            <div className="px-4 py-3"><FormHeatmap rows={rows} /></div>
+        <div className="space-y-3">
+          <Module icon={<Trophy size={14} />} tone="bg-accent-soft text-accent" title="Hit rates" note="How often each runner wins, places, and finishes top 4 or top 8.">
+            <HitRateTable rows={rows} w={w} />
           </Module>
           <Connections w={w} rows={rows} />
-          <div className="lg:col-span-2">
-            <Module icon={<Trophy size={14} />} tone="bg-accent-soft text-accent" title="Hit rates" note="How often each runner wins, places, and finishes top 4 or top 8.">
-              <HitRateTable rows={rows} w={w} />
-            </Module>
-          </div>
         </div>
       )}
       {tab === "course" && (
