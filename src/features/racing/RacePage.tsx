@@ -1,20 +1,22 @@
 import { useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, ChevronDown, CloudRain, Lightbulb, Thermometer, Trophy, Wind } from "lucide-react";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import {
+  ArrowLeft, Award, BarChart3, CloudRain, Coins, Droplets, Flag, Lightbulb, MapPin, Ruler, ScatterChart, Sparkles, Star, Thermometer, Trophy, Users, Wind,
+} from "lucide-react";
 import { Empty, IconButton, Num, PANEL, Segmented, Skeleton } from "@/components/ui";
 import { useTimeZone } from "@/store/settings";
 import { cn } from "@/lib/cn";
 import { countdown } from "@/features/common/GameCard";
 import {
-  flag, formOf, goingClass, marketChances, pct, price, running, settled, wxAt, wxIcon,
-  type FormView, type Meeting, type Race, type RacingWorld, type Runner,
+  classMove, courseStats, flag, goingClass, money, pct, price, rate, running, settled, wxAt, wxIcon,
+  type Meeting, type Race, type RacingWorld, type Rated,
 } from "@/data/racing/data";
-import { offTime, useRacing } from "./RacingHome";
-import { FormBoxes, PersonChip, Silk } from "./parts";
+import { cleanName, offTime, raceNo, useRacing } from "./RacingHome";
+import { ChanceRing, Cloth, CountryFlag, DrawBias, FormBoxes, FormLine, PersonChip, PlaceSpark, PriceFormChart, PrizeLadder, Silk } from "./parts";
 
-interface Row { r: Runner; form: FormView; p: number | null; rating: number | null }
+const SEX: Record<string, string> = { g: "gelding", c: "colt", f: "filly", m: "mare", h: "horse", r: "rig" };
 
-/** One race: the field's chances, each runner's form and connections, conditions and the tipster's view. */
+/** One race: the field lined up in the gates, a closer look at any runner, and the charts around the race. */
 export function RacePage() {
   const { id } = useParams();
   const nav = useNavigate();
@@ -23,100 +25,300 @@ export function RacePage() {
   if (error) return <Empty title="Couldn't load racing" body={error.message} />;
   if (!w) return <div className="space-y-3 p-4"><Skeleton className="h-32" /><Skeleton className="h-96" /></div>;
   const race = w.race.get(Number(id));
-  if (!race) return <Empty title="Race not found" body="Cards cover today and the next two days." />;
+  if (!race) return <Empty title="Race not found" body="Cards cover the last week and the next two days." />;
   const m = w.meeting.get(race.meeting);
   return (
-    <div className="mx-auto max-w-5xl space-y-3 px-3 pb-6">
+    <div className="mx-auto max-w-6xl space-y-3 px-3 pb-6">
       <div className="flex items-center gap-2 pt-2">
         <IconButton label="Back" onClick={() => (history.length > 1 ? nav(-1) : nav("/"))}><ArrowLeft size={18} /></IconButton>
-        <span className="truncate text-xs text-ink-3">{flag(m?.track.cc ?? "")} {m?.track.name} · {offTime(race.t, tz)}</span>
-        <span className="ml-auto text-xs text-accent">{settled(race) ? "Result" : countdown(race.t) ?? "Off"}</span>
+        <span className="truncate text-xs text-ink-3">Racing · {m?.track.name}</span>
       </div>
-      <Header race={race} m={m} />
-      <Body w={w} race={race} m={m} />
+      <Body w={w} race={race} m={m} tz={tz} />
     </div>
   );
 }
 
-function Header({ race, m }: { race: Race; m: Meeting | undefined }) {
-  const chips = [
-    race.dist, race.cls && `Class ${race.cls}`, race.surface, race.age, race.hcap && "Handicap",
-    `${race.runners.filter(running).length} runners`, race.prize && `Winner ${race.prize.replace(".0 ", " ")}`,
-  ].filter(Boolean) as string[];
-  return (
-    <section className={cn(PANEL, "px-4 py-3.5")}>
-      <h1 className="text-lg leading-snug text-ink">{race.name.replace(/\s*\(GBB Race\)/i, "")}</h1>
-      <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
-        {m?.going && <span className={cn("rounded-[4px] px-1.5 py-0.5", goingClass(m.going))}>Going: {m.going}</span>}
-        {chips.map((c) => <span key={c} className="rounded-[4px] bg-card-2 px-1.5 py-0.5 text-ink-2">{c}</span>)}
-      </div>
-    </section>
-  );
-}
-
-function Body({ w, race, m }: { w: RacingWorld; race: Race; m: Meeting | undefined }) {
-  const rows: Row[] = useMemo(() => {
-    const ch = marketChances(race);
-    const list = race.runners.map((r) => ({ r, form: formOf(w, r, race, m), p: ch.get(r.id) ?? null, rating: null as number | null }));
-    // Form rating: recent places, plus wins at the course, distance and going, scaled 0-100 within the race.
-    const raw = list.map((x) => x.form.score == null ? null : x.form.score + 1.5 * Math.min(2, x.form.course[0]) + Math.min(2, x.form.distance[0]) + Math.min(2, x.form.going[0]));
-    const top = Math.max(0.1, ...raw.filter((v): v is number => v != null));
-    list.forEach((x, i) => { x.rating = raw[i] == null ? null : Math.round((raw[i]! / top) * 100); });
-    return list;
-  }, [w, race, m]);
+function Body({ w, race, m, tz }: { w: RacingWorld; race: Race; m: Meeting | undefined; tz: string }) {
+  const rows = useMemo(() => rate(w, race, m), [w, race, m]);
   const done = settled(race);
   return (
     <>
+      <Hero w={w} race={race} m={m} tz={tz} rows={rows} />
       {done && <Result rows={rows} />}
-      <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <Lineup w={w} race={race} rows={rows} />
+      <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
         <Chances rows={rows} />
-        <div className="space-y-3">
-          <Conditions race={race} m={m} />
-          <Verdict race={race} />
-        </div>
+        <Module icon={<ScatterChart size={14} />} tone="bg-[#8b5cf6]/15 text-[#9d7bff]" title="Price against form" note="Each dot is a runner by number. Top left: better form than the price suggests.">
+          <div className="px-3 py-3"><PriceFormChart rows={rows} /></div>
+        </Module>
+        <Course w={w} m={m} />
+        <Conditions race={race} m={m} />
+        {(race.prizes?.length || race.prize) && (
+          <Module icon={<Coins size={14} />} tone="bg-yellow-soft text-yellow" title="Prize money" note={`${money(race.prize)} to the winner.`}>
+            <div className="px-4 py-3"><PrizeLadder prizes={race.prizes?.length ? race.prizes : [race.prize!]} /></div>
+          </Module>
+        )}
+        <Verdict race={race} />
       </div>
-      <Runners w={w} race={race} rows={rows} />
     </>
   );
 }
 
-/** Bar chart of each runner's chance from the prices, with the form rating beside it. */
-function Chances({ rows }: { rows: Row[] }) {
-  const field = rows.filter((x) => running(x.r)).sort((a, b) => (b.p ?? -1) - (a.p ?? -1) || (b.rating ?? -1) - (a.rating ?? -1));
-  const max = Math.max(0.05, ...field.map((x) => x.p ?? 0));
-  const formBest = Math.max(...field.map((x) => x.rating ?? -1));
+function Module({ icon, tone, title, note, children, right }: { icon: React.ReactNode; tone: string; title: string; note?: string; children: React.ReactNode; right?: React.ReactNode }) {
   return (
-    <section className={PANEL}>
-      <header className="border-b border-line px-4 py-2.5">
-        <h2 className="text-sm text-ink">Who's most likely to win</h2>
-        <p className="text-[10px] text-ink-3">Lime: chance from the best prices, margin removed. Purple: form rating from recent places and wins over this course, trip and ground.</p>
+    <section className={cn(PANEL, "overflow-hidden")}>
+      <header className="flex items-center gap-2.5 border-b border-line px-4 py-2.5">
+        <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-lg", tone)}>{icon}</span>
+        <span className="min-w-0 flex-1"><h2 className="text-sm text-ink">{title}</h2>{note && <p className="text-[10px] leading-snug text-ink-3">{note}</p>}</span>
+        {right}
       </header>
-      <ul className="space-y-2 px-4 py-3">
-        {field.map((x, i) => {
-          const value = x.rating != null && x.p != null && x.rating >= 70 && i >= 3;
-          return (
-            <li key={x.r.id} className="grid grid-cols-[22px_minmax(0,1fr)_42px] items-center gap-x-2">
-              <Silk r={x.r} size={22} />
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 text-xs">
-                  <span className="truncate text-ink">{x.r.name}</span>
-                  {x.rating === formBest && formBest > 0 && <span className="rounded-[3px] bg-purple-500/15 px-1 text-[9px] text-purple-400">Best form</span>}
-                  {value && <span className="rounded-[3px] bg-yellow-soft px-1 text-[9px] text-yellow">Form beats price</span>}
-                </div>
-                <div className="mt-1 space-y-0.5">
-                  <span className="block h-2 overflow-hidden rounded-full bg-card-3"><span className={cn("block h-full rounded-full", i === 0 ? "bg-accent" : "bg-accent/60")} style={{ width: `${((x.p ?? 0) / max) * 100}%` }} /></span>
-                  <span className="block h-1 overflow-hidden rounded-full bg-card-3"><span className="block h-full rounded-full bg-purple-400/80" style={{ width: `${x.rating ?? 0}%` }} /></span>
-                </div>
-              </div>
-              <span className="text-right">
-                <Num className="block text-xs text-ink">{x.p != null ? pct(x.p) : "-"}</Num>
-                <Num className="block text-[9px] text-purple-400">{x.rating != null ? String(x.rating) : "new"}</Num>
-              </span>
-            </li>
-          );
-        })}
-      </ul>
+      {children}
     </section>
+  );
+}
+
+function Hero({ w, race, m, tz, rows }: { w: RacingWorld; race: Race; m: Meeting | undefined; tz: string; rows: Rated[] }) {
+  const wx = wxAt(m, race.t);
+  const done = settled(race);
+  const field = rows.filter((x) => running(x.r)).length;
+  const tiles: { icon: React.ReactNode; k: string; v: string; tone: string; cls?: string }[] = [
+    { icon: <Ruler size={13} />, k: "Distance", v: race.dist + (race.f ? ` (${race.f}f)` : ""), tone: "text-accent" },
+    { icon: <Award size={13} />, k: "Class", v: race.cls ? `Class ${race.cls}` : race.hcap ? "Handicap" : "Open", tone: "text-[#9d7bff]" },
+    { icon: <Users size={13} />, k: "Runners", v: `${field}${race.runners.length > field ? ` (${race.runners.length - field} out)` : ""}`, tone: "text-pos" },
+    { icon: <Droplets size={13} />, k: "Going", v: m?.going || "Not given", tone: "text-warn", cls: m?.going ? goingClass(m.going) : undefined },
+    { icon: <Coins size={13} />, k: "Winner gets", v: money(race.prize) || "-", tone: "text-yellow" },
+    { icon: <Thermometer size={13} />, k: "Weather", v: wx ? `${wxIcon(wx[5])} ${wx[1]}° · ${wx[3] ?? 0}% rain` : "No forecast", tone: "text-[#38bdf8]" },
+  ];
+  return (
+    <section className={cn(PANEL, "overflow-hidden")}>
+      <div className="flex items-start gap-3 px-4 pt-4">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-card-2 text-3xl">{flag(m?.track.cc ?? "")}</span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-2 text-xs text-ink-3">
+            <span className="rounded-[4px] bg-ink px-1.5 py-px text-[10px] text-card">R{raceNo(w, race)}</span>
+            <span className="text-ink-2">{m?.track.name}</span>
+            <Num>{offTime(race.t, tz)}</Num>
+            <span className={done ? "text-pos" : "text-accent"}>{done ? "Result in" : countdown(race.t) ?? "Off"}</span>
+          </div>
+          <h1 className="mt-1 text-lg leading-snug text-ink">{cleanName(race.name)}</h1>
+          <div className="mt-1 text-[11px] text-ink-3">{[race.surface, race.age, race.hcap && "Handicap", race.type].filter(Boolean).join(" · ")}</div>
+        </div>
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-px border-t border-line bg-line sm:grid-cols-3 lg:grid-cols-6">
+        {tiles.map((t) => (
+          <div key={t.k} className="min-w-0 bg-card px-3.5 py-2.5">
+            <div className={cn("flex items-center gap-1.5 text-[10px] uppercase", t.tone)}>{t.icon}<span className="text-ink-3">{t.k}</span></div>
+            <div className={cn("mt-1 truncate text-sm text-ink", t.cls && `inline-block max-w-full rounded px-1.5 ${t.cls}`)}>{t.v}</div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+type Order = "number" | "draw" | "chance";
+/** The field as big gate cards, side by side. Tap one for its form, connections and past runs. */
+function Lineup({ w, race, rows }: { w: RacingWorld; race: Race; rows: Rated[] }) {
+  const hasDraw = race.runners.some((r) => r.draw);
+  const [order, setOrder] = useState<Order>(hasDraw ? "draw" : "number");
+  const [sp, setSp] = useSearchParams();
+  const list = [...rows].sort((a, b) =>
+    Number(running(b.r)) - Number(running(a.r)) ||
+    (order === "draw" ? (a.r.draw ?? 99) - (b.r.draw ?? 99) : order === "chance" ? (b.p ?? -1) - (a.p ?? -1) : (a.r.no ?? 99) - (b.r.no ?? 99)));
+  const selId = Number(sp.get("runner")) || list[0]?.r.id;
+  const sel = rows.find((x) => x.r.id === selId) ?? list[0];
+  const pick = (id: number) => { const n = new URLSearchParams(sp); n.set("runner", String(id)); setSp(n, { replace: true }); };
+  const maxP = Math.max(...rows.map((x) => x.p ?? 0));
+  return (
+    <section className={cn(PANEL, "overflow-hidden")}>
+      <header className="flex flex-wrap items-center gap-2.5 border-b border-line px-4 py-2.5">
+        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent-soft text-accent"><Flag size={14} /></span>
+        <span className="min-w-0 flex-1"><h2 className="text-sm text-ink">The field</h2><p className="text-[10px] text-ink-3">Tap a runner for its form, connections and past runs.</p></span>
+        <Segmented size="sm" value={order} onChange={setOrder} options={[...(hasDraw ? [{ value: "draw" as const, label: "Gate" }] : []), { value: "number", label: "Number" }, { value: "chance", label: "Chance" }]} />
+      </header>
+      <div className="no-scrollbar flex snap-x gap-2.5 overflow-x-auto px-4 py-3.5 lg:grid lg:grid-cols-4 lg:overflow-visible xl:grid-cols-5">
+        {list.map((x) => <GateCard key={x.r.id} w={w} race={race} x={x} top={x.p != null && x.p === maxP} active={x.r.id === sel?.r.id} onClick={() => pick(x.r.id)} />)}
+      </div>
+      {sel && <RunnerDetail w={w} race={race} x={sel} />}
+    </section>
+  );
+}
+
+function GateCard({ w, race, x, top, active, onClick }: { w: RacingWorld; race: Race; x: Rated; top: boolean; active: boolean; onClick: () => void }) {
+  const { r, form } = x;
+  const out = !running(r);
+  const horse = r.horse != null ? w.horses[r.horse] : undefined;
+  const jock = r.jockey != null ? w.jockeys[r.jockey] : undefined;
+  const cm = classMove(horse, race);
+  const tags = [
+    form.course[0] > 0 && { t: "Course winner", c: "bg-pos-soft text-pos" },
+    form.distance[0] > 0 && { t: "Trip winner", c: "bg-pos-soft text-pos" },
+    form.going[0] > 0 && { t: "Won on going", c: "bg-pos-soft text-pos" },
+    cm > 0 && { t: "Down in class", c: "bg-accent-soft text-accent" },
+    cm < 0 && { t: "Up in class", c: "bg-warn-soft text-warn" },
+    form.daysOff != null && form.daysOff > 90 && { t: `${form.daysOff} days off`, c: "bg-warn-soft text-warn" },
+    x.value && { t: "Form beats price", c: "bg-yellow-soft text-yellow" },
+  ].filter(Boolean) as { t: string; c: string }[];
+  const p = price(r);
+  return (
+    <button onClick={onClick} className={cn(
+      "relative flex w-[188px] shrink-0 snap-start flex-col overflow-hidden rounded-xl border bg-card-2/40 text-left transition-colors lg:w-auto",
+      active ? "border-accent ring-1 ring-accent" : "border-line hover:border-line-2", out && "opacity-45",
+    )}>
+      <span className="h-1.5 w-full" style={{ background: `linear-gradient(90deg, ${["var(--accent)"]}, transparent)`, opacity: top ? 1 : 0 }} />
+      <span className="flex items-center gap-2 px-3 pt-2">
+        <Cloth n={r.no} size={34} />
+        <Silk r={r} size={36} />
+        <span className="ml-auto"><ChanceRing p={out ? null : x.p} size={44} color={top ? "var(--accent)" : "var(--ink-3)"} /></span>
+      </span>
+      <span className="mt-2 flex items-center gap-1 px-3">
+        <span className={cn("line-clamp-1 text-sm", out ? "text-ink-3 line-through" : "text-ink")}>{r.name}</span>
+        {r.fav && <Star size={11} className="shrink-0 fill-yellow text-yellow" />}
+      </span>
+      <span className="flex items-center gap-1.5 px-3 text-[10px] text-ink-3">
+        <CountryFlag cc={horse?.cc} label="Races mostly in" />
+        {[r.age && `${r.age}yo`, horse?.sex && SEX[horse.sex], r.wt].filter(Boolean).join(" · ")}
+        {r.draw ? <span className="ml-auto rounded bg-card-3 px-1 text-ink-2">Gate {r.draw}</span> : null}
+      </span>
+      <span className="mt-2 space-y-0.5 px-3 text-[10px]">
+        <span className="flex items-center gap-1 text-ink-2"><span className="w-3 text-ink-3">J</span><CountryFlag cc={jock?.cc} label="Rides mostly in" /><span className="truncate">{r.jn || "-"}</span><PersonChip p={jock} label="Jockey" /></span>
+        <span className="flex items-center gap-1 text-ink-2"><span className="w-3 text-ink-3">T</span><span className="truncate">{r.tn || "-"}</span><PersonChip p={r.trainer != null ? w.trainers[r.trainer] : null} label="Trainer" /></span>
+      </span>
+      <span className="mt-2 px-3"><FormBoxes form={form} size={16} /></span>
+      <span className="mt-2 flex min-h-[18px] flex-wrap gap-1 px-3">
+        {tags.slice(0, 3).map((t) => <span key={t.t} className={cn("rounded-[3px] px-1 text-[9px]", t.c)}>{t.t}</span>)}
+        {Array.isArray(r.gear) && r.gear.map((g) => <span key={g.symbol} className="rounded-[3px] bg-card-3 px-1 text-[9px] text-ink-2">{g.name}</span>)}
+      </span>
+      <span className="mt-auto flex items-center justify-between gap-2 border-t border-line px-3 py-2">
+        {out ? <span className="text-[10px] text-neg">{r.status === "NONRUNNER" ? "Non-runner" : "Withdrawn"}</span> : (
+          <>
+            <span className="min-w-0 truncate text-[9px] text-ink-3">{r.best?.by ?? r.frac ?? ""}</span>
+            <Num className="rounded-md bg-card px-2 py-1 text-sm text-ink">{p?.toFixed(2) ?? "-"}</Num>
+          </>
+        )}
+      </span>
+    </button>
+  );
+}
+
+/** A closer look at one runner: form line, record over today's conditions, connections and every past run. */
+function RunnerDetail({ w, race, x }: { w: RacingWorld; race: Race; x: Rated }) {
+  const { r, form } = x;
+  const horse = r.horse != null ? w.horses[r.horse] : undefined;
+  const jock = r.jockey != null ? w.jockeys[r.jockey] : undefined;
+  const trn = r.trainer != null ? w.trainers[r.trainer] : undefined;
+  const track = w.meeting.get(race.meeting)?.track.name;
+  const stats: [string, string, string][] = [
+    ["Runs", String(form.runs), "text-ink"], ["Wins", String(form.wins), "text-accent"], ["Placed", String(form.places), "text-pos"],
+    ["Course", `${form.course[0]}/${form.course[1]}`, form.course[0] ? "text-pos" : "text-ink"], ["Trip", `${form.distance[0]}/${form.distance[1]}`, form.distance[0] ? "text-pos" : "text-ink"], ["Going", `${form.going[0]}/${form.going[1]}`, form.going[0] ? "text-pos" : "text-ink"],
+  ];
+  return (
+    <div className="border-t border-line bg-card-2/30 px-4 py-4">
+      <div className="flex items-center gap-3">
+        <Cloth n={r.no} size={40} />
+        <Silk r={r} size={44} />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-base text-ink">{r.name}</div>
+          <div className="truncate text-[11px] text-ink-3">{[r.age && `${r.age}yo`, horse?.sex && SEX[horse.sex], r.wt, r.kg && `${r.kg}kg`, r.owner && `Owner ${r.owner}`].filter(Boolean).join(" · ")}</div>
+        </div>
+        <div className="text-right">
+          <Num className="block text-xl text-ink">{price(r)?.toFixed(2) ?? "-"}</Num>
+          <span className="text-[10px] text-ink-3">{x.p != null ? `${pct(x.p)} chance` : ""}{x.rating != null ? ` · form ${x.rating}` : ""}</span>
+        </div>
+      </div>
+      {r.note && <p className="mt-3 rounded-lg bg-card px-3 py-2 text-xs leading-snug text-ink-2">{r.note}</p>}
+      <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <div className="rounded-lg bg-card p-3">
+          <div className="mb-1 flex items-center gap-1.5 text-[11px] text-ink-2"><BarChart3 size={12} className="text-accent" /> Finishing places, last 10 runs</div>
+          {horse && horse.runs.length >= 2 ? <FormLine runs={horse.runs} /> : <p className="py-6 text-center text-xs text-ink-3">{horse?.runs.length ? "Only one run so far." : "First run, or no past runs in the data."}</p>}
+        </div>
+        <div className="space-y-2">
+          <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6 lg:grid-cols-3">
+            {stats.map(([k, v, c]) => <div key={k} className="rounded-lg bg-card px-2 py-1.5 text-center"><div className="text-[9px] text-ink-3 uppercase">{k}</div><Num className={cn("text-sm", c)}>{v}</Num></div>)}
+          </div>
+          {[["Jockey", r.jn, jock], ["Trainer", r.tn, trn]].map(([k, n, p]) => {
+            const pp = p as typeof jock;
+            const d = pp?.d30;
+            return (
+              <div key={k as string} className="flex items-center gap-2.5 rounded-lg bg-card px-3 py-2">
+                <span className="w-12 text-[10px] text-ink-3 uppercase">{k as string}</span>
+                <span className="min-w-0 flex-1 truncate text-xs text-ink"><CountryFlag cc={pp?.cc} label="Mostly in" /> {(n as string) || "-"}</span>
+                {pp?.spark && <PlaceSpark places={pp.spark.slice(-15)} height={16} />}
+                <span className="w-16 text-right text-[10px] text-ink-3">{d && d[0] ? <><Num className="text-ink">{`${d[1]}/${d[0]}`}</Num> 30d</> : "No rides"}</span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      {horse?.runs.length ? (
+        <div className="mt-3 overflow-x-auto rounded-lg bg-card">
+          <table className="w-full min-w-[460px] text-[11px]">
+            <thead><tr className="text-left text-[9px] text-ink-3 uppercase"><th className="px-3 py-1.5 font-normal">Date</th><th className="font-normal">Course</th><th className="font-normal">Trip</th><th className="font-normal">Going</th><th className="font-normal">Class</th><th className="text-right font-normal">Place</th><th className="pr-3 text-right font-normal">Price</th></tr></thead>
+            <tbody>
+              {horse.runs.slice(0, 10).map((run, i) => (
+                <tr key={i} className="border-t border-line">
+                  <td className="px-3 py-1.5 text-ink-3"><Num>{run[0].slice(5).split("-").reverse().join("/")}</Num></td>
+                  <td className={cn("max-w-28 truncate", run[1] === track ? "text-pos" : "text-ink-2")}>{run[10] ? flag(run[10]) : ""} {run[1]}</td>
+                  <td className="text-ink-2">{run[2] ? `${run[2]}f` : "-"}</td>
+                  <td><span className={cn("rounded px-1", goingClass(run[3]))}>{run[3] || "-"}</span></td>
+                  <td className="text-ink-3">{run[8] || "-"}</td>
+                  <td className="text-right"><Num className={run[5] === 1 ? "text-accent" : run[5] != null && run[5] <= 3 ? "text-pos" : "text-ink-2"}>{run[5] != null ? `${run[5]}${run[6] ? `/${run[6]}` : ""}` : (run[9] ?? "-")}</Num></td>
+                  <td className="pr-3 text-right text-ink-3"><Num>{run[7]?.toFixed(1) ?? "-"}</Num></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      {r.ew && <p className="mt-2 text-[10px] text-ink-3">Each way: {r.ew[0]} places at {r.ew[1]} the odds{r.nBooks ? ` · ${r.nBooks} bookmakers pricing` : ""}.</p>}
+    </div>
+  );
+}
+
+/** Bar chart of each runner's chance from the prices, with the form rating under it. */
+function Chances({ rows }: { rows: Rated[] }) {
+  const field = rows.filter((x) => running(x.r)).sort((a, b) => (b.p ?? -1) - (a.p ?? -1));
+  const max = Math.max(0.05, ...field.map((x) => x.p ?? 0));
+  return (
+    <Module icon={<Trophy size={14} />} tone="bg-accent-soft text-accent" title="Who's most likely to win" note="Lime: chance from the best prices, margin removed. Purple: form rating.">
+      <ul className="space-y-2 px-4 py-3">
+        {field.map((x, i) => (
+          <li key={x.r.id} className="grid grid-cols-[24px_minmax(0,1fr)_44px] items-center gap-x-2">
+            <Cloth n={x.r.no} size={22} />
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-xs"><span className="truncate text-ink">{x.r.name}</span>{x.value && <Sparkles size={10} className="shrink-0 text-yellow" />}</div>
+              <span className="mt-1 block h-2 overflow-hidden rounded-full bg-card-3"><span className={cn("block h-full rounded-full", i === 0 ? "bg-accent" : "bg-accent/55")} style={{ width: `${((x.p ?? 0) / max) * 100}%` }} /></span>
+              <span className="mt-0.5 block h-1 overflow-hidden rounded-full bg-card-3"><span className="block h-full rounded-full bg-[#9d7bff]" style={{ width: `${x.rating ?? 0}%` }} /></span>
+            </div>
+            <span className="text-right">
+              <Num className="block text-xs text-ink">{x.p != null ? pct(x.p) : "-"}</Num>
+              <Num className="block text-[9px] text-[#9d7bff]">{x.rating != null ? String(x.rating) : "new"}</Num>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Module>
+  );
+}
+
+/** The course: draw bias from past runs there and how favourites have done this week. */
+function Course({ w, m }: { w: RacingWorld; m: Meeting | undefined }) {
+  const s = useMemo(() => (m ? courseStats(w, m.track.name) : null), [w, m]);
+  if (!m || !s) return null;
+  const drawRuns = s.byDraw.reduce((a, d) => a + d.runs, 0);
+  return (
+    <Module icon={<MapPin size={14} />} tone="bg-pos-soft text-pos" title={`${m.track.name} profile`} note={`${flag(m.track.cc)} ${m.track.country}. From ${s.runs} past runs here in the data and this week's results.`}>
+      <div className="grid grid-cols-1 gap-4 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_150px]">
+        <div>
+          <div className="mb-1 text-[11px] text-ink-2">Win rate by draw</div>
+          {drawRuns >= 15 ? <DrawBias s={s} /> : <p className="py-6 text-xs text-ink-3">Not enough drawn runs here to call a bias.</p>}
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-1">
+          <div className="rounded-lg bg-card-2 px-3 py-2"><div className="text-[9px] text-ink-3 uppercase">Favourites won</div><Num className="text-lg text-accent">{s.favRaces ? pct(s.favWins / s.favRaces) : "-"}</Num><div className="text-[9px] text-ink-3">{s.favRaces ? `${s.favWins} of ${s.favRaces} this week` : "No results this week"}</div></div>
+          <div className="rounded-lg bg-card-2 px-3 py-2"><div className="text-[9px] text-ink-3 uppercase">Avg winner price</div><Num className="text-lg text-yellow">{s.avgWinPrice?.toFixed(2) ?? "-"}</Num></div>
+        </div>
+      </div>
+    </Module>
   );
 }
 
@@ -124,25 +326,36 @@ function Chances({ rows }: { rows: Row[] }) {
 function Conditions({ race, m }: { race: Race; m: Meeting | undefined }) {
   const wx = wxAt(m, race.t);
   const rain = m?.wx?.rain48 ?? null;
+  const hours = (m?.wx?.hours ?? []).filter((h) => Math.abs(h[0] - race.t) <= 4 * 3600);
+  const maxRain = Math.max(0.5, ...hours.map((h) => h[2]));
   return (
-    <section className={PANEL}>
-      <header className="border-b border-line px-4 py-2.5"><h2 className="text-sm text-ink">Conditions</h2></header>
-      <div className="grid grid-cols-2 gap-px bg-line">
-        <Tile k="Going" v={m?.going || "Not given"} cls={m?.going ? goingClass(m.going) : ""} sub={m?.surface ?? race.surface} />
-        <Tile k="At the off" v={wx ? `${wxIcon(wx[5])} ${wx[1]}°C` : "-"} sub={wx ? <><Thermometer size={10} className="inline" /> forecast</> : "No forecast"} />
-        <Tile k="Rain chance" v={wx?.[3] != null ? `${wx[3]}%` : "-"} sub={wx ? <><CloudRain size={10} className="inline" /> {wx[2].toFixed(1)}mm that hour</> : ""} />
-        <Tile k="Wind" v={wx ? `${wx[4]} km/h` : "-"} sub={<><Wind size={10} className="inline" /> {rain != null ? `${rain}mm rain in 48h` : ""}</>} />
+    <Module icon={<CloudRain size={14} />} tone="bg-[#38bdf8]/15 text-[#38bdf8]" title="Conditions" note="Weather from Open-Meteo, around the off.">
+      <div className="grid grid-cols-2 gap-px bg-line sm:grid-cols-4">
+        <Tile k="Going" v={m?.going || "-"} cls={m?.going ? goingClass(m.going) : ""} />
+        <Tile k="At the off" v={wx ? `${wxIcon(wx[5])} ${wx[1]}°C` : "-"} />
+        <Tile k="Rain chance" v={wx?.[3] != null ? `${wx[3]}%` : "-"} />
+        <Tile k="Wind" v={wx ? `${wx[4]} km/h` : "-"} icon={<Wind size={10} />} />
       </div>
-      {rain != null && rain >= 10 && <p className="border-t border-line px-4 py-2 text-[11px] text-accent">Plenty of rain in the last two days: the ground may ride softer than the official going.</p>}
-    </section>
+      {hours.length > 0 && (
+        <div className="flex items-end gap-1 px-4 pt-3 pb-2">
+          {hours.map((h) => (
+            <div key={h[0]} className={cn("flex flex-1 flex-col items-center gap-0.5", Math.abs(h[0] - race.t) < 1800 && "rounded-md bg-accent-soft")}>
+              <span className="text-xs">{wxIcon(h[5])}</span>
+              <span className="w-2.5 rounded-t-sm bg-[#38bdf8]" style={{ height: `${Math.max(2, (h[2] / maxRain) * 28)}px` }} />
+              <Num className="text-[9px] text-ink-3">{`${h[1]}°`}</Num>
+            </div>
+          ))}
+        </div>
+      )}
+      {rain != null && <p className={cn("border-t border-line px-4 py-2 text-[11px]", rain >= 10 ? "text-accent" : "text-ink-3")}>{rain >= 10 ? `${rain}mm of rain in the last two days: the ground may ride softer than the official going.` : `${rain}mm of rain in the last two days.`}</p>}
+    </Module>
   );
 }
-function Tile({ k, v, sub, cls }: { k: string; v: string; sub?: React.ReactNode; cls?: string }) {
+function Tile({ k, v, cls, icon }: { k: string; v: string; cls?: string; icon?: React.ReactNode }) {
   return (
     <div className="bg-card px-3.5 py-2.5">
-      <div className="text-[10px] text-ink-3 uppercase">{k}</div>
+      <div className="flex items-center gap-1 text-[10px] text-ink-3 uppercase">{icon}{k}</div>
       <div className={cn("mt-0.5 inline-block text-sm text-ink", cls && `rounded px-1.5 ${cls}`)}>{v}</div>
-      {sub && <div className="text-[10px] text-ink-3">{sub}</div>}
     </div>
   );
 }
@@ -151,8 +364,7 @@ function Tile({ k, v, sub, cls }: { k: string; v: string; sub?: React.ReactNode;
 function Verdict({ race }: { race: Race }) {
   if (!race.tips.length && !race.forecast && !race.lastYear) return null;
   return (
-    <section className={PANEL}>
-      <header className="flex items-center gap-1.5 border-b border-line px-4 py-2.5"><Lightbulb size={14} className="text-yellow" /><h2 className="text-sm text-ink">Verdict and history</h2></header>
+    <Module icon={<Lightbulb size={14} />} tone="bg-yellow-soft text-yellow" title="Verdict and history" note="As published on the racecard.">
       <div className="space-y-2.5 px-4 py-3 text-xs">
         {race.tips.length > 0 && (
           <ol className="flex flex-wrap gap-1.5">
@@ -161,126 +373,28 @@ function Verdict({ race }: { race: Race }) {
         )}
         {race.verdict && <p className="leading-snug text-ink-2">{race.verdict}</p>}
         {race.forecast && <p className="text-ink-3">Betting forecast: <span className="text-ink-2">{race.forecast}</span></p>}
-        {race.lastYear && <p className="flex items-center gap-1.5 text-ink-3"><Trophy size={12} className="text-yellow" /> Last year: <span className="text-ink-2">{race.lastYear.horse}</span> at {race.lastYear.odds}, {race.lastYear.jockey} for {race.lastYear.trainer}</p>}
-        <p className="text-[10px] text-ink-3">Verdict and forecast as published on the racecard.</p>
+        {race.lastYear && <p className="flex items-center gap-1.5 text-ink-3"><Trophy size={12} className="shrink-0 text-yellow" /> Last year: <span className="text-ink-2">{race.lastYear.horse}</span> at {race.lastYear.odds}, {race.lastYear.jockey} for {race.lastYear.trainer}</p>}
       </div>
-    </section>
+    </Module>
   );
 }
 
-function Result({ rows }: { rows: Row[] }) {
+function Result({ rows }: { rows: Rated[] }) {
   const placed = rows.filter((x) => x.r.pos != null).sort((a, b) => a.r.pos! - b.r.pos!);
+  const tone = ["bg-accent text-accent-ink", "bg-pos-soft text-pos", "bg-yellow-soft text-yellow"];
   return (
-    <section className={PANEL}>
-      <header className="flex items-center gap-1.5 border-b border-line px-4 py-2.5"><Trophy size={14} className="text-accent" /><h2 className="text-sm text-ink">Result</h2></header>
-      <ol className="divide-y divide-line">
-        {placed.slice(0, 6).map((x) => (
-          <li key={x.r.id} className="flex items-center gap-2.5 px-4 py-2 text-sm">
-            <span className={cn("inline-flex h-6 w-6 items-center justify-center rounded text-xs", x.r.pos === 1 ? "bg-accent text-accent-ink" : x.r.pos === 2 ? "bg-pos-soft text-pos" : x.r.pos === 3 ? "bg-yellow-soft text-yellow" : "bg-card-3 text-ink-2")}>{x.r.pos}</span>
-            <Silk r={x.r} size={22} />
-            <span className="flex-1 truncate text-ink">{x.r.name}</span>
-            <span className="text-xs text-ink-3">Price <Num className="text-ink">{(x.r.sp ?? x.r.odds)?.toFixed(2) ?? "-"}</Num></span>
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}
-
-type Sort = "chance" | "card" | "form";
-/** Every runner: silk, draw, weight, connections with their 30-day form, recent places and the best price. */
-function Runners({ w, race, rows }: { w: RacingWorld; race: Race; rows: Row[] }) {
-  const [sort, setSort] = useState<Sort>("chance");
-  const [open, setOpen] = useState<number | null>(null);
-  const list = [...rows].sort((a, b) =>
-    Number(running(b.r)) - Number(running(a.r)) ||
-    (sort === "card" ? (a.r.no ?? 99) - (b.r.no ?? 99) : sort === "form" ? (b.rating ?? -1) - (a.rating ?? -1) : (b.p ?? -1) - (a.p ?? -1)));
-  return (
-    <section className={PANEL}>
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
-        <div>
-          <h2 className="text-sm text-ink">Runners</h2>
-          <p className="text-[10px] text-ink-3">J and T: wins from rides in 30 days. C, D, G: has won at this course, trip or going. Tap for past runs.</p>
-        </div>
-        <Segmented size="sm" value={sort} onChange={setSort} options={[{ value: "chance", label: "Chance" }, { value: "form", label: "Form" }, { value: "card", label: "Card" }]} />
-      </header>
-      <ul>
-        {list.map((x) => <RunnerRow key={x.r.id} w={w} x={x} race={race} open={open === x.r.id} onToggle={() => setOpen(open === x.r.id ? null : x.r.id)} />)}
-      </ul>
-    </section>
-  );
-}
-
-function RunnerRow({ w, x, race, open, onToggle }: { w: RacingWorld; x: Row; race: Race; open: boolean; onToggle: () => void }) {
-  const { r, form } = x;
-  const out = !running(r);
-  const horse = r.horse != null ? w.horses[r.horse] : undefined;
-  const tags = [form.course[0] > 0 && "C", form.distance[0] > 0 && "D", form.going[0] > 0 && "G"].filter(Boolean) as string[];
-  const p = price(r);
-  return (
-    <li className={cn("border-b border-line last:border-b-0", out && "opacity-50")}>
-      <button onClick={onToggle} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-card-2">
-        <span className="flex w-9 shrink-0 flex-col items-center">
-          <Silk r={r} size={30} />
-          <span className="text-[9px] text-ink-3">{r.no ?? ""}{r.draw ? ` (${r.draw})` : ""}</span>
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-1.5">
-            <span className={cn("truncate text-sm", out ? "text-ink-3 line-through" : "text-ink")}>{r.name}</span>
-            {tags.map((t) => <span key={t} className="rounded-[3px] bg-pos-soft px-1 text-[9px] text-pos">{t}</span>)}
-            {Array.isArray(r.gear) ? r.gear.map((g) => <span key={g.symbol} className="rounded-[3px] bg-card-3 px-1 text-[9px] text-ink-2" title={g.name}>{g.name}</span>) : r.gear && <span className="rounded-[3px] bg-card-3 px-1 text-[9px] text-ink-2">{r.gear}</span>}
-          </span>
-          <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-ink-3">
-            <span>{r.age ? `${r.age}yo` : ""} {r.wt}</span>
-            <span className="inline-flex items-center gap-1">J {r.jn || "-"} <PersonChip p={r.jockey != null ? w.jockeys[r.jockey] : null} label="Jockey" /></span>
-            <span className="inline-flex items-center gap-1">T {r.tn || "-"} <PersonChip p={r.trainer != null ? w.trainers[r.trainer] : null} label="Trainer" /></span>
-          </span>
-          <span className="mt-1 flex items-center gap-2">
-            <FormBoxes form={form} />
-            {form.daysOff != null && <span className={cn("text-[10px]", form.daysOff > 90 ? "text-warn" : "text-ink-3")}><Num>{String(form.daysOff)}</Num> days off</span>}
-          </span>
-        </span>
-        <span className="shrink-0 text-right">
-          {out ? <span className="text-[10px] text-neg">{r.status === "NONRUNNER" ? "Non-runner" : "Withdrawn"}</span> : (
-            <>
-              <span className="inline-flex h-11 w-[76px] flex-col items-center justify-center rounded-lg border border-line bg-card-2">
-                <Num className="text-sm text-ink">{p?.toFixed(2) ?? "-"}</Num>
-                <span className="max-w-[70px] truncate text-[9px] text-ink-3">{r.best?.by ?? (r.frac || "No price")}</span>
-              </span>
-              <span className="block text-[10px] text-ink-3">{x.p != null ? `${pct(x.p)} chance` : ""}</span>
-            </>
-          )}
-        </span>
-        <ChevronDown size={14} className={cn("shrink-0 text-ink-3 transition-transform", open && "rotate-180")} />
-      </button>
-      {open && (
-        <div className="space-y-2.5 bg-card-2/40 px-4 pb-3.5 pt-1">
-          {r.note && <p className="text-xs leading-snug text-ink-2">{r.note}</p>}
-          <div className="grid grid-cols-3 gap-2 text-center text-[10px] sm:grid-cols-6">
-            {[["Runs", form.runs], ["Wins", form.wins], ["Placed", form.places], ["Course", `${form.course[0]}/${form.course[1]}`], ["Trip ±1f", `${form.distance[0]}/${form.distance[1]}`], ["Going", `${form.going[0]}/${form.going[1]}`]].map(([k, v]) => (
-              <div key={k as string} className="rounded-md bg-card px-2 py-1.5"><div className="text-ink-3">{k}</div><Num className="text-sm text-ink">{String(v)}</Num></div>
-            ))}
+    <Module icon={<Trophy size={14} />} tone="bg-accent-soft text-accent" title="Result">
+      <div className="grid grid-cols-3 gap-2 px-4 py-3">
+        {placed.slice(0, 3).map((x, i) => (
+          <div key={x.r.id} className={cn("flex flex-col items-center gap-1 rounded-lg bg-card-2 px-2 py-3", i === 0 && "ring-1 ring-accent")}>
+            <span className={cn("inline-flex h-7 w-7 items-center justify-center rounded-full text-sm", tone[i])}>{x.r.pos}</span>
+            <span className="flex items-center gap-1"><Cloth n={x.r.no} size={20} /><Silk r={x.r} size={24} /></span>
+            <span className="w-full truncate text-center text-xs text-ink">{x.r.name}</span>
+            <Num className="text-[11px] text-ink-3">{(x.r.sp ?? x.r.odds)?.toFixed(2) ?? "-"}</Num>
           </div>
-          {horse?.runs.length ? (
-            <table className="w-full text-[11px]">
-              <thead><tr className="text-left text-[9px] text-ink-3 uppercase"><th className="py-1 font-normal">Date</th><th className="font-normal">Course</th><th className="font-normal">Trip</th><th className="font-normal">Going</th><th className="text-right font-normal">Place</th><th className="text-right font-normal">Price</th></tr></thead>
-              <tbody>
-                {horse.runs.slice(0, 8).map((run, i) => (
-                  <tr key={i} className="border-t border-line">
-                    <td className="py-1 text-ink-3"><Num>{run[0].slice(5).split("-").reverse().join("/")}</Num></td>
-                    <td className={cn("truncate", run[1] === w.meeting.get(race.meeting)?.track.name ? "text-pos" : "text-ink-2")}>{run[1]}</td>
-                    <td className="text-ink-2">{run[2] ? `${run[2]}f` : "-"}</td>
-                    <td><span className={cn("rounded px-1", goingClass(run[3]))}>{run[3] || "-"}</span></td>
-                    <td className="text-right"><Num className={run[5] === 1 ? "text-accent" : run[5] != null && run[5] <= 3 ? "text-pos" : "text-ink-2"}>{run[5] != null ? `${run[5]}${run[6] ? `/${run[6]}` : ""}` : (run[9] ?? "-")}</Num></td>
-                    <td className="text-right text-ink-3"><Num>{run[7]?.toFixed(1) ?? "-"}</Num></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : <p className="text-xs text-ink-3">No previous runs in the data.</p>}
-          {r.ew && <p className="text-[10px] text-ink-3">Each way: {r.ew[0]} places at {r.ew[1]} the odds{r.nBooks ? ` · ${r.nBooks} bookmakers pricing` : ""}.</p>}
-        </div>
-      )}
-    </li>
+        ))}
+      </div>
+      {placed.length > 3 && <p className="px-4 pb-3 text-[11px] text-ink-3">Then {placed.slice(3, 8).map((x) => `${x.r.pos}. ${x.r.name}`).join(", ")}</p>}
+    </Module>
   );
 }

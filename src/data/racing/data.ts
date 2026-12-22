@@ -17,13 +17,14 @@ export interface Race {
   id: number; meeting: number; name: string; t: number; dist: string; f: number | null; cls: string; type: string; surface: string;
   stage: string; age: string; hcap: boolean; forecast: string; verdict: string; tips: string[]; book: number | null; prize: string | null; books: number;
   lastYear: { horse: string; odds: string; jockey: string; trainer: string; weight: string } | null;
+  prizes?: string[];
   runners: Runner[];
 }
-/** [date, track, furlongs, going, surface, position, field, odds, class, status] */
-export type PastRun = [string, string, number | null, string, string, number | null, number | null, number | null, string, string | null];
-export interface Horse { n: string; sex: string; foaled: string | null; form: string; runs: PastRun[] }
+/** [date, track, furlongs, going, surface, position, field, odds, class, status, country, draw, race id] */
+export type PastRun = [string, string, number | null, string, string, number | null, number | null, number | null, string, string | null, string?, (number | null)?, (number | null)?];
+export interface Horse { n: string; sex: string; foaled: string | null; form: string; cc?: string; runs: PastRun[] }
 /** Settled rides in a window: [rides, wins, top three]. */
-export interface Person { n: string; d14: [number, number, number]; d30: [number, number, number]; wins: number | null; rate: number | null }
+export interface Person { n: string; d14: [number, number, number]; d30: [number, number, number]; cc?: string; spark?: (number | null)[] }
 export interface RawRacing {
   generatedAt: string; source: string; meetings: Meeting[]; races: Race[];
   horses: Record<string, Horse>; jockeys: Record<string, Person>; trainers: Record<string, Person>;
@@ -115,3 +116,87 @@ export function wxAt(m: Meeting | undefined, t: number) {
   return hs.reduce((a, b) => (Math.abs(b[0] - t) < Math.abs(a[0] - t) ? b : a));
 }
 export const pct = (p: number) => `${Math.round(p * 100)}%`;
+
+/* ------------------------------------------------------------------ money, cloths, ratings */
+
+const CUR: Record<string, string> = { GBP: "£", EUR: "€", USD: "$", AUD: "A$", NZD: "NZ$", HKD: "HK$", ZAR: "R", AED: "AED ", JPY: "¥" };
+/** "5991.0 GBP" as [amount, currency]. */
+export function parseMoney(s: string | null | undefined): [number, string] | null {
+  const m = /([\d.]+)\s*([A-Z]{3})?/.exec(s ?? "");
+  return m ? [Number(m[1]), m[2] ?? ""] : null;
+}
+export function money(s: string | null | undefined, short = false) {
+  const p = parseMoney(s);
+  if (!p) return "";
+  const [v, c] = p;
+  const sym = CUR[c] ?? (c ? `${c} ` : "");
+  const n = short && v >= 1000 ? `${(v / 1000).toFixed(v >= 100000 ? 0 : 1).replace(/\.0$/, "")}k` : Math.round(v).toLocaleString("en-AU");
+  return `${sym}${n}`;
+}
+/** Total prize fund of a set of races in their most common currency. */
+export function fund(races: Race[]) {
+  const by = new Map<string, number>();
+  for (const r of races) for (const p of r.prizes ?? (r.prize ? [r.prize] : [])) { const x = parseMoney(p); if (x) by.set(x[1], (by.get(x[1]) ?? 0) + x[0]); }
+  const top = [...by].sort((a, b) => b[1] - a[1])[0];
+  return top ? money(`${top[1]} ${top[0]}`, true) : "";
+}
+
+/** Saddle-cloth colours by number (background, text), as used on racecourses. */
+const CLOTH: [string, string][] = [
+  ["#e11d2e", "#fff"], ["#f5f5f4", "#111"], ["#2563eb", "#fff"], ["#facc15", "#111"], ["#16a34a", "#fff"], ["#111111", "#facc15"],
+  ["#f97316", "#111"], ["#f9a8d4", "#111"], ["#2dd4bf", "#111"], ["#7c3aed", "#fff"], ["#9ca3af", "#b91c1c"], ["#a3e635", "#111"],
+  ["#78350f", "#fff"], ["#7f1d1d", "#fde047"], ["#c8b88a", "#111"], ["#7dd3fc", "#b91c1c"], ["#1e3a8a", "#fff"], ["#14532d", "#fde047"],
+  ["#1e40af", "#f87171"], ["#c026d3", "#fde047"],
+];
+export const cloth = (n: number | null | undefined): [string, string] => (n ? CLOTH[(n - 1) % CLOTH.length] : ["#3f3f46", "#fff"]);
+
+export interface Rated { r: Runner; form: FormView; p: number | null; rating: number | null; rank: number; value: boolean }
+/** Each runner with its form, market chance, form rating (0-100 within the race) and a flag when form beats price. */
+export function rate(w: RawRacing, race: Race, m: Meeting | undefined): Rated[] {
+  const ch = marketChances(race);
+  const list: Rated[] = race.runners.map((r) => ({ r, form: formOf(w, r, race, m), p: ch.get(r.id) ?? null, rating: null, rank: 99, value: false }));
+  // Few runs say little, so short records are pulled towards an average score of 3.
+  const shrink = (x: Rated) => (x.form.score! * x.form.figs.length + 3 * 2) / (x.form.figs.length + 2);
+  const raw = list.map((x) => x.form.score == null ? null : shrink(x) + 1.5 * Math.min(2, x.form.course[0]) + Math.min(2, x.form.distance[0]) + Math.min(2, x.form.going[0]));
+  const top = Math.max(0.1, ...raw.filter((v): v is number => v != null));
+  list.forEach((x, i) => { x.rating = raw[i] == null ? null : Math.round((raw[i]! / top) * 100); });
+  [...list].filter((x) => running(x.r)).sort((a, b) => (b.p ?? -1) - (a.p ?? -1)).forEach((x, i) => { x.rank = i + 1; });
+  list.forEach((x) => { x.value = running(x.r) && x.rating != null && x.rating >= 70 && x.rank > 3 && x.form.runs >= 3; });
+  return list;
+}
+
+/** Class of the last run against today's: positive when the horse drops in class (a lower grade, higher number). */
+export function classMove(h: Horse | undefined, race: Race) {
+  const last = Number(h?.runs[0]?.[8]), now = Number(race.cls);
+  return last && now ? now - last : 0;
+}
+
+export interface CourseStats { runs: number; byDraw: { label: string; runs: number; wins: number }[]; favRaces: number; favWins: number; avgWinPrice: number | null }
+/** What the data shows about a course: wins by draw third from past runs there, and how favourites fare. */
+export function courseStats(w: RacingWorld, track: string): CourseStats {
+  const seen = new Set<string>();
+  const thirds = [{ label: "Low", runs: 0, wins: 0 }, { label: "Middle", runs: 0, wins: 0 }, { label: "High", runs: 0, wins: 0 }];
+  let runs = 0;
+  for (const [id, h] of Object.entries(w.horses)) for (const x of h.runs) {
+    if (x[1] !== track) continue;
+    const key = `${id}-${x[0]}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    runs++;
+    const draw = x[11], field = x[6];
+    if (draw && field && field >= 6 && (x[5] != null || x[9] == null)) {
+      const t = thirds[Math.min(2, Math.floor(((draw - 1) / field) * 3))];
+      t.runs++;
+      if (x[5] === 1) t.wins++;
+    }
+  }
+  // Favourites from this week's results here, where the whole field's prices are known.
+  const done = w.races.filter((r) => w.meeting.get(r.meeting)?.track.name === track && settled(r));
+  const px = (x: Runner) => x.sp ?? x.odds ?? null;
+  const favWins = done.filter((r) => { const f = r.runners.filter((x) => px(x)).sort((a, b) => px(a)! - px(b)!)[0]; return f?.pos === 1; }).length;
+  const wins = done.map((r) => r.runners.find((x) => x.pos === 1)).map((x) => (x ? px(x) : null)).filter((v): v is number => v != null);
+  return {
+    runs, byDraw: thirds, favRaces: done.length, favWins,
+    avgWinPrice: wins.length ? wins.reduce((a, b) => a + b, 0) / wins.length : null,
+  };
+}

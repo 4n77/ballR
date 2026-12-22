@@ -6,7 +6,7 @@ import { useTimeZone } from "@/store/settings";
 import { cn } from "@/lib/cn";
 import { flag, goingClass, settled, type Race, type Runner } from "@/data/racing/data";
 import { ccRank, offTime, today, useRacing } from "./RacingHome";
-import { Silk } from "./parts";
+import { Cloth, Silk } from "./parts";
 
 const dayFmt = (d: string) => new Intl.DateTimeFormat("en-AU", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${d}T12:00:00Z`));
 const PLACE = ["bg-accent text-accent-ink", "bg-pos-soft text-pos", "bg-yellow-soft text-yellow"];
@@ -71,7 +71,7 @@ export function RacingResults() {
                               {top.map((x) => (
                                 <li key={x.id} className="flex items-center gap-2 text-xs">
                                   <span className={cn("inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-[10px]", PLACE[x.pos! - 1])}>{x.pos}</span>
-                                  <Silk r={x} size={16} />
+                                  <Cloth n={x.no} size={18} /><Silk r={x} size={16} />
                                   <span className={cn("min-w-0 flex-1 truncate", x.pos === 1 ? "text-ink" : "text-ink-2")}>{x.name}</span>
                                   <span className="hidden max-w-28 truncate text-[10px] text-ink-3 sm:block">{x.jn}</span>
                                   <Num className="w-10 text-right text-ink-2">{finalPrice(x)?.toFixed(2) ?? "-"}</Num>

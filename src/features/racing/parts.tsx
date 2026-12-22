@@ -1,12 +1,14 @@
 import { useState } from "react";
+import { Shirt } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { figClass, type FormView, type Person, type Runner } from "@/data/racing/data";
+import { Num } from "@/components/ui";
+import { cloth, figClass, flag, money, parseMoney, pct, running, type CourseStats, type FormView, type PastRun, type Person, type Rated, type Runner } from "@/data/racing/data";
 
 /** The jockey's colours, or the saddle-cloth number when there's no image. */
 export function Silk({ r, size = 28 }: { r: Pick<Runner, "silk" | "no">; size?: number }) {
   const [bad, setBad] = useState(false);
   if (r.silk && !bad) return <img src={r.silk} alt="" loading="lazy" onError={() => setBad(true)} className="shrink-0 object-contain" style={{ width: size, height: size }} />;
-  return <span className="inline-flex shrink-0 items-center justify-center rounded-md bg-card-3 text-ink-2" style={{ width: size, height: size, fontSize: size * 0.42 }}>{r.no ?? "?"}</span>;
+  return <span className="inline-flex shrink-0 items-center justify-center rounded-md bg-card-3 text-ink-3" style={{ width: size, height: size }}><Shirt size={size * 0.6} strokeWidth={1.6} /></span>;
 }
 
 /** Last six runs as coloured boxes, newest on the left: 1st lime, 2nd green, 3rd yellow, unplaced grey, falls red. */
@@ -30,9 +32,143 @@ export function PersonChip({ p, label }: { p: Person | undefined | null; label: 
   const [rides, wins] = p.d30;
   const rate = rides ? wins / rides : 0;
   return (
-    <span className={cn("rounded-[4px] px-1 text-[9px]", !rides ? "bg-card-2 text-ink-3" : rate >= 0.2 ? "bg-pos-soft text-pos" : rate >= 0.1 ? "bg-card-3 text-ink-2" : "bg-neg-soft text-neg")}
+    <span className={cn("shrink-0 rounded-[4px] px-1 text-[9px]", !rides ? "bg-card-2 text-ink-3" : rate >= 0.2 ? "bg-pos-soft text-pos" : rate >= 0.1 ? "bg-card-3 text-ink-2" : "bg-neg-soft text-neg")}
       title={`${label}: ${wins} wins from ${rides} rides in 30 days`}>
       {rides ? `${wins}/${rides}` : "-"}
     </span>
+  );
+}
+
+/** Saddle cloth: the runner's number on its racecourse colour. */
+export function Cloth({ n, size = 22 }: { n: number | null | undefined; size?: number }) {
+  const [bg, fg] = cloth(n);
+  return (
+    <span className="inline-flex shrink-0 items-center justify-center rounded-[5px] font-semibold tabular-nums shadow-[inset_0_0_0_1px_rgba(128,128,128,0.35)]"
+      style={{ width: size, height: size, background: bg, color: fg, fontSize: size * 0.5 }}>
+      {n ?? "?"}
+    </span>
+  );
+}
+
+/** A country flag from a two-letter code, with its name on hover. */
+export function CountryFlag({ cc, label }: { cc?: string | null; label?: string }) {
+  if (!cc) return null;
+  return <span title={label ? `${label}: ${cc.toUpperCase()}` : cc.toUpperCase()} className="text-[0.95em] leading-none">{flag(cc)}</span>;
+}
+
+/** A ring filled to the chance, number in the middle. */
+export function ChanceRing({ p, size = 46, color = "var(--accent)" }: { p: number | null; size?: number; color?: string }) {
+  const r = size / 2 - 4, c = 2 * Math.PI * r;
+  return (
+    <span className="relative inline-flex shrink-0 items-center justify-center" style={{ width: size, height: size }}>
+      <svg width={size} height={size} className="-rotate-90">
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--card-3)" strokeWidth={4} />
+        {p != null && <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={4} strokeLinecap="round" strokeDasharray={`${c * Math.min(1, p)} ${c}`} />}
+      </svg>
+      <Num className="absolute text-[11px] text-ink">{p != null ? pct(p) : "-"}</Num>
+    </span>
+  );
+}
+
+/** Recent finishing places as small bars: taller is better, coloured like the form boxes. */
+export function PlaceSpark({ places, height = 18 }: { places: (number | null)[]; height?: number }) {
+  if (!places.length) return null;
+  return (
+    <span className="inline-flex items-end gap-[2px]" style={{ height }} title="Recent rides, newest on the right">
+      {places.map((p, i) => {
+        const h = p == null ? 0.15 : p === 1 ? 1 : p === 2 ? 0.75 : p === 3 ? 0.6 : p <= 6 ? 0.35 : 0.2;
+        const c = p === 1 ? "bg-accent" : p === 2 ? "bg-pos" : p === 3 ? "bg-yellow" : p == null ? "bg-neg" : "bg-ink-3/50";
+        return <span key={i} className={cn("w-[3px] rounded-[1px]", c)} style={{ height: `${h * 100}%` }} />;
+      })}
+    </span>
+  );
+}
+
+/** Market chance across, form rating up: runners top-left have better form than their price says. */
+export function PriceFormChart({ rows }: { rows: Rated[] }) {
+  const pts = rows.filter((x) => running(x.r) && x.p != null && x.rating != null);
+  if (pts.length < 3) return <p className="px-4 py-6 text-center text-xs text-ink-3">Not enough form in the data to plot.</p>;
+  const W = 320, H = 200, pad = 30;
+  const maxP = Math.max(0.1, ...pts.map((x) => x.p!)) * 1.08;
+  const X = (p: number) => pad + (p / maxP) * (W - pad - 10), Y = (r: number) => H - pad - (r / 100) * (H - pad - 10);
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="mx-auto block max-h-72 w-full">
+      <rect x={pad} y={10} width={(X(maxP / 3) - pad)} height={Y(60) - 10} fill="var(--yellow)" opacity={0.08} rx={4} />
+      <text x={pad + 4} y={22} fontSize={8} fill="var(--yellow)">Form beats price</text>
+      <text x={4} y={H / 2} fontSize={8} fill="var(--ink-3)" transform={`rotate(-90 8 ${H / 2})`} textAnchor="middle">Form</text>
+      {[0, 50, 100].map((v) => <g key={v}><line x1={pad} x2={W - 10} y1={Y(v)} y2={Y(v)} stroke="var(--line)" /><text x={pad - 4} y={Y(v) + 3} fontSize={8} textAnchor="end" fill="var(--ink-3)">{v}</text></g>)}
+      {[0, 0.5, 1].map((f) => <text key={f} x={X(maxP * f * 0.92)} y={H - pad + 12} fontSize={8} textAnchor="middle" fill="var(--ink-3)">{pct(maxP * f * 0.92)}</text>)}
+      <text x={W - 10} y={H - 4} fontSize={8} textAnchor="end" fill="var(--ink-3)">Chance from prices →</text>
+      
+      {pts.map((x) => {
+        const [bg, fg] = cloth(x.r.no);
+        return (
+          <g key={x.r.id}>
+            <title>{`${x.r.name}: ${pct(x.p!)} chance, form ${x.rating}`}</title>
+            <circle cx={X(x.p!)} cy={Y(x.rating!)} r={8} fill={bg} stroke="rgba(0,0,0,0.35)" />
+            <text x={X(x.p!)} y={Y(x.rating!) + 3} fontSize={8.5} fontWeight={600} textAnchor="middle" fill={fg}>{x.r.no ?? ""}</text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+/** Prize money by finishing place as bars. */
+export function PrizeLadder({ prizes }: { prizes: string[] }) {
+  const vals = prizes.map((p) => parseMoney(p)?.[0] ?? 0);
+  const max = Math.max(1, ...vals);
+  const tone = ["bg-accent", "bg-pos", "bg-yellow", "bg-ink-3", "bg-ink-3", "bg-ink-3"];
+  return (
+    <ul className="space-y-1.5">
+      {prizes.slice(0, 6).map((p, i) => (
+        <li key={i} className="grid grid-cols-[28px_minmax(0,1fr)_64px] items-center gap-2 text-xs">
+          <span className="text-ink-3">{ordinal(i + 1)}</span>
+          <span className="h-2.5 overflow-hidden rounded-full bg-card-3"><span className={cn("block h-full rounded-full", tone[i])} style={{ width: `${(vals[i] / max) * 100}%` }} /></span>
+          <Num className="text-right text-ink">{money(p)}</Num>
+        </li>
+      ))}
+    </ul>
+  );
+}
+const ordinal = (n: number) => `${n}${n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th"}`;
+
+/** Finishing places over past runs, oldest left, 1st at the top. */
+export function FormLine({ runs }: { runs: PastRun[] }) {
+  const xs = runs.slice(0, 10).reverse();
+  if (xs.length < 2) return null;
+  const W = 300, H = 110, pad = 20;
+  const X = (i: number) => pad + (i / (xs.length - 1)) * (W - pad * 2), Y = (p: number | null) => 12 + ((Math.min(p ?? 10, 10) - 1) / 9) * (H - 30);
+  const fill = (p: number | null | undefined) => (p === 1 ? "var(--accent)" : p === 2 ? "var(--pos)" : p === 3 ? "var(--yellow)" : p == null ? "var(--neg)" : "var(--ink-3)");
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="block w-full">
+      {[1, 3, 10].map((v) => <g key={v}><line x1={pad} x2={W - pad} y1={Y(v)} y2={Y(v)} stroke="var(--line)" strokeDasharray={v === 3 ? "3 3" : undefined} /><text x={pad - 5} y={Y(v) + 3} fontSize={8} textAnchor="end" fill="var(--ink-3)">{v === 10 ? "10+" : v}</text></g>)}
+      <polyline points={xs.map((x, i) => `${X(i)},${Y(x[5])}`).join(" ")} fill="none" stroke="var(--ink-3)" strokeWidth={1.5} opacity={0.6} />
+      {xs.map((x, i) => (
+        <g key={i}>
+          <title>{`${x[0]} ${x[1]}: ${x[5] != null ? `${x[5]}${x[6] ? ` of ${x[6]}` : ""}` : x[9] ?? "did not finish"}`}</title>
+          <circle cx={X(i)} cy={Y(x[5])} r={5} fill={fill(x[5])} />
+          <text x={X(i)} y={H - 4} fontSize={7.5} textAnchor="middle" fill="var(--ink-3)">{x[0].slice(5).split("-").reverse().join("/")}</text>
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+/** Win rate from low, middle and high draws at a course. */
+export function DrawBias({ s }: { s: CourseStats }) {
+  const rates = s.byDraw.map((d) => (d.runs ? d.wins / d.runs : 0));
+  const max = Math.max(0.05, ...rates);
+  const best = rates.indexOf(Math.max(...rates));
+  return (
+    <div className="flex h-28 items-end gap-3">
+      {s.byDraw.map((d, i) => (
+        <div key={d.label} className="flex flex-1 flex-col items-center gap-1">
+          <Num className="text-xs text-ink">{d.runs ? pct(rates[i]) : "-"}</Num>
+          <span className={cn("w-full rounded-t-md", i === best && d.runs >= 10 ? "bg-accent" : "bg-card-3")} style={{ height: `${Math.max(4, (rates[i] / max) * 64)}px` }} />
+          <span className="text-[10px] text-ink-3">{d.label} <Num>{`(${d.runs})`}</Num></span>
+        </div>
+      ))}
+    </div>
   );
 }
