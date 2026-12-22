@@ -63,7 +63,7 @@ export function SoccerHome() {
 
       <div className="no-scrollbar -mx-3 flex gap-1.5 overflow-x-auto px-3">
         <button onClick={() => setLeague(null)} className={cn("h-8 shrink-0 rounded-full border px-3 text-xs", league == null ? "border-accent text-accent" : "border-line-2 text-ink-2")}>All matches</button>
-        {w.leagues.map((l) => {
+        {w.leagues.filter((l) => w.fixtures.some((f) => f.l === l.id)).map((l) => {
           const today = leaguesToday.some((x) => x.id === l.id);
           const n = w.fixtures.filter((f) => f.l === l.id).length;
           return (
@@ -74,7 +74,7 @@ export function SoccerHome() {
                 if (!today) { const f = w.fixtures.find((x) => x.l === l.id); if (f) setDay(dayKey(iso(f.t), tz)); }
               }}
               className={cn("inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border pr-3 pl-1.5 text-xs disabled:opacity-40", league === l.id ? "border-accent text-accent" : today ? "border-line-2 text-ink" : "border-line text-ink-3")}>
-              <img src={leagueLogo(l.id)} alt="" className="h-5 w-5 rounded-full bg-white object-contain p-0.5" /> {l.name} {n ? <Num className="text-ink-3">{String(n)}</Num> : <span className="text-[10px] text-ink-3">no games</span>}
+              <img src={leagueLogo(l.id)} alt="" className="h-5 w-5 rounded-full bg-white object-contain p-0.5" /> {l.name} <Num className="text-ink-3">{String(n)}</Num>
             </button>
           );
         })}
