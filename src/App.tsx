@@ -7,6 +7,9 @@ import { DvpPage } from "./features/dvp/DvpPage";
 import { Favourites } from "./features/favourites/Favourites";
 import { Slip } from "./features/slip/Slip";
 import { Players } from "./features/players/Players";
+import { RacingHome, RacingNext } from "./features/racing/RacingHome";
+import { RacePage } from "./features/racing/RacePage";
+import { RacingForm } from "./features/racing/RacingForm";
 import { Settings } from "./features/settings/Settings";
 import { Empty } from "./components/ui";
 import { SoccerHome } from "./features/soccer/SoccerHome";
@@ -27,11 +30,11 @@ import { useSettings } from "./store/settings";
 /** Home and Props follow the sport picked in the header. */
 function SportHome() {
   const sport = useSettings((s) => s.sport);
-  return sport === "soccer" ? <SoccerHome /> : sport === "nhl" ? <NhlHome /> : <Home />;
+  return sport === "soccer" ? <SoccerHome /> : sport === "nhl" ? <NhlHome /> : sport === "racing" ? <RacingHome /> : <Home />;
 }
 function SportProps() {
   const sport = useSettings((s) => s.sport);
-  return sport === "soccer" ? <SoccerEdges /> : sport === "nhl" ? <NhlEdges /> : <PropsFeed />;
+  return sport === "soccer" ? <SoccerEdges /> : sport === "nhl" ? <NhlEdges /> : sport === "racing" ? <RacingNext /> : <PropsFeed />;
 }
 
 // Embedded hosts (such as a sandboxed preview frame) use in-memory routing; the web build uses the URL hash.
@@ -50,6 +53,8 @@ export default function App() {
           <Route path="nhl/player/:id" element={<NhlPlayer />} />
           <Route path="nhl/dvp" element={<NhlDvp />} />
           <Route path="saved" element={<Saved />} />
+          <Route path="racing/race/:id" element={<RacePage />} />
+          <Route path="racing/form" element={<RacingForm />} />
           <Route path="nhl/props" element={<NhlProps />} />
           <Route path=":sport/player/:slug" element={<PlayerPage />} />
           <Route path="player/:id" element={<LegacyPlayerRedirect />} />

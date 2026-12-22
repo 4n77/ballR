@@ -75,6 +75,7 @@ function furlongs(d) {
 const surface = (s) => (s ? s[0] + s.slice(1).toLowerCase().replace("_", " ") : "");
 
 await mkdir(CACHE, { recursive: true });
+await mkdir("public/data", { recursive: true });
 const now = Date.now();
 
 /* ------------------------------------------------------------ meetings and races */

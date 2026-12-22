@@ -1,7 +1,7 @@
 import type { SportId } from "@/data/types";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { GlobalSearch } from "@/features/players/GlobalSearch";
-import { Bookmark, Users, ChevronDown, House, Radio, Shield, LayoutList, Moon, Settings, UserSearch, Star, Sun, ReceiptText } from "lucide-react";
+import { Bookmark, Users, ChevronDown, House, Radio, Shield, LayoutList, Moon, Settings, Timer, Trophy, UserSearch, Star, Sun, ReceiptText } from "lucide-react";
 import { useEffect } from "react";
 import { Logo } from "./Logo";
 import { SportPicker } from "./SportPicker";
@@ -39,7 +39,12 @@ const NHL_NAV = [
   { to: "/saved", label: "Saved", icon: Bookmark },
 ];
 /** Sports with their own pages; the rest use the NBA layout. */
-const OWN_NAV: Partial<Record<string, typeof SOCCER_NAV>> = { soccer: SOCCER_NAV, nhl: NHL_NAV };
+const RACING_NAV = [
+  { to: "/", label: "Meetings", icon: House, end: true },
+  { to: "/props", label: "Next up", icon: Timer },
+  { to: "/racing/form", label: "In form", icon: Trophy },
+];
+const OWN_NAV: Partial<Record<string, typeof SOCCER_NAV>> = { soccer: SOCCER_NAV, nhl: NHL_NAV, racing: RACING_NAV };
 
 export function ThemeToggle({ className }: { className?: string }) {
   const theme = useSettings((s) => s.theme);
