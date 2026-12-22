@@ -15,6 +15,7 @@ const CACHE = ".cache/racing";
 const OUT = "public/data/racing.json";
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const DAYS_AHEAD = 2;
+const DAYS_BACK = 7;
 const BUDGET = Date.now() + 30 * MIN;
 
 let calls = 0;
@@ -80,23 +81,24 @@ const now = Date.now();
 
 /* ------------------------------------------------------------ meetings and races */
 
-const days = Array.from({ length: DAYS_AHEAD + 1 }, (_, i) => ymd(now + i * DAY));
+const days = Array.from({ length: DAYS_AHEAD + DAYS_BACK + 1 }, (_, i) => ymd(now + (i - DAYS_BACK) * DAY));
 const meetingList = (await pool(days, 3, (d) => all("/meetings/", { date: d }))).flat();
-console.log("meetings", meetingList.length);
-const meetings = (await pool(meetingList, 6, (m) => cached(`meeting-${m.id}`, 30 * MIN, () => get(`/meetings/${m.id}/`)))).filter(Boolean);
+console.log("meetings", meetingList.length, "countries", JSON.stringify(meetingList.reduce((a, m) => ({ ...a, [m.track?.country_iso]: (a[m.track?.country_iso] ?? 0) + 1 }), {})));
+const meetings = (await pool(meetingList, 6, (m) => cached(`meeting-${m.id}`, m.date < ymd(now - DAY) ? 30 * DAY : 30 * MIN, () => get(`/meetings/${m.id}/`)))).filter(Boolean);
 const raceIds = meetings.flatMap((m) => (m.races ?? []).map((r) => r.id));
 // Races change (odds, non-runners, results) until settled, so they are re-read every run near the off.
 const races = (await pool(raceIds, 8, (id) => {
   const brief = meetings.flatMap((m) => m.races ?? []).find((r) => r.id === id);
   const off = Date.parse(brief?.start_time ?? 0);
-  const age = off - now > DAY ? 6 * HOUR : 20 * MIN;
+  const age = off < now - 6 * HOUR ? 30 * DAY : off - now > DAY ? 6 * HOUR : 20 * MIN;
   return cached(`race-${id}`, age, () => get(`/races/${id}/`));
 })).filter(Boolean);
 console.log("races", races.length);
 
 /* ------------------------------------------------------------ runners, horses, people */
 
-const runnerIds = races.flatMap((r) => (r.runners ?? []).map((x) => x.id));
+const live = races.filter((r) => Date.parse(r.start_time) > now - 6 * HOUR);
+const runnerIds = live.flatMap((r) => (r.runners ?? []).map((x) => x.id));
 const runnerDetail = new Map();
 await pool(runnerIds, 8, async (id) => {
   const d = await cached(`runner-${id}`, 12 * HOUR, () => get(`/runners/${id}/`));
@@ -158,7 +160,7 @@ const coords = await pool(meetings, 4, (m) => cached(`geo-${m.track.id}`, 90 * D
 }));
 const weather = await pool(meetings, 4, async (m, i) => {
   const c = coords[i];
-  if (!c?.lat) return null;
+  if (!c?.lat || m.date < ymd(now)) return null;
   return cached(`wx-${m.id}`, 2 * HOUR, async () => {
     const q = new URLSearchParams({ latitude: c.lat, longitude: c.lon, hourly: "temperature_2m,precipitation,precipitation_probability,wind_speed_10m,weather_code", past_days: "2", forecast_days: "4", timezone: "UTC" });
     const r = await fetch(`https://api.open-meteo.com/v1/forecast?${q}`).then((x) => x.json());
