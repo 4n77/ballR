@@ -98,7 +98,7 @@ export function NhlEdges() {
           </div>
           <section className={PANEL}>
             <header className="flex items-center justify-between border-b border-line px-3.5 py-2">
-              <span className="text-sm text-ink">{def.label} {Math.ceil(line)}+ · next game</span>
+              <span className="text-sm text-ink">{def.label}{def.yes ? "" : ` ${Math.ceil(line)}+`} · next game</span>
               <span className="text-[10px] text-ink-3">L10 · chance · fair</span>
             </header>
             <ul>
@@ -113,10 +113,10 @@ export function NhlEdges() {
                         <Face w={w} id={p.player} team={p.team} size={34} />
                         <span className="min-w-0">
                           <span className="block truncate text-sm text-ink">{pl?.short}</span>
-                          <span className="flex items-center gap-1 text-[11px] text-ink-3">{p.team === f.h ? "v" : "@"} <Crest w={w} id={opp} size={13} /> {w.teams.get(opp)?.abbr} · <Num>{p.mean.toFixed(2)}</Num> exp</span>
+                          <span className="flex items-center gap-1 text-[11px] text-ink-3">{p.team === f.h ? "v" : "@"} <Crest w={w} id={opp} size={13} /> {w.teams.get(opp)?.abbr} {def.yes ? null : <> · <Num>{p.mean.toFixed(2)}</Num> exp</>}</span>
                         </span>
                       </span>
-                      <span className={cn("text-right text-xs", hr >= 0.6 ? "text-pos" : hr <= 0.3 ? "text-neg" : "text-ink-2")}><Num>{`${hits}/${p.recent.length}`}</Num></span>
+                      <span className={cn("text-right text-xs", def.yes ? (hits ? "text-pos" : "text-ink-3") : hr >= 0.6 ? "text-pos" : hr <= 0.3 ? "text-neg" : "text-ink-2")}><Num>{`${hits}/${p.recent.length}`}</Num></span>
                       <span className="text-right leading-tight"><Num className="block text-sm text-ink">{`${Math.round(l.p * 100)}%`}</Num><ChanceBar p={l.p} className="mt-1 ml-auto w-10" /></span>
                       <span className="text-right text-xs text-ink-2"><Num>{odds(l.fair)}</Num></span>
                     </Link>

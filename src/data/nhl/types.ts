@@ -63,5 +63,5 @@ export type RawShot = [number, number, number, number, number, number, number];
 export interface RawNhlShots { v: number; generatedAt: string; shots: Record<string, RawShot[]> }
 
 export type SkaterStat = "points" | "goals" | "assists" | "sog" | "hits" | "blocks" | "ppp" | "fow" | "toi";
-export type GoalieStat = "saves" | "ga";
+export type GoalieStat = "saves" | "ga" | "so";
 export type NhlStat = SkaterStat | GoalieStat;

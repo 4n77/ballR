@@ -9,7 +9,7 @@ import { heatN } from "@/features/soccer/SoccerDvp";
 import { Crest, nick, useNhl } from "./common";
 
 type Win = "szn" | "10" | "5";
-const SHORT: Record<string, string> = { goals: "G", assists: "A", points: "P", sog: "SOG", hits: "HIT", blocks: "BLK", ppp: "PPP", fow: "FOW", ppg: "PPG", pim: "PIM", saves: "SV", ga: "GA" };
+const SHORT: Record<string, string> = { goals: "G", assists: "A", points: "P", sog: "SOG", hits: "HIT", blocks: "BLK", ppp: "PPP", fow: "FOW", ppg: "PPG", pim: "PIM", saves: "SV", ga: "GA", so: "SO" };
 
 /** What each team allows opposing centres, wingers, defence and goalies, or as a team, per game. */
 export function NhlDvp() {
@@ -55,7 +55,7 @@ export function NhlDvp() {
         <h1 className="text-3xl text-ink">Defence vs position</h1>
         <p className="mt-1.5 max-w-2xl text-sm text-ink-3">
           {pos === "T" ? "What each team gives up as a team per game: goals, shots on goal, hits and blocks by the opponent, power-play goals and the opponent's penalty minutes."
-            : pos === "G" ? "What opposing goalies do against each team per game: saves made and goals let in."
+            : pos === "G" ? "What opposing goalies do against each team per game: saves made, goals let in and how often they get a shutout."
             : `What each team allows opposing ${posLabel.plural} per game, added up across every one who dressed.`}{" "}
           Rank 1 allows the least. Green is soft, red is tough. Tap a column to sort.
         </p>
@@ -106,7 +106,7 @@ export function NhlDvp() {
             </table>
           </div>
           <p className="px-4 pt-2 pb-6 text-xs text-ink-3">
-            G goals, A assists, P points, SOG shots on goal, HIT hits, BLK blocked shots, PPP power-play points, FOW faceoffs won, PPG power-play goals, PIM penalty minutes, SV saves, GA goals against, all by the opponents. Wingers are left and right wings together. Regular season only.
+            G goals, A assists, P points, SOG shots on goal, HIT hits, BLK blocked shots, PPP power-play points, FOW faceoffs won, PPG power-play goals, PIM penalty minutes, SV saves, GA goals against, SO shutouts, all by the opponents. Wingers are left and right wings together. Regular season only.
           </p>
         </>
       )}

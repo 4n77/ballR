@@ -35,7 +35,7 @@ export function Players({ w, f, stat, line, onPick }: { w: NhlWorld; f: RawFixtu
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
-        {def.lines.map((x) => (
+        {!def.yes && def.lines.map((x) => (
           <button key={x} onClick={() => onPick(def.key, x)}
             className={cn("h-8 rounded-md border px-3 text-xs", x === ln ? "border-accent bg-accent-soft text-accent" : "border-line bg-card text-ink-2")}>
             {def.key === "toi" ? `${x}+ min` : `${Math.ceil(x)}+`}
@@ -53,7 +53,7 @@ export function Players({ w, f, stat, line, onPick }: { w: NhlWorld; f: RawFixtu
       </div>
       <section className={PANEL}>
         <header className="flex items-center justify-between gap-2 border-b border-line px-3.5 py-2">
-          <span className="text-sm text-ink">{def.label} {def.key === "toi" ? `${ln}+ min` : `${Math.ceil(ln)}+`}</span>
+          <span className="text-sm text-ink">{def.label}{def.yes ? "" : def.key === "toi" ? ` ${ln}+ min` : ` ${Math.ceil(ln)}+`}</span>
           <span className="text-[10px] text-ink-3">{def.goalie ? "Likely starter: most starts in the last 5" : "Healthy skaters with a recent game"}</span>
         </header>
         <div className="grid grid-cols-[1fr_44px_44px_48px] gap-x-2 px-3.5 pt-1.5 text-[10px] text-ink-3">
@@ -73,11 +73,11 @@ export function Players({ w, f, stat, line, onPick }: { w: NhlWorld; f: RawFixtu
                       <span className="min-w-0">
                         <span className="block truncate text-sm text-ink">{pl?.short ?? pl?.name} <span className="text-[10px] text-ink-3">{pl?.pos}</span></span>
                         <span className="block text-[11px] text-ink-3">
-                          {def.goalie ? <>v {nick(w, p.team === f.h ? f.a : f.h)}</> : <><Num>{`${p.expToi.toFixed(1)} min`}</Num></>} · <Num>{p.mean.toFixed(def.key === "toi" || def.key === "saves" ? 1 : 2)}</Num> exp
+                          {def.goalie ? <>v {nick(w, p.team === f.h ? f.a : f.h)}</> : <><Num>{`${p.expToi.toFixed(1)} min`}</Num></>} {def.yes ? null : <> · <Num>{p.mean.toFixed(def.key === "toi" || def.key === "saves" ? 1 : 2)}</Num> exp</>}
                         </span>
                       </span>
                     </span>
-                    <span className={cn("text-right text-xs", hr >= 0.6 ? "text-pos" : hr <= 0.3 ? "text-neg" : "text-ink-2")}><Num>{`${hits}/${p.recent.length}`}</Num></span>
+                    <span className={cn("text-right text-xs", def.yes ? (hits ? "text-pos" : "text-ink-3") : hr >= 0.6 ? "text-pos" : hr <= 0.3 ? "text-neg" : "text-ink-2")}><Num>{`${hits}/${p.recent.length}`}</Num></span>
                     <span className="text-right leading-tight"><Num className="block text-sm text-ink">{`${Math.round(l.p * 100)}%`}</Num><ChanceBar p={l.p} className="mt-1 ml-auto w-9" /></span>
                     <span className="text-right text-xs text-ink-2"><Num>{odds(l.fair)}</Num></span>
                   </Link>

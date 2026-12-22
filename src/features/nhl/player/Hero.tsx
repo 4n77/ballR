@@ -76,7 +76,8 @@ export function Hero({ onOpenFilters }: { onOpenFilters: () => void }) {
   const defOn = prefs.def && chartType !== "dist";
   const posName = POSITIONS.find((p) => p.key === v.pos)?.plural ?? "players";
   const nextDef = v.next && v.nextOpp != null ? v.def(v.nextOpp) : null;
-  const label = (s: "over" | "under") => (s === "over" ? "Over" : "Under");
+  const yes = !!stat.yes;
+  const label = (s: "over" | "under") => (s === "over" ? (yes ? "Yes" : "Over") : yes ? "No" : "Under");
   const good = (x: number) => (side === "over" ? x > 0 : x < 0);
   const mins = games.reduce((a, g) => a + g.toi, 0);
   const per60 = mins ? (values.reduce((a, b) => a + b, 0) / mins) * 60 : 0;
@@ -91,15 +92,15 @@ export function Hero({ onOpenFilters }: { onOpenFilters: () => void }) {
         </div>
         <div className="mt-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
           <div>
-            <div className="text-xs text-ink-3">{label(side)} <Num>{formatLine(line)}</Num> {stat.short}</div>
+            <div className="text-xs text-ink-3">{yes ? `${stat.label}: ${label(side).toLowerCase()}` : <>{label(side)} <Num>{formatLine(line)}</Num> {stat.short}</>}</div>
             <div className="flex items-baseline gap-2">
-              <span className={cn("text-3xl", !sum.n ? "text-ink" : rate >= 0.6 ? "text-pos" : rate <= 0.4 ? "text-neg" : "text-ink")}>
+              <span className={cn("text-3xl", !sum.n || yes ? "text-ink" : rate >= 0.6 ? "text-pos" : rate <= 0.4 ? "text-neg" : "text-ink")}>
                 <Num>{sum.n ? `${Math.round(rate * 100)}%` : "-"}</Num>
               </span>
               <span className="text-sm text-ink-2"><Num>{`${sideHits}/${sum.n}`}</Num></span>
             </div>
           </div>
-          <LineStepper />
+          {!yes && <LineStepper />}
         </div>
         <MatchupStrip />
       </section>
@@ -118,7 +119,7 @@ export function Hero({ onOpenFilters }: { onOpenFilters: () => void }) {
                 className={cn("flex min-w-[54px] shrink-0 flex-col items-start rounded-[6px] border px-2 py-1 text-left transition-colors", on ? "border-accent bg-accent-soft" : "border-line-2 hover:border-ink-3")}
               >
                 <span className={cn("text-[10px]", on ? "text-accent" : "text-ink-3")}>{t.label}</span>
-                <span className={cn("text-sm", !t.n ? "text-ink-3" : t.rate >= 0.6 ? "text-pos" : t.rate <= 0.4 ? "text-neg" : "text-ink")}>
+                <span className={cn("text-sm", !t.n ? "text-ink-3" : yes ? "text-ink" : t.rate >= 0.6 ? "text-pos" : t.rate <= 0.4 ? "text-neg" : "text-ink")}>
                   <Num>{t.n ? `${Math.round(t.rate * 100)}%` : "-"}</Num>
                 </span>
                 <span className="text-[9px] text-ink-3"><Num>{`${t.h}/${t.n}`}</Num></span>
@@ -127,7 +128,7 @@ export function Hero({ onOpenFilters }: { onOpenFilters: () => void }) {
           })}
         </div>
         <div className="flex items-center gap-1.5 px-3.5 pt-2.5">
-          <SideToggle side={side} onSide={v.setSide} />
+          <SideToggle side={side} onSide={v.setSide} yesNo={yes} />
           <button onClick={onOpenFilters} className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-line-2 px-2.5 text-xs text-ink hover:border-accent">
             <SlidersHorizontal size={14} /> Filters{activeN ? <span className="text-accent">{activeN}</span> : null}
           </button>
@@ -282,10 +283,21 @@ export function Hero({ onOpenFilters }: { onOpenFilters: () => void }) {
         </div>
         <div className="px-3.5 pb-3.5">
           <dl className="grid grid-cols-4 gap-px overflow-hidden rounded-md border border-line bg-line text-center">
-            <Stat k="Average" v={sum.n ? sum.avg.toFixed(stat.key === "toi" || stat.key === "saves" ? 1 : 2) : "-"} />
-            <Stat k={stat.key === "toi" ? "Shifts" : "Per 60"} v={!sum.n ? "-" : stat.key === "toi" ? (games.reduce((a, g) => a + g.shifts, 0) / games.length).toFixed(1) : per60.toFixed(2)} />
-            <Stat k="Avg v line" v={sum.n ? signed(sum.avg - line, 2) : "-"} tone={!sum.n ? "" : good(sum.avg - line) ? "text-pos" : "text-neg"} />
-            <Stat k="Streak" v={sum.streak ? `${sum.streak.count} ${sum.streak.side === "over" ? "over" : "under"}${sum.streak.count === 1 ? "" : "s"}` : "-"} tone={!sum.streak ? "" : sum.streak.side === side ? "text-pos" : "text-neg"} />
+            {yes ? (
+              <>
+                <Stat k="Rate" v={sum.n ? `${Math.round(sum.avg * 100)}%` : "-"} />
+                <Stat k={stat.label + "s"} v={String(sum.hits)} />
+                <Stat k="Started" v={String(games.filter((g) => g.stats.started).length)} />
+                <Stat k="Streak" v={sum.streak ? (sum.streak.side === "over" ? `${sum.streak.count} in a row` : `${sum.streak.count} without`) : "-"} tone={!sum.streak ? "" : sum.streak.side === side ? "text-pos" : "text-neg"} />
+              </>
+            ) : (
+              <>
+                <Stat k="Average" v={sum.n ? sum.avg.toFixed(stat.key === "toi" || stat.key === "saves" ? 1 : 2) : "-"} />
+                <Stat k={stat.key === "toi" ? "Shifts" : "Per 60"} v={!sum.n ? "-" : stat.key === "toi" ? (games.reduce((a, g) => a + g.shifts, 0) / games.length).toFixed(1) : per60.toFixed(2)} />
+                <Stat k="Avg v line" v={sum.n ? signed(sum.avg - line, 2) : "-"} tone={!sum.n ? "" : good(sum.avg - line) ? "text-pos" : "text-neg"} />
+                <Stat k="Streak" v={sum.streak ? `${sum.streak.count} ${sum.streak.side === "over" ? "over" : "under"}${sum.streak.count === 1 ? "" : "s"}` : "-"} tone={!sum.streak ? "" : sum.streak.side === side ? "text-pos" : "text-neg"} />
+              </>
+            )}
           </dl>
         </div>
       </section>
@@ -306,7 +318,7 @@ function SideSwitch() {
           onClick={() => v.setSide(s)}
           className={cn("h-8 rounded-full px-3.5 text-xs transition-colors duration-150", v.side === s ? (s === "over" ? "bg-pos text-bg" : "bg-neg text-bg") : "text-ink-3 hover:text-ink")}
         >
-          {s === "over" ? "Over" : "Under"}
+          {s === "over" ? (v.stat.yes ? "Yes" : "Over") : v.stat.yes ? "No" : "Under"}
         </button>
       ))}
     </div>
@@ -358,7 +370,8 @@ function MatchupStrip() {
   const tier = d ? tierOf(d.rank, d.n) : "middle";
   const helps = v.side === "over" ? tier === "soft" : tier === "tough";
   const hurts = v.side === "over" ? tier === "tough" : tier === "soft";
-  const verdict = helps ? `Good spot for the ${v.side}` : hurts ? `Works against the ${v.side}` : "Neutral matchup";
+  const pick = v.stat.yes ? (v.side === "over" ? `a ${v.stat.label.toLowerCase()}` : `no ${v.stat.label.toLowerCase()}`) : `the ${v.side}`;
+  const verdict = helps ? `Good spot for ${pick}` : hurts ? `Works against ${pick}` : "Neutral matchup";
   const vs = d ? Math.round(d.vsLeague * 100) : null;
   const home = f.h === v.team;
   return (
@@ -374,10 +387,12 @@ function MatchupStrip() {
         )}
       </Link>
       <p className="mt-1.5 text-xs text-ink-2">
-        {d ? <>Allows <Num>{d.allowed.toFixed(2)}</Num> {v.stat.label.toLowerCase()} to {posName} a game{vs ? <>, <span className={vs > 0 ? "text-pos" : "text-neg"}><Num>{`${Math.abs(vs)}%`}</Num> {vs > 0 ? "more" : "less"}</span> than average</> : null}. <span className="text-ink-3">{rankWords(d.rank, d.n)}.</span>{" "}</> : <span className="text-ink-3">No defensive split for this stat. </span>}
+        {d ? <>{v.stat.yes ? <>Opposing goalies get a {v.stat.label.toLowerCase()} in <Num>{`${Math.round(d.allowed * 100)}%`}</Num> of their games</> : <>Allows <Num>{d.allowed.toFixed(2)}</Num> {v.stat.label.toLowerCase()} to {posName} a game</>}{vs ? <>, <span className={vs > 0 ? "text-pos" : "text-neg"}><Num>{`${Math.abs(vs)}%`}</Num> {vs > 0 ? "more" : "less"}</span> than average</> : null}. <span className="text-ink-3">{rankWords(d.rank, d.n)}.</span>{" "}</> : <span className="text-ink-3">No defensive split for this stat. </span>}
         <span className={helps ? "text-pos" : hurts ? "text-neg" : "text-ink-2"}>{verdict}.</span>
       </p>
-      {v.prop && <p className="mt-1 text-[11px] text-ink-3">Model: {v.goalie ? "likely starter" : <>about <Num>{`${v.prop.expToi.toFixed(1)} min`}</Num></>} and <Num>{v.prop.mean.toFixed(v.stat.key === "toi" || v.stat.key === "saves" ? 1 : 2)}</Num> {v.stat.short.toLowerCase()} expected.</p>}
+      {v.prop && (v.stat.yes
+        ? <p className="mt-1 text-[11px] text-ink-3">Model: likely starter, <Num>{`${(v.prop.mean * 100).toFixed(1)}%`}</Num> {v.stat.label.toLowerCase()} chance from the goals {v.nextOpp != null ? v.asTeam(v.nextOpp).abbr : "they"} are expected to score.</p>
+        : <p className="mt-1 text-[11px] text-ink-3">Model: {v.goalie ? "likely starter" : <>about <Num>{`${v.prop.expToi.toFixed(1)} min`}</Num></>} and <Num>{v.prop.mean.toFixed(v.stat.key === "toi" || v.stat.key === "saves" ? 1 : 2)}</Num> {v.stat.short.toLowerCase()} expected.</p>)}
     </div>
   );
 }
@@ -397,7 +412,7 @@ function GameDetail({ g, onClose }: { g: Game; onClose: () => void }) {
         <button onClick={onClose} aria-label="Close" className="ml-auto text-ink-3 hover:text-ink"><X size={14} /></button>
       </div>
       <div className="mt-2 grid grid-cols-4 gap-y-1.5 text-xs sm:grid-cols-8">
-        <Cell k={v.stat.short} val={formatLine(value)} tone={TEXT[sd]} />
+        <Cell k={v.stat.short} val={v.stat.yes ? (value ? "Yes" : "No") : formatLine(value)} tone={TEXT[sd]} />
         <Cell k="TOI" val={g.toi.toFixed(1)} />
         {v.goalie ? (
           <>

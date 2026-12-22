@@ -309,7 +309,7 @@ export function history(w: NhlWorld, f: RawFixture, o: NhlOutcome): { p: number;
 
 /* ------------------------------------------------------------------ player props */
 
-export interface NhlStatDef { key: NhlStat; label: string; short: string; lines: number[]; max: number; goalie?: boolean; ratio: number }
+export interface NhlStatDef { key: NhlStat; label: string; short: string; lines: number[]; max: number; goalie?: boolean; ratio: number; /** A yes/no market: 1 when it happened. */ yes?: boolean }
 export const NHL_STATS: NhlStatDef[] = [
   { key: "points", label: "Points", short: "PTS", lines: [0.5, 1.5, 2.5], max: 5.5, ratio: 1 },
   { key: "goals", label: "Goals", short: "G", lines: [0.5, 1.5], max: 3.5, ratio: 1 },
@@ -322,7 +322,28 @@ export const NHL_STATS: NhlStatDef[] = [
   { key: "toi", label: "Time on ice", short: "TOI", lines: [15.5, 18.5, 21.5], max: 28.5, ratio: 1 },
   { key: "saves", label: "Saves", short: "SV", lines: [22.5, 25.5, 28.5, 31.5], max: 45.5, goalie: true, ratio: 1.15 },
   { key: "ga", label: "Goals against", short: "GA", lines: [1.5, 2.5, 3.5], max: 6.5, goalie: true, ratio: 1.1 },
+  { key: "so", label: "Shutout", short: "SO", lines: [0.5], max: 0.5, goalie: true, ratio: 1, yes: true },
 ];
+
+/** A shutout: started, played the whole game, let in nothing. */
+export const isShutout = (x: { started: boolean; ga: number; toi: number }) => x.started && x.ga === 0 && x.toi >= 58;
+/** Empty-net goals a team scores per game, on average: they count against no goalie. */
+const EN_PER_TEAM = 0.18;
+const soCal = new WeakMap<NhlWorld, number>();
+/**
+ * Shutouts run below what a plain Poisson at a goalie's goals-against average says, since a goalie
+ * must also finish the game. Scale by the season's real rate over the Poisson one.
+ */
+function shutoutCal(w: NhlWorld) {
+  let c = soCal.get(w);
+  if (c == null) {
+    let n = 0, ga = 0, so = 0;
+    for (const list of w.goalieGames.values()) for (const x of list) if (x.started) { n++; ga += x.ga; if (isShutout(x)) so++; }
+    c = n > 200 && so > 5 ? Math.min(1.2, Math.max(0.5, so / n / Math.exp(-ga / n))) : 0.8;
+    soCal.set(w, c);
+  }
+  return c;
+}
 
 export interface NhlProp {
   player: number; team: number; stat: NhlStat;
@@ -382,12 +403,18 @@ export function nhlProps(w: NhlWorld, f: RawFixture, m: NhlModel): NhlProp[] {
       const shotsFaced = (of?.sf ?? w.avg.sf) * ((tf?.sa ?? w.avg.sf) / (w.avg.sf || 1)) ** 0.5;
       const lamOpp = team === f.h ? m.la : m.lh;
       for (const def of NHL_STATS.filter((d) => d.goalie)) {
-        const mean = def.key === "saves" ? shotsFaced * sv : lamOpp;
-        const pmf = countPmf(mean, def.ratio, 70);
+        let mean: number, pmf: number[];
+        if (def.key === "so") {
+          const p = Math.min(0.5, Math.exp(-Math.max(0.5, lamOpp - EN_PER_TEAM)) * shutoutCal(w));
+          mean = p; pmf = [1 - p, p];
+        } else {
+          mean = def.key === "saves" ? shotsFaced * sv : lamOpp;
+          pmf = countPmf(mean, def.ratio, 70);
+        }
         res.push({
           player: gid, team, stat: def.key, mean, expToi: 60, pmf,
           lines: def.lines.map((l) => { const p = over(pmf, l); return { line: l, p, fair: fair(p) }; }),
-          recent: gl.slice(0, 10).map((x) => (def.key === "saves" ? x.saves : x.ga)),
+          recent: gl.slice(0, 10).map((x) => (def.key === "saves" ? x.saves : def.key === "so" ? (isShutout(x) ? 1 : 0) : x.ga)),
         });
       }
     }

@@ -31,6 +31,7 @@ export const DVP_STATS: { key: string; label: string; pos: PosKey[] }[] = [
   { key: "pim", label: "Penalty minutes", pos: ["T"] },
   { key: "saves", label: "Saves", pos: ["G"] },
   { key: "ga", label: "Goals against", pos: ["G"] },
+  { key: "so", label: "Shutouts", pos: ["G"] },
 ];
 
 export interface DvpCell { allowed: number; rank: number; vsLeague: number }
@@ -50,7 +51,7 @@ export function dvpTable(w: NhlWorld, pos: PosKey, last: number | null = null): 
     r[k] = (r[k] ?? 0) + v;
   };
   if (pos === "G") {
-    for (const list of w.goalieGames.values()) for (const x of list) { bump(x.game, x.opp, "saves", x.saves); bump(x.game, x.opp, "ga", x.ga); }
+    for (const list of w.goalieGames.values()) for (const x of list) { bump(x.game, x.opp, "saves", x.saves); bump(x.game, x.opp, "ga", x.ga); bump(x.game, x.opp, "so", x.started && x.ga === 0 && x.toi >= 58 ? 1 : 0); }
   } else if (pos === "T") {
     for (const g of w.games) for (const [team, s] of [[g.h, 1], [g.a, 0]] as const) {
       const [rh, ra] = reg(g);
@@ -119,7 +120,7 @@ export function playerGames(w: NhlWorld, pid: number): Game[] {
     out.push({
       ...s, gf, ga, ot: g.ot, result: gf > ga ? "W" : g.ot ? "O" : "L", rest: restDays(w, s.team, s.game),
       mates: w.dressed.get(s.game)?.get(s.team) ?? new Set(),
-      stats: { points: s.points, goals: s.goals, assists: s.assists, sog: s.sog, hits: s.hits, blocks: s.blocks, ppp: s.ppp, fow: s.fow, toi: Math.round(s.toi * 10) / 10, saves: r.saves ?? 0, ga: r.ga ?? 0, sa: r.sa ?? 0, started: r.started ?? 0, pim: s.pim, pm: s.pm },
+      stats: { points: s.points, goals: s.goals, assists: s.assists, sog: s.sog, hits: s.hits, blocks: s.blocks, ppp: s.ppp, fow: s.fow, toi: Math.round(s.toi * 10) / 10, saves: r.saves ?? 0, ga: r.ga ?? 0, sa: r.sa ?? 0, started: r.started ?? 0, so: r.started && r.ga === 0 && s.toi >= 58 ? 1 : 0, pim: s.pim, pm: s.pm },
     });
   }
   return out;

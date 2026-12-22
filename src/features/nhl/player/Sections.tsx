@@ -38,7 +38,7 @@ export function Splits() {
     <section className={PANEL}>
       <header className="flex items-baseline justify-between gap-2 border-b border-line px-3.5 py-2.5">
         <h2 className="text-sm text-ink">Splits</h2>
-        <span className="text-[11px] text-ink-3">{v.side === "over" ? "Over" : "Under"} <Num>{formatLine(v.line)}</Num> {v.stat.short} · {v.filter.range === "szn" ? "season" : v.filter.range.toUpperCase()}</span>
+        <span className="text-[11px] text-ink-3">{v.stat.yes ? `${v.stat.label}: ${v.side === "over" ? "yes" : "no"}` : <>{v.side === "over" ? "Over" : "Under"} <Num>{formatLine(v.line)}</Num> {v.stat.short}</>} · {v.filter.range === "szn" ? "season" : v.filter.range.toUpperCase()}</span>
       </header>
       <div className="grid grid-cols-[1fr_auto_auto_70px] items-center gap-x-3 px-3.5 pt-2 pb-1 text-[10px] text-ink-3">
         <span /> <span className="text-right">GP</span> <span className="text-right">Avg</span> <span className="text-right">Hit</span>
