@@ -142,7 +142,7 @@ export function NhlDvp() {
             />
           )}
           {/* The rink for the team on the web: where it lets this position shoot from. */}
-          {wt != null && <div className="mt-3"><Rink w={w} dvp={{ team: wt, pos, plural: pos === "T" || pos === "G" ? "opponents" : posLabel.plural }} /></div>}
+          {wt != null && <div className="mt-3"><Rink w={w} dvp={{ team: wt, pos, plural: pos === "T" || pos === "G" ? "opponents" : posLabel.plural, teams: rows.map((r) => ({ id: r.team, label: nick(w, r.team) })).sort((a, b) => a.label.localeCompare(b.label)), onTeam: setWebTeam }} /></div>}
         </>
       )}
     </div>

@@ -37,7 +37,7 @@ const rect = ([y0, y1, x0, x1]: Box) => ({ x: px(y1), y: py(x1), width: y1 - y0,
 const OUTLINE = `M 0 ${H} L 0 28 Q 0 0 28 0 L ${W - 28} 0 Q ${W} 0 ${W} 28 L ${W} ${H} Z`;
 
 /** Where a team shoots from, or lets opponents shoot from: zones shaded by league rank, or the goals and recent shots as dots. */
-export function Rink({ w, f, dvp }: { w: NhlWorld; f?: RawFixture; dvp?: { team: number; pos: PosKey; plural: string } }) {
+export function Rink({ w, f, dvp }: { w: NhlWorld; f?: RawFixture; dvp?: { team: number; pos: PosKey; plural: string; teams?: { id: number; label: string }[]; onTeam?: (id: number) => void } }) {
   const shots = useNhlShots();
   const [team, setTeam] = useState<"h" | "a">("a");
   const [modeSel, setMode] = useState<"against" | "for">("against");
@@ -86,6 +86,12 @@ export function Rink({ w, f, dvp }: { w: NhlWorld; f?: RawFixture; dvp?: { team:
         {f && !dvp && <Segmented size="sm" value={team} onChange={(t) => { setTeam(t); setZone(null); }} options={[{ value: "a", label: nick(w, f.a) }, { value: "h", label: nick(w, f.h) }]} />}
         {!dvp && <Segmented size="sm" value={mode} onChange={(m) => { setMode(m); setZone(null); }} options={[{ value: "against", label: "Allowed" }, { value: "for", label: "Taken" }]} />}
         <Segmented size="sm" value={view} onChange={setView} options={[{ value: "zones", label: "Zones" }, { value: "goals", label: "Goals" }, { value: "recent", label: "Last 5" }]} />
+        {dvp?.teams && dvp.onTeam && (
+          <select aria-label="Team" value={dvp.team} onChange={(e) => { dvp.onTeam!(Number(e.target.value)); setZone(null); }}
+            className="ml-auto h-8 rounded-[6px] border border-line-2 bg-card px-2 text-xs text-ink outline-none">
+            {dvp.teams.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+          </select>
+        )}
       </div>
       {shots.loading ? <Skeleton className="m-3.5 h-64" /> : !p ? (
         <p className="px-3.5 py-6 text-sm text-ink-3">Shot data arrives with the next refresh.</p>

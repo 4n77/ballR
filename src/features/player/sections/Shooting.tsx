@@ -1,5 +1,5 @@
 import { r30 } from "@/components/ui";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Card, LeanTag, Num, Segmented, Skeleton, StrengthTag, rankText, strengthFromRank } from "@/components/ui";
 import { useAdapter, useAsync } from "@/data/hooks";
 import { ordinal } from "@/lib/format";
@@ -338,7 +338,7 @@ function PlayTypesPanel({ data, shots }: { data: PlayerDetail; shots: ShotData }
 }
 
 /** The opponent's shots allowed by zone, for the Defence tab. */
-export function ShotsAllowedPanel({ teamId, teamAbbr, pos }: { teamId: string; teamAbbr: string; pos: string }) {
+export function ShotsAllowedPanel({ teamId, teamAbbr, pos, picker }: { teamId: string; teamAbbr: string; pos: string; picker?: ReactNode }) {
   const shots = useShots();
   const s = shots.data;
   const posName = useAdapter().positionNames[pos] ?? `${pos}s`;
@@ -353,9 +353,12 @@ export function ShotsAllowedPanel({ teamId, teamAbbr, pos }: { teamId: string; t
   if (!s || !values) return null;
   return (
     <Card>
-      <div className="px-4 pt-3.5 pb-2.5">
-        <h3 className="text-base text-ink">Shots allowed by {teamAbbr}</h3>
-        <p className="mt-0.5 text-xs text-ink-3">To {posName}, by zone.</p>
+      <div className="flex items-start justify-between gap-3 px-4 pt-3.5 pb-2.5">
+        <div className="min-w-0">
+          <h3 className="text-base text-ink">Shots allowed by {teamAbbr}</h3>
+          <p className="mt-0.5 text-xs text-ink-3">To {posName}, by zone.</p>
+        </div>
+        {picker}
       </div>
       <div className="px-4 pb-3.5">
         <div className="overflow-hidden rounded-xl border border-line"><ZoneCourt values={values} /></div>

@@ -377,7 +377,7 @@ function Injuries({ w, f }: { w: NhlWorld; f: RawFixture }) {
     .sort((a, b) => (a.imp ? rank[a.imp.role.tier] : 3) - (b.imp ? rank[b.imp.role.tier] : 3) || (b.imp?.role.min ?? 0) - (a.imp?.role.min ?? 0));
   return (
     <section className={PANEL}>
-      <PanelHead title="Injuries" note="From ESPN. The team with and without each player since he joined them; key players open." right={<Ambulance size={15} className="text-neg" />} />
+      <PanelHead title="Injuries" note="The team with and without each player since he joined them; key players open." right={<Ambulance size={15} className="text-neg" />} />
       {[f.a, f.h].map((team) => {
         const l = list(team);
         return (

@@ -168,16 +168,26 @@ export function DvpPage() {
             />
           )}
           {/* The chart for the team on the web: shots allowed by zone, or for the NFL the target and run maps. */}
-          {radarRow && (
+          {radarRow && (() => {
+            // Same team list as the web, so the chart can switch teams on its own.
+            const picker = (
+              <select aria-label="Team" value={radarRow.teamId} onChange={(e) => setRadarTeam(e.target.value)}
+                className="h-8 shrink-0 rounded-[6px] border border-line-2 bg-card px-2 text-xs text-ink outline-none">
+                {(rows.data ?? []).map((r) => ({ id: r.teamId, label: slate?.teams[r.teamId]?.abbr ?? r.teamId })).sort((a, b) => a.label.localeCompare(b.label))
+                  .map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+              </select>
+            );
+            return (
             <div className="px-4 pt-3">
               {nfl ? (
                 <NflDvpFields teamId={radarRow.teamId} abbr={slate?.teams[radarRow.teamId]?.abbr ?? ""} group={g.slice(0, 2).toUpperCase()}
-                  posName={adapter.positionNames[g.slice(0, 2).toUpperCase()] ?? label.toLowerCase()} last={win === "szn" ? null : win === "l10" ? 10 : 5} />
+                  posName={adapter.positionNames[g.slice(0, 2).toUpperCase()] ?? label.toLowerCase()} last={win === "szn" ? null : win === "l10" ? 10 : 5} picker={picker} />
               ) : by === "pos" && (
-                <ShotsAllowedPanel teamId={radarRow.teamId} teamAbbr={slate?.teams[radarRow.teamId]?.abbr ?? ""} pos={g} />
+                <ShotsAllowedPanel teamId={radarRow.teamId} teamAbbr={slate?.teams[radarRow.teamId]?.abbr ?? ""} pos={g} picker={picker} />
               )}
             </div>
-          )}
+            );
+          })()}
           {sheet && (() => {
             const row = rows.data?.find((r) => r.teamId === sheet.team);
             const t = slate?.teams[sheet.team];

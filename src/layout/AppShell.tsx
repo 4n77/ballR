@@ -106,12 +106,13 @@ export function AppShell() {
 
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
 
-  // A shared link to a sport's page switches the header to that sport.
-  const setSport = useSettings((s) => s.setSport);
+  // A shared link to a sport's page switches the header to that sport. Runs only when the address
+  // changes: picking a sport while still on another sport's page must not be undone before the move home.
   useEffect(() => {
     const m = /^\/(soccer|nba|nhl|nfl|euroleague|wnba|racing)\//.exec(pathname);
-    if (m && m[1] !== sport) setSport(m[1] as SportId);
-  }, [pathname, sport, setSport]);
+    const st = useSettings.getState();
+    if (m && m[1] !== st.sport) st.setSport(m[1] as SportId);
+  }, [pathname]);
 
   return (
     <div className="min-h-dvh bg-bg text-ink">

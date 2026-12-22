@@ -75,7 +75,7 @@ export function OddsSection({ data, prop, market }: { data: PlayerDetail; prop: 
           </tbody>
         </table>
         <p className="border-t border-line px-4 py-2.5 text-[11px] text-ink-3">
-          Bzzoiro, the data feed, has no player prop prices, so there's nothing to compare against here. Chance is the model's; L10 and Season are how often he went over in his last 10 and this season's {season.length} games.
+          There are no bookmaker prop prices to compare against here yet. Chance is the model's; L10 and Season are how often he went over in his last 10 and this season's {season.length} games.
         </p>
       </Card>
       <GameContext data={data} />
@@ -100,7 +100,7 @@ function GameContext({ data }: { data: PlayerDetail }) {
   const tiles = [
     { k: "Game total", v: o?.total ? formatLine(o.total.line) : "-", sub: o?.total ? (o.total.line >= (nfl ? 48 : 232) ? "High scoring" : o.total.line <= (nfl ? 41 : 220) ? "Low scoring" : "Average") : "Not posted" },
     { k: `${data.team.abbr} spread`, v: spread == null ? "-" : `${spread > 0 ? "+" : ""}${formatLine(spread)}`, sub: spread == null ? "Not posted" : Math.abs(spread) >= 10 ? (nfl ? (spread < 0 ? "Big favourite: may run late" : "Big underdog: may pass late") : "Blowout risk: fewer minutes") : Math.abs(spread) <= (nfl ? 3 : 4) ? "Close game expected" : "Moderate" },
-    { k: `${data.team.abbr} win chance`, v: win == null ? "-" : `${Math.round(win * 100)}%`, sub: win == null ? "No prediction" : "Bzzoiro's model" },
+    { k: `${data.team.abbr} win chance`, v: win == null ? "-" : `${Math.round(win * 100)}%`, sub: win == null ? "No prediction" : "Pre-game model" },
   ].filter((t) => !(nfl && t.k.endsWith("win chance"))).concat(nfl && o?.moneyline[0] ? [
     { k: `${data.team.abbr} moneyline`, v: (atHome ? o.moneyline[0].home : o.moneyline[0].away).toFixed(2), sub: `About ${Math.round(100 / (atHome ? o.moneyline[0].home : o.moneyline[0].away))}% with the margin in` },
   ] : []);

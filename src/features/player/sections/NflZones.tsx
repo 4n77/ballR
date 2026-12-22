@@ -251,7 +251,7 @@ export function NflRushMapSection() {
             </table>
           </div>
           <p className="mt-2 text-[10px] leading-snug text-ink-3">
-            From play-by-play: the lane is where the run was charted to go, from the offence's view; inside covers both guards and the centre. Left: share of his carries per lane, yards a carry and how often he was stuffed for no gain. Right: rushing yards a game {opp.abbr} allows to {posName} per lane over {win === "all" ? "the season" : `its last ${win} games`}; the white tick is the league average. Chips: #1 is toughest, green the softest. Box counts come from FTN charting.
+            From play-by-play: the lane is where the run was charted to go, from the offence's view; inside covers both guards and the centre. Left: share of his carries per lane, yards a carry and how often he was stuffed for no gain. Right: rushing yards a game {opp.abbr} allows to {posName} per lane over {win === "all" ? "the season" : `its last ${win} games`}; the white tick is the league average. Chips: #1 is toughest, green the softest.
           </p>
         </div>
       )}
@@ -386,7 +386,7 @@ export function NflPassTypesSection() {
             </tbody>
           </table>
           <p className="px-4 pt-1 pb-3 text-[10px] leading-snug text-ink-3">
-            {d.data.total} {noun} in {d.data.games} games, {d.data.charted} charted. Play action, screens, RPO, motion, blitz, QB on the move and contested come from FTN charting; the rest from play-by-play.
+            {d.data.total} {noun} in {d.data.games} games, {d.data.charted} charted. Play action, screens, RPO, motion, blitz, QB on the move and contested come from charting data; the rest from play-by-play.
             Defence: {pos === "QB" ? "all" : `${pos}`} {noun} of that kind a game; #1 of {n} allows the fewest.
           </p>
         </div>
@@ -399,7 +399,7 @@ export function NflPassTypesSection() {
  * The DvP page's fields for one defence: where it gives up targets to a position (every pass for
  * quarterbacks), and for running backs and quarterbacks, rushing yards by lane. Rank 1 allows the least.
  */
-export function NflDvpFields({ teamId, abbr, group, posName, last }: { teamId: string; abbr: string; group: string; posName: string; last: number | null }) {
+export function NflDvpFields({ teamId, abbr, group, posName, last, picker }: { teamId: string; abbr: string; group: string; posName: string; last: number | null; picker?: ReactNode }) {
   const qb = group === "QB";
   const runs = group === "RB" || qb;
   const z = useAsync(() => snapshot().then((m) => m.getTargetZones(null, teamId, last, group)), [teamId, group, last]);
@@ -422,6 +422,7 @@ export function NflDvpFields({ teamId, abbr, group, posName, last }: { teamId: s
       <SectionHeader
         title={qb ? `${abbr} pass and run defence` : runs ? `${abbr} run and target maps v ${posName}` : `${abbr} target map v ${posName}`}
         sub={`Where ${abbr} gives up ${qb ? "passes" : `targets to ${posName}`}${runs ? ", and rushing yards by lane" : ""}, over ${span}. Green: allows a lot there; red: very little.`}
+        right={picker}
       />
       {z.loading || (runs && r.loading) ? <Skeleton className="mx-4 mb-4 h-72" /> : (
         <div className="px-4 pb-4">
