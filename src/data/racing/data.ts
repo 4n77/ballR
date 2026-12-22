@@ -91,6 +91,18 @@ export function formOf(w: RawRacing, r: Runner, race: Race, m: Meeting | undefin
   };
 }
 
+/**
+ * A true debut, not just a horse whose earlier runs aren't in the feed: the racecard comment says so,
+ * or it's young and the comment mentions no earlier runs.
+ */
+export function isDebut(r: Runner, form: FormView) {
+  if (form.runs) return false;
+  const note = r.note ?? "";
+  if (/debut|newcomer|first (run|start|time out)|unraced|makes? (his|her) bow/i.test(note)) return true;
+  if (/last time|previous|ran |runs|won |placed|second|third|fourth|beaten|finished|start/i.test(note)) return false;
+  return (r.age ?? 9) <= 3;
+}
+
 /** Colour classes for a form figure. */
 export function figClass(f: string) {
   if (f === "1") return "bg-accent text-accent-ink";
@@ -224,4 +236,132 @@ export function placeChances(p: number[]): number[][] {
     }
   }
   return out;
+}
+
+/* ------------------------------------------------------------------ the case for and against */
+
+export type FactorKind = "market" | "tip" | "form" | "course" | "class" | "fresh" | "rider" | "trainer" | "draw" | "history" | "weight" | "trip" | "debut";
+export interface Factor { kind: FactorKind; text: string; tone: "good" | "bad" | "info" }
+
+/** Prices in the betting forecast, by horse name, as decimal odds. */
+export function forecastPrices(race: Race): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const m of race.forecast.matchAll(/([^,(]+?)\s*\((\d+)\/(\d+)\)/g)) out.set(m[1].trim().toLowerCase(), Number(m[2]) / Number(m[3]) + 1);
+  for (const m of race.forecast.matchAll(/([^,(]+?)\s*\(evens?\)/gi)) out.set(m[1].trim().toLowerCase(), 2);
+  return out;
+}
+const decToFrac = (d: number) => {
+  const v = d - 1;
+  if (Math.abs(v - 1) < 0.05) return "evens";
+  const dens = [1, 2, 3, 4, 5, 6, 8, 10, 11, 13];
+  let best = [Math.round(v), 1];
+  for (const den of dens) { const num = Math.round(v * den); if (Math.abs(num / den - v) < Math.abs(best[0] / best[1] - v)) best = [num, den]; }
+  return `${best[0]}/${best[1]}`;
+};
+const ord = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`;
+
+/**
+ * Why a runner is fancied, or isn't: the market and its move since the forecast, the tipster, recent form,
+ * course, trip and going, class, freshness, jockey and trainer form, draw, weight and last year's race.
+ */
+export function caseFor(w: RacingWorld, race: Race, m: Meeting | undefined, x: Rated, rows: Rated[], course?: CourseStats | null): Factor[] {
+  const out: Factor[] = [];
+  const { r, form } = x;
+  const horse = r.horse != null ? w.horses[r.horse] : undefined;
+  const runs = horse?.runs ?? [];
+  const done = runs.filter((y) => y[9] == null || y[5] != null);
+  const field = rows.filter((y) => running(y.r));
+  const p = price(r);
+
+  // Market.
+  if (x.rank === 1 && x.p != null) out.push({ kind: "market", tone: "info", text: `Favourite: ${pct(x.p)} chance at ${p?.toFixed(2)}${r.nBooks > 1 ? `, ${r.nBooks} bookmakers` : ""}` });
+  else if (x.rank <= 3 && x.p != null) out.push({ kind: "market", tone: "info", text: `${ord(x.rank)} in the betting: ${pct(x.p)} chance` });
+  const fc = forecastPrices(race).get(r.name.toLowerCase());
+  if (fc && p) {
+    if (p < fc * 0.85) out.push({ kind: "market", tone: "good", text: `Backed: forecast ${decToFrac(fc)}, now ${decToFrac(p)}` });
+    else if (p > fc * 1.25) out.push({ kind: "market", tone: "bad", text: `Drifting: forecast ${decToFrac(fc)}, now ${decToFrac(p)}` });
+  }
+  // Tipster.
+  const tip = race.tips.findIndex((t) => t.replace(/\s*\(\w+\)$/, "").toLowerCase() === r.name.toLowerCase());
+  if (tip === 0) out.push({ kind: "tip", tone: "good", text: "The racecard tipster's top pick" });
+  else if (tip > 0) out.push({ kind: "tip", tone: "info", text: `Tipster's ${ord(tip + 1)} pick` });
+
+  if (!done.length) {
+    out.push(isDebut(r, form)
+      ? { kind: "debut", tone: "info", text: "Debut: no form to go on, so the price rests on reputation and breeding" }
+      : { kind: "debut", tone: "info", text: "Earlier runs aren't in the feed, so form here is judged on the racecard comment" });
+  } else {
+    const last = done[0];
+    if (last[5] === 1) out.push({ kind: "form", tone: "good", text: `Won last time out at ${last[1]}${last[7] ? ` (${last[7].toFixed(1)})` : ""}` });
+    else if (last[5] != null && last[5] <= 3) out.push({ kind: "form", tone: "good", text: `${ord(last[5])} of ${last[6] ?? "?"} last time at ${last[1]}` });
+    else if (last[5] != null && last[5] >= 5) out.push({ kind: "form", tone: "bad", text: `Only ${ord(last[5])} of ${last[6] ?? "?"} last time` });
+    else if (last[5] == null && last[9]) out.push({ kind: "form", tone: "bad", text: `Didn't finish last time: ${last[9].toLowerCase()}` });
+    const six = done.slice(0, 6);
+    const placed = six.filter((y) => y[5] != null && y[5] <= 3).length;
+    if (six.length >= 3 && placed >= Math.ceil(six.length * 0.6)) out.push({ kind: "form", tone: "good", text: `Consistent: placed in ${placed} of the last ${six.length}` });
+    else if (six.length >= 4 && placed === 0) out.push({ kind: "form", tone: "bad", text: `Not placed in the last ${six.length} runs` });
+    if (form.wins >= 3) out.push({ kind: "form", tone: "good", text: `${form.wins} career wins from ${form.runs} runs` });
+    const best = Math.max(...rows.map((y) => y.rating ?? -1));
+    if (x.rating != null && x.rating === best && field.length > 2) out.push({ kind: "form", tone: "good", text: "Best recent form in the race" });
+  }
+
+  // Course, trip and going.
+  if (form.course[0] > 0) out.push({ kind: "course", tone: "good", text: `Course winner: ${form.course[0]} from ${form.course[1]} here` });
+  else if (form.course[1] >= 3) out.push({ kind: "course", tone: "bad", text: `0 from ${form.course[1]} at this course` });
+  if (form.distance[0] > 0) out.push({ kind: "trip", tone: "good", text: `Won over this trip (${form.distance[0]} from ${form.distance[1]})` });
+  const lastF = done[0]?.[2];
+  if (race.f && lastF && Math.abs(race.f - lastF) >= 2) out.push({ kind: "trip", tone: "info", text: `${race.f > lastF ? "Up" : "Down"} ${Math.abs(Math.round(race.f - lastF))}f in trip from last time` });
+  if (form.going[0] > 0) out.push({ kind: "course", tone: "good", text: `Has won on ${m?.going.toLowerCase() || "this"} ground` });
+  else if (form.going[1] >= 3) out.push({ kind: "course", tone: "bad", text: `0 from ${form.going[1]} on similar going` });
+
+  // Class and freshness.
+  const cm = classMove(horse, race);
+  if (cm > 0) out.push({ kind: "class", tone: "good", text: `Drops ${cm} class${cm > 1 ? "es" : ""} from last time` });
+  if (cm < 0) out.push({ kind: "class", tone: "bad", text: `Steps up ${-cm} class${cm < -1 ? "es" : ""}` });
+  if (form.daysOff != null && done.length) {
+    if (form.daysOff > 120) out.push({ kind: "fresh", tone: "bad", text: `Off the track for ${form.daysOff} days` });
+    else if (form.daysOff >= 10 && form.daysOff <= 50) out.push({ kind: "fresh", tone: "good", text: `Fresh and fit: ran ${form.daysOff} days ago` });
+    else if (form.daysOff < 7) out.push({ kind: "fresh", tone: "info", text: `Quick turnaround: ran ${form.daysOff} days ago` });
+  }
+
+  // Connections.
+  const jk = r.jockey != null ? w.jockeys[r.jockey] : undefined;
+  const tr = r.trainer != null ? w.trainers[r.trainer] : undefined;
+  const sr = (pp?: Person) => (pp && pp.d30[0] >= 10 ? pp.d30[1] / pp.d30[0] : null);
+  const js = sr(jk), ts = sr(tr);
+  if (js != null && js >= 0.18) out.push({ kind: "rider", tone: "good", text: `${r.jn} is in form: ${jk!.d30[1]} wins from ${jk!.d30[0]} rides (${pct(js)})` });
+  else if (js != null && js < 0.05) out.push({ kind: "rider", tone: "bad", text: `${r.jn}: ${jk!.d30[1]} from ${jk!.d30[0]} in 30 days` });
+  if (ts != null && ts >= 0.18) out.push({ kind: "trainer", tone: "good", text: `Trainer ${r.tn} is hot: ${pct(ts)} strike rate` });
+  else if (ts != null && ts < 0.05) out.push({ kind: "trainer", tone: "bad", text: `Trainer ${r.tn} is cold: ${tr!.d30[1]} from ${tr!.d30[0]}` });
+
+  // Draw.
+  if (course && r.draw && field.length >= 6) {
+    const rates = course.byDraw.map((d) => (d.runs >= 10 ? d.wins / d.runs : null));
+    const third = Math.min(2, Math.floor(((r.draw - 1) / field.length) * 3));
+    const valid = rates.filter((v): v is number => v != null);
+    if (valid.length === 3) {
+      const hi = Math.max(...valid), lo = Math.min(...valid);
+      if (hi - lo >= 0.06 && rates[third] === hi) out.push({ kind: "draw", tone: "good", text: `Gate ${r.draw} is in the best-performing third here` });
+      if (hi - lo >= 0.06 && rates[third] === lo) out.push({ kind: "draw", tone: "bad", text: `Gate ${r.draw} is in the weakest third here` });
+    }
+  }
+
+  // Weight in handicaps.
+  const kgs = field.map((y) => y.r.kg).filter((v): v is number => v != null);
+  if (race.hcap && r.kg && kgs.length >= 4) {
+    const max = Math.max(...kgs), min = Math.min(...kgs);
+    if (r.kg === max) out.push({ kind: "weight", tone: "info", text: "Top weight: the highest rated in the handicap" });
+    else if (r.kg === min && max - min >= 3) out.push({ kind: "weight", tone: "good", text: `Bottom weight: ${(max - r.kg).toFixed(1)}kg less than top weight` });
+  }
+
+  // History.
+  if (race.lastYear?.horse && race.lastYear.horse.toLowerCase() === r.name.toLowerCase()) out.push({ kind: "history", tone: "good", text: "Won this race last year" });
+  else if (race.lastYear?.trainer && r.tn && race.lastYear.trainer.split(" ").pop() === r.tn.split(" ").pop()) out.push({ kind: "history", tone: "info", text: `Trainer won this race last year with ${race.lastYear.horse}` });
+  return out;
+}
+
+/** One line on why a runner is where it is in the market. */
+export function caseSummary(f: Factor[]) {
+  const good = f.filter((x) => x.tone === "good").map((x) => x.text.split(":")[0].replace(/^The racecard tipster's top pick$/, "Tipster's pick"));
+  return good.slice(0, 3).join(" · ");
 }

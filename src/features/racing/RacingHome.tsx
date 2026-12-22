@@ -8,7 +8,7 @@ import { relTime } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { countdown } from "@/features/common/GameCard";
 import {
-  flag, fund, goingClass, money, pct, price, racingWorld, rate, running, settled, wxAt, wxIcon,
+  flag, fund, goingClass, isDebut, money, pct, price, racingWorld, rate, running, settled, wxAt, wxIcon,
   type Meeting, type Race, type RacingWorld, type Rated,
 } from "@/data/racing/data";
 import { Cloth, CountryFlag, FormBoxes, OffTimer, PlaceSpark, Silk } from "./parts";
@@ -208,7 +208,7 @@ function RunnerLine({ x, done, max }: { x: Rated; done: boolean; max: number }) 
           <span className="truncate text-[13px] text-ink">{x.r.name}</span>
           {x.value && !done && <Sparkles size={10} className="shrink-0 text-yellow" />}
         </span>
-        <span className="mt-0.5 flex items-center gap-1.5"><FormBoxes form={x.form} size={12} /><span className="truncate text-[10px] text-ink-3">{x.r.jn}</span></span>
+        <span className="mt-0.5 flex items-center gap-1.5"><FormBoxes form={x.form} size={12} debut={isDebut(x.r, x.form)} /><span className="truncate text-[10px] text-ink-3">{x.r.jn}</span></span>
       </span>
       {done ? (
         <span className={cn("inline-flex h-6 w-6 items-center justify-center rounded text-[11px]", x.r.pos === 1 ? "bg-accent text-accent-ink" : x.r.pos === 2 ? "bg-pos-soft text-pos" : "bg-yellow-soft text-yellow")}>{x.r.pos}</span>

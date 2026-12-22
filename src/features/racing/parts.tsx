@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { Shirt } from "lucide-react";
+import { Activity, Award, Flag, GraduationCap, Lightbulb, MapPin, Ruler, Shirt, Sparkles, Timer, TrendingUp, Trophy, UserRound, Weight } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { Num } from "@/components/ui";
-import { cloth, figClass, flag, money, parseMoney, pct, running, type CourseStats, type FormView, type PastRun, type Person, type Rated, type Runner } from "@/data/racing/data";
+import { cloth, figClass, flag, isDebut, money, parseMoney, pct, running, type CourseStats, type Factor, type FactorKind, type FormView, type PastRun, type Person, type Rated, type Runner } from "@/data/racing/data";
 
 /** The jockey's colours, or the saddle-cloth number when there's no image. */
 export function Silk({ r, size = 28 }: { r: Pick<Runner, "silk" | "no">; size?: number }) {
@@ -12,8 +12,8 @@ export function Silk({ r, size = 28 }: { r: Pick<Runner, "silk" | "no">; size?: 
 }
 
 /** Last six runs as coloured boxes, newest on the left: 1st lime, 2nd green, 3rd yellow, unplaced grey, falls red. */
-export function FormBoxes({ form, size = 18 }: { form: FormView; size?: number }) {
-  if (!form.figs.length) return <DebutTag />;
+export function FormBoxes({ form, size = 18, debut }: { form: FormView; size?: number; debut?: boolean }) {
+  if (!form.figs.length) return debut ? <DebutTag /> : <span className="text-[10px] text-ink-3">No runs in feed</span>;
   return (
     <span className="inline-flex gap-0.5">
       {form.figs.map((x, i) => (
@@ -201,7 +201,8 @@ export function FormHeatmap({ rows }: { rows: Rated[] }) {
           <span className="truncate text-xs text-ink">{x.r.name}</span>
           {Array.from({ length: 6 }, (_, i) => {
             const f = x.form.figs[i];
-            if (!f) return <span key={i} className={cn("h-[22px] rounded-[4px]", i === 0 && !x.form.figs.length ? "bg-[#38bdf8]/15" : "bg-card-2")} title={i === 0 && !x.form.figs.length ? "Debut" : ""} />;
+            const deb = i === 0 && isDebut(x.r, x.form);
+            if (!f) return <span key={i} className={cn("h-[22px] rounded-[4px]", deb ? "bg-[#38bdf8]/15" : "bg-card-2")} title={deb ? "Debut" : ""} />;
             return <span key={i} title={`${f.run[0]} ${f.run[1]}`} className={cn("flex h-[22px] items-center justify-center rounded-[4px] text-[10px] font-medium", figClass(f.f))}>{f.f}</span>;
           })}
         </div>
@@ -213,3 +214,43 @@ export function FormHeatmap({ rows }: { rows: Rated[] }) {
 
 /** "Debut" tag for a horse with no past runs. */
 export const DebutTag = () => <span className="rounded-[4px] bg-[#38bdf8]/15 px-1.5 py-px text-[10px] text-[#38bdf8]">Debut</span>;
+
+const FACTOR_ICON: Record<FactorKind, typeof Shirt> = {
+  market: TrendingUp, tip: Lightbulb, form: Activity, course: MapPin, trip: Ruler, class: Award, fresh: Timer,
+  rider: UserRound, trainer: GraduationCap, draw: Flag, history: Trophy, weight: Weight, debut: Sparkles,
+};
+const TONE = { good: "bg-pos-soft text-pos", bad: "bg-neg-soft text-neg", info: "bg-card-3 text-ink-2" };
+
+/** Factors as rows with an icon, green for the case for, red against, grey for context. */
+export function FactorList({ items, empty }: { items: Factor[]; empty?: string }) {
+  if (!items.length) return <p className="text-xs text-ink-3">{empty ?? "Nothing stands out."}</p>;
+  return (
+    <ul className="space-y-1.5">
+      {items.map((f, i) => {
+        const Icon = FACTOR_ICON[f.kind];
+        return (
+          <li key={i} className="flex items-start gap-2 text-xs">
+            <span className={cn("mt-px flex h-5 w-5 shrink-0 items-center justify-center rounded-md", TONE[f.tone])}><Icon size={11} /></span>
+            <span className={cn("leading-snug", f.tone === "info" ? "text-ink-2" : "text-ink")}>{f.text}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Count of points for and against, as a split bar. */
+export function CaseMeter({ items, compact }: { items: Factor[]; compact?: boolean }) {
+  const g = items.filter((f) => f.tone === "good").length, b = items.filter((f) => f.tone === "bad").length;
+  if (compact) return <span className="inline-flex items-center gap-1 text-[10px] tabular-nums"><span className="text-pos">+{g}</span><span className="text-neg">−{b}</span></span>;
+  const total = Math.max(1, g + b);
+  return (
+    <div>
+      <div className="flex h-2 overflow-hidden rounded-full bg-card-3">
+        <span className="bg-pos" style={{ width: `${(g / total) * 100}%` }} />
+        <span className="bg-neg" style={{ width: `${(b / total) * 100}%` }} />
+      </div>
+      <div className="mt-1 flex justify-between text-[10px]"><span className="text-pos">{g} for</span><span className="text-neg">{b} against</span></div>
+    </div>
+  );
+}

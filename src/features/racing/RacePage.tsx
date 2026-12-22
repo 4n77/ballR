@@ -7,11 +7,11 @@ import { Empty, IconButton, Num, PANEL, Segmented, Skeleton } from "@/components
 import { useTimeZone } from "@/store/settings";
 import { cn } from "@/lib/cn";
 import {
-  classMove, courseStats, placeChances, flag, goingClass, money, pct, price, rate, running, settled, wxAt, wxIcon,
+  caseFor, caseSummary, isDebut, classMove, courseStats, placeChances, type Factor, flag, goingClass, money, pct, price, rate, running, settled, wxAt, wxIcon,
   type Meeting, type Race, type RacingWorld, type Rated,
 } from "@/data/racing/data";
 import { cleanName, offTime, raceNo, useRacing } from "./RacingHome";
-import { ChanceRing, Cloth, CountryFlag, DebutTag, DrawBias, FormBoxes, FormHeatmap, FormLine, OffTimer, PersonChip, PlaceSpark, PriceFormChart, PrizeLadder, Silk } from "./parts";
+import { CaseMeter, ChanceRing, Cloth, CountryFlag, DebutTag, FactorList, DrawBias, FormBoxes, FormHeatmap, FormLine, OffTimer, PersonChip, PlaceSpark, PriceFormChart, PrizeLadder, Silk } from "./parts";
 
 const SEX: Record<string, string> = { g: "gelding", c: "colt", f: "filly", m: "mare", h: "horse", r: "rig" };
 
@@ -39,12 +39,15 @@ export function RacePage() {
 
 function Body({ w, race, m, tz }: { w: RacingWorld; race: Race; m: Meeting | undefined; tz: string }) {
   const rows = useMemo(() => rate(w, race, m), [w, race, m]);
+  const course = useMemo(() => (m ? courseStats(w, m.track.name) : null), [w, m]);
+  const cases = useMemo(() => new Map(rows.map((x) => [x.r.id, caseFor(w, race, m, x, rows, course)])), [w, race, m, rows, course]);
   const done = settled(race);
   return (
     <>
       <Hero w={w} race={race} m={m} tz={tz} rows={rows} />
       {done && <Result rows={rows} />}
-      <Lineup w={w} race={race} rows={rows} />
+      {!done && <FavouriteCase rows={rows} cases={cases} />}
+      <Lineup w={w} race={race} rows={rows} cases={cases} />
       <Places race={race} rows={rows} />
       <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
         <Chances rows={rows} />
@@ -121,7 +124,7 @@ function Hero({ w, race, m, tz, rows }: { w: RacingWorld; race: Race; m: Meeting
 
 type Order = "number" | "draw" | "chance";
 /** The field as big gate cards, side by side. Tap one for its form, connections and past runs. */
-function Lineup({ w, race, rows }: { w: RacingWorld; race: Race; rows: Rated[] }) {
+function Lineup({ w, race, rows, cases }: { w: RacingWorld; race: Race; rows: Rated[]; cases: Map<number, Factor[]> }) {
   const hasDraw = race.runners.some((r) => r.draw);
   const [order, setOrder] = useState<Order>(hasDraw ? "draw" : "number");
   const [sp, setSp] = useSearchParams();
@@ -140,14 +143,14 @@ function Lineup({ w, race, rows }: { w: RacingWorld; race: Race; rows: Rated[] }
         <Segmented size="sm" value={order} onChange={setOrder} options={[...(hasDraw ? [{ value: "draw" as const, label: "Gate" }] : []), { value: "number", label: "Number" }, { value: "chance", label: "Chance" }]} />
       </header>
       <div className="no-scrollbar flex snap-x gap-2.5 overflow-x-auto px-4 py-3.5 lg:grid lg:grid-cols-4 lg:overflow-visible xl:grid-cols-5">
-        {list.map((x) => <GateCard key={x.r.id} w={w} race={race} x={x} top={x.p != null && x.p === maxP} active={x.r.id === sel?.r.id} onClick={() => pick(x.r.id)} />)}
+        {list.map((x) => <GateCard key={x.r.id} w={w} race={race} x={x} f={cases.get(x.r.id) ?? []} top={x.p != null && x.p === maxP} active={x.r.id === sel?.r.id} onClick={() => pick(x.r.id)} />)}
       </div>
-      {sel && <RunnerDetail w={w} race={race} x={sel} />}
+      {sel && <RunnerDetail w={w} race={race} x={sel} f={cases.get(sel.r.id) ?? []} />}
     </section>
   );
 }
 
-function GateCard({ w, race, x, top, active, onClick }: { w: RacingWorld; race: Race; x: Rated; top: boolean; active: boolean; onClick: () => void }) {
+function GateCard({ w, race, x, f, top, active, onClick }: { w: RacingWorld; race: Race; x: Rated; f: Factor[]; top: boolean; active: boolean; onClick: () => void }) {
   const { r, form } = x;
   const out = !running(r);
   const horse = r.horse != null ? w.horses[r.horse] : undefined;
@@ -159,7 +162,6 @@ function GateCard({ w, race, x, top, active, onClick }: { w: RacingWorld; race: 
     form.going[0] > 0 && { t: "Won on going", c: "bg-pos-soft text-pos" },
     cm > 0 && { t: "Down in class", c: "bg-accent-soft text-accent" },
     cm < 0 && { t: "Up in class", c: "bg-warn-soft text-warn" },
-    !form.runs && { t: "Debut", c: "bg-[#38bdf8]/15 text-[#38bdf8]" },
     form.daysOff != null && form.daysOff > 90 && { t: `${form.daysOff} days off`, c: "bg-warn-soft text-warn" },
     x.value && { t: "Form beats price", c: "bg-yellow-soft text-yellow" },
   ].filter(Boolean) as { t: string; c: string }[];
@@ -188,7 +190,7 @@ function GateCard({ w, race, x, top, active, onClick }: { w: RacingWorld; race: 
         <span className="flex items-center gap-1 text-ink-2"><span className="w-3 text-ink-3">J</span><CountryFlag cc={jock?.cc} label="Rides mostly in" /><span className="truncate">{r.jn || "-"}</span><PersonChip p={jock} label="Jockey" /></span>
         <span className="flex items-center gap-1 text-ink-2"><span className="w-3 text-ink-3">T</span><span className="truncate">{r.tn || "-"}</span><PersonChip p={r.trainer != null ? w.trainers[r.trainer] : null} label="Trainer" /></span>
       </span>
-      <span className="mt-2 px-3"><FormBoxes form={form} size={16} /></span>
+      <span className="mt-2 px-3"><FormBoxes form={form} size={16} debut={isDebut(r, form)} /></span>
       <span className="mt-2 flex min-h-[18px] flex-wrap gap-1 px-3">
         {tags.slice(0, 3).map((t) => <span key={t.t} className={cn("rounded-[3px] px-1 text-[9px]", t.c)}>{t.t}</span>)}
         {Array.isArray(r.gear) && r.gear.map((g) => <span key={g.symbol} className="rounded-[3px] bg-card-3 px-1 text-[9px] text-ink-2">{g.name}</span>)}
@@ -196,7 +198,7 @@ function GateCard({ w, race, x, top, active, onClick }: { w: RacingWorld; race: 
       <span className="mt-auto flex items-center justify-between gap-2 border-t border-line px-3 py-2">
         {out ? <span className="text-[10px] text-neg">{r.status === "NONRUNNER" ? "Non-runner" : "Withdrawn"}</span> : (
           <>
-            <span className="min-w-0 truncate text-[9px] text-ink-3">{r.best?.by ?? r.frac ?? ""}</span>
+            <span className="flex min-w-0 flex-col"><CaseMeter items={f} compact /><span className="truncate text-[9px] text-ink-3">{r.best?.by ?? r.frac ?? ""}</span></span>
             <Num className="rounded-md bg-card px-2 py-1 text-sm text-ink">{p?.toFixed(2) ?? "-"}</Num>
           </>
         )}
@@ -206,7 +208,7 @@ function GateCard({ w, race, x, top, active, onClick }: { w: RacingWorld; race: 
 }
 
 /** A closer look at one runner: form line, record over today's conditions, connections and every past run. */
-function RunnerDetail({ w, race, x }: { w: RacingWorld; race: Race; x: Rated }) {
+function RunnerDetail({ w, race, x, f }: { w: RacingWorld; race: Race; x: Rated; f: Factor[] }) {
   const { r, form } = x;
   const horse = r.horse != null ? w.horses[r.horse] : undefined;
   const jock = r.jockey != null ? w.jockeys[r.jockey] : undefined;
@@ -231,10 +233,15 @@ function RunnerDetail({ w, race, x }: { w: RacingWorld; race: Race; x: Rated }) 
         </div>
       </div>
       {r.note && <p className="mt-3 rounded-lg bg-card px-3 py-2 text-xs leading-snug text-ink-2">{r.note}</p>}
+      <div className="mt-3 grid grid-cols-1 gap-3 rounded-lg bg-card p-3 sm:grid-cols-[1fr_1fr_160px]">
+        <div><div className="mb-2 text-[10px] text-pos uppercase">The case for</div><FactorList items={f.filter((y) => y.tone === "good")} empty="Nothing strong in the data." /></div>
+        <div><div className="mb-2 text-[10px] text-neg uppercase">Against</div><FactorList items={f.filter((y) => y.tone === "bad")} empty="No clear negatives." /></div>
+        <div className="space-y-2"><div className="text-[10px] text-ink-3 uppercase">Context</div><FactorList items={f.filter((y) => y.tone === "info")} empty="-" /><CaseMeter items={f} /></div>
+      </div>
       <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
         <div className="rounded-lg bg-card p-3">
           <div className="mb-1 flex items-center gap-1.5 text-[11px] text-ink-2"><BarChart3 size={12} className="text-accent" /> Finishing places, last 10 runs</div>
-          {horse && horse.runs.length >= 2 ? <FormLine runs={horse.runs} /> : <div className="flex flex-col items-center gap-2 py-6 text-center text-xs text-ink-3">{horse?.runs.length ? "Only one run so far." : <><DebutTag /><span>Making its debut: no previous runs.</span></>}</div>}
+          {horse && horse.runs.length >= 2 ? <FormLine runs={horse.runs} /> : <div className="flex flex-col items-center gap-2 py-6 text-center text-xs text-ink-3">{horse?.runs.length ? "Only one run so far." : isDebut(r, form) ? <><DebutTag /><span>Making its debut: no previous runs.</span></> : "Earlier runs aren't in the feed. See the racecard comment above."}</div>}
         </div>
         <div className="space-y-2">
           <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6 lg:grid-cols-3">
@@ -446,6 +453,54 @@ function Places({ race, rows }: { race: Race; rows: Rated[] }) {
             })}
           </tbody>
         </table>
+      </div>
+    </Module>
+  );
+}
+
+/** Why the market's favourite is favourite, and the two it has to beat. */
+function FavouriteCase({ rows, cases }: { rows: Rated[]; cases: Map<number, Factor[]> }) {
+  const field = rows.filter((x) => running(x.r) && x.p != null).sort((a, b) => a.rank - b.rank);
+  const fav = field[0];
+  if (!fav) return null;
+  const f = cases.get(fav.r.id) ?? [];
+  const rivals = field.slice(1, 3);
+  return (
+    <Module icon={<Star size={14} />} tone="bg-yellow-soft text-yellow" title={`Why ${fav.r.name} is favourite`} note="Built from the prices, the betting forecast, past runs, connections, course and conditions.">
+      <div className="grid grid-cols-1 gap-4 px-4 py-4 lg:grid-cols-[220px_minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="flex items-center gap-3 lg:flex-col lg:items-start">
+          <span className="flex items-center gap-2"><Cloth n={fav.r.no} size={40} /><Silk r={fav.r} size={44} /></span>
+          <div className="min-w-0 flex-1 lg:w-full">
+            <div className="truncate text-base text-ink">{fav.r.name}</div>
+            <div className="text-[11px] text-ink-3">{fav.r.jn} · {fav.r.tn}</div>
+            <div className="mt-2 flex items-center gap-3"><ChanceRing p={fav.p} size={52} /><span><Num className="block text-xl text-ink">{price(fav.r)?.toFixed(2) ?? "-"}</Num><span className="text-[10px] text-ink-3">{fav.r.frac}</span></span></div>
+            <div className="mt-3 w-full"><CaseMeter items={f} /></div>
+          </div>
+        </div>
+        <div className="space-y-3">
+          <div><div className="mb-2 text-[10px] text-pos uppercase">The case for</div><FactorList items={f.filter((y) => y.tone === "good")} empty="The data shows little: the price may rest on reputation." /></div>
+          {f.some((y) => y.tone === "info") && <div><div className="mb-2 text-[10px] text-ink-3 uppercase">Context</div><FactorList items={f.filter((y) => y.tone === "info")} /></div>}
+        </div>
+        <div className="space-y-3">
+          <div><div className="mb-2 text-[10px] text-neg uppercase">Against</div><FactorList items={f.filter((y) => y.tone === "bad")} empty="No clear negatives in the data." /></div>
+          {rivals.length > 0 && (
+            <div>
+              <div className="mb-2 text-[10px] text-ink-3 uppercase">Main dangers</div>
+              <ul className="space-y-2">
+                {rivals.map((x) => {
+                  const rf = cases.get(x.r.id) ?? [];
+                  return (
+                    <li key={x.r.id} className="flex items-center gap-2 rounded-lg bg-card-2 px-2.5 py-2">
+                      <Cloth n={x.r.no} size={22} />
+                      <span className="min-w-0 flex-1"><span className="block truncate text-xs text-ink">{x.r.name} <Num className="text-ink-3">{price(x.r)?.toFixed(2) ?? ""}</Num></span><span className="block truncate text-[10px] text-ink-3">{caseSummary(rf) || "Little in the data"}</span></span>
+                      <CaseMeter items={rf} compact />
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+        </div>
       </div>
     </Module>
   );
