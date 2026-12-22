@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useMemo, useRef, useState } from "react";
 import { BarChart3, BedDouble, MapPin, Swords, Timer, Trophy, Bookmark, BookmarkCheck, Layers, LineChart, Minus, Plus, RotateCcw, Shield, SlidersHorizontal, Sigma, X } from "lucide-react";
 import { Num, PANEL, Segmented, StrengthTag, strengthFromRank } from "@/components/ui";
@@ -25,7 +26,7 @@ const FILL = { over: "bg-pos", under: "bg-neg", push: "bg-ink-3" } as const;
  * The page's main picture: each game in the filtered set against a line you can drag.
  * Hit rates, fair odds and every chip are recomputed from the filtered games as the line moves.
  */
-export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
+export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void; aside?: ReactNode }) {
   const v = useView();
   const tz = useTimeZone();
   const prefs = useChartPrefs();
@@ -98,6 +99,7 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
 
   return (
     <div className="space-y-3">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,7fr)_minmax(0,4fr)] [&>*]:min-w-0">
       {/* Pick: side, line, price */}
       <section className={PANEL + " p-3.5"}>
         <div className="flex items-center justify-between gap-2">
@@ -120,6 +122,8 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
         </div>
         <MatchupStrip />
       </section>
+      {aside && <div className="hidden md:block [&>*]:h-full">{aside}</div>}
+      </div>
 
       {/* Chart */}
       <section className={PANEL}>

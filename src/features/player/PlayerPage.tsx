@@ -265,11 +265,8 @@ function Report({ data }: { data: PlayerDetail }) {
           })}
         </div>
 
-        <div className="grid grid-cols-1 items-start gap-3 px-3 pt-2 pb-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
-          <div ref={chartRef} className="min-w-0 scroll-mt-16"><HeroChart onOpenFilters={() => setFiltersOpen(true)} /></div>
-          {/* Wide screens keep the model beside the chart; phones get it under the tabs, on Match. */}
-          <div className="hidden min-w-0 lg:block">{summary}</div>
-        </div>
+        {/* Wide screens put the model beside the pick, with the chart full width under both; phones get it on Match. */}
+        <div ref={chartRef} className="min-w-0 scroll-mt-16 px-3 pt-2 pb-4"><HeroChart onOpenFilters={() => setFiltersOpen(true)} aside={summary} /></div>
         <FilterSheet open={filtersOpen} onClose={() => setFiltersOpen(false)} />
 
         <div ref={tabsRef}>
@@ -279,7 +276,7 @@ function Report({ data }: { data: PlayerDetail }) {
         <div className="min-h-[70vh] pt-3 pb-1">
           {TABS.filter((t) => visited.includes(t.value) || t.value === tab).map((t) => (
             <div key={t.value} hidden={t.value !== tab} role="tabpanel">
-              {t.value === "matchup" && <><div className="mx-3 mb-3 lg:hidden">{summary}</div><VsOpponentSection /><MatchupSection data={data} /><AveragesCarousel data={data} market={market} /></>}
+              {t.value === "matchup" && <><div className="mx-3 mb-3 md:hidden">{summary}</div><VsOpponentSection /><MatchupSection data={data} /><AveragesCarousel data={data} market={market} /></>}
               {t.value === "splits" && <Card><SplitsSection /></Card>}
               {t.value === "log" && <Card><GameLogSection /></Card>}
               {t.value === "teammates" && <Card><TeammatesSection /></Card>}
