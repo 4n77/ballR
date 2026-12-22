@@ -48,6 +48,7 @@ jobs:
           git show FETCH_HEAD:data/nba-injuries.json > public/data/nba-injuries.json || rm -f public/data/nba-injuries.json
           git show FETCH_HEAD:data/nba-injury-history.json > public/data/nba-injury-history.json || rm -f public/data/nba-injury-history.json
           git show FETCH_HEAD:data/soccer.json > public/data/soccer.json || rm -f public/data/soccer.json
+          git show FETCH_HEAD:data/soccer-shots.json > public/data/soccer-shots.json || rm -f public/data/soccer-shots.json
           node scripts/build-injuries.mjs
         timeout-minutes: 10
       - run: npm run build

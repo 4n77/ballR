@@ -116,6 +116,25 @@ function side(s) {
   if (!s) return null;
   return [n(s.corner_kicks), n(s.yellow_cards), n(s.red_cards), n(s.total_shots), n(s.shots_on_target), n(s.fouls), r2(s.xg?.actual ?? s.expected_goals), n(s.offsides)];
 }
+// Style of play per side: [possession, passes, accurate passes, crosses, long balls, big chances,
+// shots in the box, shots outside it, touches in the box, tackles, interceptions, clearances,
+// dribbles tried, aerial duels won %, final third entries, xG on target]
+function style(s) {
+  if (!s) return null;
+  const t = (x) => (typeof x === "object" && x ? n(x.total) : n(x));
+  return [n(s.ball_possession), n(s.passes), n(s.accurate_passes), t(s.crosses), t(s.long_balls), n(s.big_chances),
+    n(s.shots_inside_box), n(s.shots_outside_box), n(s.touches_in_penalty_area), n(s.total_tackles), n(s.interceptions),
+    n(s.clearances), t(s.dribbles), n(s.aerial_duels?.pct), n(s.final_third_entries), r2(s.expected_goals_on_target)];
+}
+const SHOT_TYPE = { goal: 0, save: 1, miss: 2, block: 3, post: 4 };
+const SHOT_SIT = (x) => (/fast/.test(x) ? 1 : /corner|set|free|throw/.test(x) ? 2 : /pen/.test(x) ? 3 : 0);
+// Shots: [x from goal 0-100, y across 0-100, xG in hundredths, home 1/0, type, situation, player, minute]
+function shots(map) {
+  return (map ?? []).filter((x) => x.pos && x.type !== "shootout").map((x) => [
+    Math.round(x.pos.x), Math.round(x.pos.y), Math.round((x.xg ?? 0) * 100), x.home ? 1 : 0,
+    SHOT_TYPE[x.type] ?? 2, SHOT_SIT(x.sit ?? ""), x.player_id ?? 0, n(x.min),
+  ]);
+}
 async function matchDetail(e) {
   const [stats, inc, ps] = await Promise.all([
     get(`/events/${e.id}/stats/`),
@@ -144,6 +163,8 @@ async function matchDetail(e) {
   return {
     sh: side(st.home), sa: side(st.away),
     sh1: side(st.first_half?.home), sa1: side(st.first_half?.away),
+    st: st.home ? [style(st.home), style(st.away)] : null,
+    shots: shots(stats?.shotmap),
     pens, goals: goals.sort((x, y) => x[0] - y[0]), players,
     ok: Boolean(st.home && players.length),
   };
@@ -156,7 +177,7 @@ for (const l of leagues) {
   const details = await pool(evs, 8, async (e) => {
     const ts = Date.parse(e.event_date);
     const settled = now - ts > 8 * HOUR;
-    const name = `ev2-${e.id}`;
+    const name = `ev3-${e.id}`;
     if (settled) {
       const file = `${CACHE}/${name}.json`;
       if (existsSync(file)) {
@@ -231,6 +252,11 @@ const out = await pool(fixtures, 6, async ({ e, l }) => {
     const r = await cached(`ref-${e.referee_id}`, 7 * DAY, () => get(`/referees/${e.referee_id}/`));
     if (r) refs[e.referee_id] = { n: r.name, m: r.matches, y: r.avg_yellow_per_match, r: r.avg_red_per_match };
   }
+  const hh = await cached(`h2h-${e.id}`, 12 * HOUR, () => get(`/events/${e.id}/h2h/`));
+  const h2h = hh && hh.total_matches ? {
+    n: hh.total_matches, w: [hh.home_wins, hh.draws, hh.away_wins], g: [hh.home_goals, hh.away_goals],
+    recent: (hh.recent_matches ?? []).slice(0, 8).map((m) => [Date.parse(m.date) / 1000, m.home_team_id, m.away_team_id, m.home_score, m.away_score]),
+  } : null;
   const pr = preds.get(e.id);
   const lineup = lu?.lineups ? {
     st: lu.lineup_status,
@@ -247,6 +273,7 @@ const out = await pool(fixtures, 6, async ({ e, l }) => {
     } : null,
     odds: compactOdds(cmp),
     lineup,
+    h2h,
   };
 });
 console.log("fixtures done, calls so far", calls);
@@ -277,6 +304,16 @@ await pool(refIds, 6, async (id) => {
   if (r) refs[id] = { n: r.name, m: r.matches, y: r.avg_yellow_per_match, r: r.avg_red_per_match };
 });
 
+/* ------------------------------------------------------------ league tables */
+
+// [team, position, played, won, drawn, lost, goals for, against, points, xG for, xG against, form]
+const standings = {};
+for (const l of leagues) {
+  const st = await cached(`table-${l.id}`, 6 * HOUR, () => get(`/leagues/${l.id}/standings/`));
+  const rows = Array.isArray(st?.standings) ? st.standings : (st?.groups ?? []).flatMap((g) => g.standings ?? g.rows ?? []);
+  if (rows.length) standings[l.id] = rows.map((r) => [r.team_id, r.position, r.played, r.won, r.drawn, r.lost, r.gf, r.ga, r.pts, r2(r.xgf), r2(r.xga), r.form ?? ""]);
+}
+
 /* ------------------------------------------------------------ write */
 
 const data = {
@@ -288,10 +325,15 @@ const data = {
   players,
   refs,
   // Player rows go in a column of their own to keep match objects small.
-  matches: matches.map(({ players: _p, ok: _o, ...m }) => m),
+  standings,
+  matches: matches.map(({ players: _p, ok: _o, shots: _s, ...m }) => m),
   apps: matches.flatMap((m) => m.players.map((p) => [m.id, ...p])),
   fixtures: out.filter(Boolean),
 };
 await mkdir("public/data", { recursive: true });
 await writeFile(OUT, JSON.stringify(data));
+// Shot maps in a file of their own, loaded only where a map is shown.
+const shotData = { v: 1, generatedAt: data.generatedAt, shots: Object.fromEntries(matches.filter((m) => m.shots?.length).map((m) => [m.id, m.shots])) };
+await writeFile("public/data/soccer-shots.json", JSON.stringify(shotData));
+console.log(`wrote soccer-shots.json: ${(JSON.stringify(shotData).length / 1e6).toFixed(2)} MB`);
 console.log(`wrote ${OUT}: ${(JSON.stringify(data).length / 1e6).toFixed(2)} MB, ${matches.length} matches, ${data.apps.length} player rows, ${data.fixtures.length} fixtures, ${calls} calls`);

@@ -41,9 +41,9 @@ jobs:
             git fetch --depth 1 origin gh-pages
             git worktree add -f site FETCH_HEAD
             mkdir -p site/data
-            cp public/data/soccer.json site/data/soccer.json
+            cp public/data/soccer.json public/data/soccer-shots.json site/data/
             cd site
-            git add data/soccer.json
+            git add data/soccer.json data/soccer-shots.json
             git commit -q -m "Soccer data $(date -u +%FT%RZ)" || { echo "No change"; exit 0; }
             if git push origin HEAD:gh-pages; then exit 0; fi
             cd ..
