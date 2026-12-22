@@ -1,0 +1,33 @@
+name: Probe racing
+on:
+  push:
+    branches: [claude/epic-brahmagupta-mzyfw6]
+    paths: [.github/workflows/probe-racing.yml]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Samples
+        env:
+          BZZ_API_KEY: ${{ secrets.BZZ_API_KEY }}
+        run: |
+          node -e '
+          const B = "https://sports.bzzoiro.com/horseracing/api/v2", H = { Authorization: "Token " + process.env.BZZ_API_KEY };
+          const g = async (p) => { const r = await fetch(B + p, { headers: H }); return r.json(); };
+          const show = (k, x, n = 3000) => console.log("### " + k + "\n" + JSON.stringify(x, null, 1).slice(0, n));
+          (async () => {
+            const d = new Date().toISOString().slice(0, 10);
+            const m = await g("/meetings/?date=" + d + "&limit=200"); show("meetings", { count: m.count, sample: m.results?.slice(0, 3), countries: [...new Set(m.results?.map(x => x.track?.country))] });
+            const mt = await g("/meetings/" + m.results[0].id + "/"); show("meeting", mt, 2500);
+            const rs = await g("/races/?date_from=" + d + "&date_to=" + d + "&limit=5"); show("races", rs, 2500);
+            const rid = (mt.races ?? rs.results)[0].id; const race = await g("/races/" + rid + "/"); show("race", race, 4000);
+            const ru = race.runners[0]; const rd = await g("/runners/" + ru.id + "/"); show("runner", rd, 3000);
+            show("runner odds", await g("/runners/" + ru.id + "/odds/"), 1500);
+            const hid = rd.horse_id ?? rd.horse?.id; if (hid) show("horse", await g("/horses/" + hid + "/"), 5000);
+            const jid = rd.jockey_id ?? rd.jockey?.id; if (jid) show("jockey", await g("/jockeys/" + jid + "/"), 2000);
+            const tid = rd.trainer_id ?? rd.trainer?.id; if (tid) show("trainer", await g("/trainers/" + tid + "/"), 2000);
+            show("track", await g("/tracks/" + (mt.track?.id ?? m.results[0].track.id) + "/"), 1500);
+            const fin = await g("/races/?status=RESULT&limit=2"); show("finished races", fin, 1500);
+            if (fin.results?.[0]) show("finished race", await g("/races/" + fin.results[0].id + "/"), 3000);
+            show("coverage", await (await fetch("https://sports.bzzoiro.com/api/v2/coverage/?sport=horseracing")).json());
+          })().catch(e => console.log("ERR", e));'
