@@ -43,7 +43,8 @@ const NHL_NAV = [
 const RACING_NAV = [
   { to: "/", label: "Meetings", icon: House, end: true },
   { to: "/props", label: "Next up", icon: Timer },
-  { to: "/racing/form", label: "In form", icon: Trophy },
+  { to: "/racing/results", label: "Results", icon: Trophy },
+  { to: "/racing/form", label: "In form", icon: Star },
 ];
 const OWN_NAV: Partial<Record<string, typeof SOCCER_NAV>> = { soccer: SOCCER_NAV, nhl: NHL_NAV, racing: RACING_NAV };
 

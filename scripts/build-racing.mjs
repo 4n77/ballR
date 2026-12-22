@@ -215,6 +215,7 @@ const out = {
   horses, jockeys, trainers,
 };
 
-await writeFile(OUT, JSON.stringify(out));
-const kb = Math.round(JSON.stringify(out).length / 1024);
+const slim = (k, v) => (v === null ? undefined : v);
+await writeFile(OUT, JSON.stringify(out, slim));
+const kb = Math.round(JSON.stringify(out, slim).length / 1024);
 console.log(`wrote ${OUT}: ${kb} KB, ${out.meetings.length} meetings, ${out.races.length} races, ${runnerIds.length} runners, ${Object.keys(horses).length} horses, ${calls} calls`);

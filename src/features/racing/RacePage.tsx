@@ -179,7 +179,7 @@ function Result({ rows }: { rows: Row[] }) {
             <span className={cn("inline-flex h-6 w-6 items-center justify-center rounded text-xs", x.r.pos === 1 ? "bg-accent text-accent-ink" : x.r.pos === 2 ? "bg-pos-soft text-pos" : x.r.pos === 3 ? "bg-yellow-soft text-yellow" : "bg-card-3 text-ink-2")}>{x.r.pos}</span>
             <Silk r={x.r} size={22} />
             <span className="flex-1 truncate text-ink">{x.r.name}</span>
-            <span className="text-xs text-ink-3">SP <Num className="text-ink">{x.r.sp?.toFixed(2) ?? "-"}</Num></span>
+            <span className="text-xs text-ink-3">Price <Num className="text-ink">{(x.r.sp ?? x.r.odds)?.toFixed(2) ?? "-"}</Num></span>
           </li>
         ))}
       </ol>

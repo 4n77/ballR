@@ -10,6 +10,7 @@ import { Players } from "./features/players/Players";
 import { RacingHome, RacingNext } from "./features/racing/RacingHome";
 import { RacePage } from "./features/racing/RacePage";
 import { RacingForm } from "./features/racing/RacingForm";
+import { RacingResults } from "./features/racing/RacingResults";
 import { Settings } from "./features/settings/Settings";
 import { Empty } from "./components/ui";
 import { SoccerHome } from "./features/soccer/SoccerHome";
@@ -55,6 +56,7 @@ export default function App() {
           <Route path="saved" element={<Saved />} />
           <Route path="racing/race/:id" element={<RacePage />} />
           <Route path="racing/form" element={<RacingForm />} />
+          <Route path="racing/results" element={<RacingResults />} />
           <Route path="nhl/props" element={<NhlProps />} />
           <Route path=":sport/player/:slug" element={<PlayerPage />} />
           <Route path="player/:id" element={<LegacyPlayerRedirect />} />
