@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { Bookmark, ChevronDown, House, Radio, Shield, LayoutList, Moon, Search, Settings, Star, Sun, ReceiptText } from "lucide-react";
+import { Bookmark, Users, ChevronDown, House, Radio, Shield, LayoutList, Moon, Search, Settings, Star, Sun, ReceiptText } from "lucide-react";
 import { useEffect } from "react";
 import { Logo } from "./Logo";
 import { SportPicker } from "./SportPicker";
@@ -29,6 +29,7 @@ const SOCCER_NAV = [
 ];
 const NHL_NAV = [
   { to: "/", label: "Home", icon: House, end: true },
+  { to: "/nhl/props", label: "Props", icon: Users },
   { to: "/props", label: "Edges", icon: LayoutList },
   { to: "/nhl/dvp", label: "DvP", icon: Shield },
   { to: "/saved", label: "Saved", icon: Bookmark },
