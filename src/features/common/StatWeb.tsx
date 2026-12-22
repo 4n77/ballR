@@ -66,7 +66,7 @@ export function StatWeb({
       {(hasMe || hasDef) && (
         <div className="flex flex-wrap items-center gap-2 px-4 pb-2">
           {hasMe && <Pill tone="accent" big={`${strong}/${n}`} small={`top-25% ${hasDef ? "for him" : ""}`} />}
-          {hasDef && <Pill tone="yellow" big={`${soft}/${n}`} small={them ? `soft spots in ${them}` : "soft spots"} />}
+          {hasDef && <Pill tone="def" big={`${soft}/${n}`} small={them ? `soft spots in ${them}` : "soft spots"} />}
           {hasMe && hasDef && (
             <Pill tone={fits.length >= 2 ? "pos" : "muted"} big={String(fits.length)} small={fits.length ? `fit: ${fits.map((a) => a.label.toLowerCase()).slice(0, 3).join(", ")}` : "no clear fit"} />
           )}
@@ -97,11 +97,11 @@ export function StatWeb({
             const [x, y] = pt(i, 100);
             return <line key={a.key} x1={C} y1={C} x2={x} y2={y} stroke="var(--line)" />;
           })}
-          {drawDef && <polygon points={poly("defPct")} fill="var(--yellow)" fillOpacity={0.14} stroke="var(--yellow)" strokeWidth={1.6} strokeLinejoin="round" />}
+          {drawDef && <polygon points={poly("defPct")} fill="var(--def)" fillOpacity={0.14} stroke="var(--def)" strokeWidth={1.6} strokeLinejoin="round" />}
           {drawMe && <polygon points={poly("playerPct")} fill="var(--accent)" fillOpacity={0.2} stroke="var(--accent)" strokeWidth={2} strokeLinejoin="round" />}
           {axes.map((a, i) => (
             <g key={`d${a.key}`}>
-              {drawDef && (() => { const [x, y] = pt(i, a.defPct!); return <circle cx={x} cy={y} r={hot === a.key ? 4.5 : 3} fill="var(--yellow)" />; })()}
+              {drawDef && (() => { const [x, y] = pt(i, a.defPct!); return <circle cx={x} cy={y} r={hot === a.key ? 4.5 : 3} fill="var(--def)" />; })()}
               {drawMe && (() => {
                 const [x, y] = pt(i, a.playerPct!);
                 const glow = a.playerPct! >= 75 ? "var(--pos)" : a.playerPct! <= 25 ? "var(--neg)" : null;
@@ -130,7 +130,7 @@ export function StatWeb({
               <tr className="text-[10px] text-ink-3 uppercase">
                 <th className="py-1 text-left font-normal">{hasMe ? "A game" : "Allowed a game"}</th>
                 {hasMe && <th className="px-1 text-left font-normal text-accent">{me} · rank</th>}
-                {hasDef && <th className="px-1 text-left font-normal text-yellow">{them ? `${them} allows` : "Allows"} · rank</th>}
+                {hasDef && <th className="px-1 text-left font-normal text-def">{them ? `${them} allows` : "Allows"} · rank</th>}
               </tr>
             </thead>
             <tbody>
@@ -152,7 +152,7 @@ export function StatWeb({
                     <td className="px-1 py-1.5">
                       <div className="flex items-center gap-1.5">
                         <Num className="w-10 text-ink">{fmtV(a.def, a.fmt)}</Num>
-                        <Bar pct={a.defPct!} colour="var(--yellow)" />
+                        <Bar pct={a.defPct!} colour="var(--def)" />
                         {a.defRank != null ? <RankChip rank={a.defRank} n={teams} /> : null}
                         {a.vsLeague != null && <Num className={cn("text-[10px]", a.vsLeague > 0.03 ? "text-pos" : a.vsLeague < -0.03 ? "text-neg" : "text-ink-3")}>{`${a.vsLeague > 0 ? "+" : ""}${Math.round(a.vsLeague * 100)}%`}</Num>}
                       </div>
@@ -180,8 +180,8 @@ function Bar({ pct, colour }: { pct: number; colour: string }) {
   );
 }
 
-function Pill({ big, small, tone }: { big: string; small: string; tone: "accent" | "yellow" | "pos" | "muted" }) {
-  const c = tone === "accent" ? "text-accent" : tone === "yellow" ? "text-yellow" : tone === "pos" ? "text-pos" : "text-ink-2";
+function Pill({ big, small, tone }: { big: string; small: string; tone: "accent" | "def" | "pos" | "muted" }) {
+  const c = tone === "accent" ? "text-accent" : tone === "def" ? "text-def" : tone === "pos" ? "text-pos" : "text-ink-2";
   return (
     <span className="inline-flex max-w-full items-baseline gap-1.5 rounded-[6px] bg-card-2 px-2 py-1">
       <Num className={cn("text-sm", c)}>{big}</Num>

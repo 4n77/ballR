@@ -49,7 +49,7 @@ export function NflZonesSection() {
         <div className="px-4 pb-4">
           <div className="mb-3 grid grid-cols-3 gap-2">
             <Tile k="His hot zone" v={hot?.n ? name(hot) : "-"} sub={hot?.n ? `${Math.round(hot.share * 100)}% of targets, ${hot.ypt.toFixed(1)} yds a target` : "No targets"} tone="text-accent" />
-            <Tile k={`${opp.abbr} softest zone`} v={soft ? name(soft) : "-"} sub={soft ? `${soft.allowed.toFixed(1)} tgts a game to ${pos}s, #${soft.rank} of ${n}` : ""} tone="text-yellow" />
+            <Tile k={`${opp.abbr} softest zone`} v={soft ? name(soft) : "-"} sub={soft ? `${soft.allowed.toFixed(1)} tgts a game to ${pos}s, #${soft.rank} of ${n}` : ""} tone="text-def" />
             <Tile k="Best fit" v={fit ? name(fit) : "-"} sub={fit ? `He sees ${Math.round(fit.share * 100)}%, ${opp.abbr} ranks #${fit.rank} of ${n}` : "Not enough targets"} tone={fit && fit.rank * 30 / n >= 19 ? "text-pos" : "text-ink"} />
           </div>
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">

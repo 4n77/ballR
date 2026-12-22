@@ -24,7 +24,7 @@ export function ModelCells({ cells, note, className }: { cells: ModelCell[]; not
 export const chanceTone = (p: number) => (p >= 0.55 ? "text-pos" : p <= 0.45 ? "text-neg" : "text-ink");
 
 /**
- * The defence line's yellow scale (bottom, middle, top) from cells that know both their value and
+ * The defence line's blue scale (bottom, middle, top) from cells that know both their value and
  * their height on the chart: height = (value - lo) / (hi - lo), so two different cells give lo and hi.
  */
 export function defAxisFrom(cells: ({ allowed: number; y: number } | null | undefined)[], digits = 2): [string, string, string] | undefined {

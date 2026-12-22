@@ -81,7 +81,7 @@ export function BarChart({
   onSelect?: (i: number | null) => void;
   /** Extra SVG layers drawn over the plot, in a 0..n by 0..100 viewBox. */
   layers?: (max: number) => ReactNode;
-  /** A yellow scale on the right for the defence line: labels at the bottom, middle and top. */
+  /** A blue scale on the right for the defence line: labels at the bottom, middle and top. */
   defAxis?: [string, string, string];
   compact?: boolean;
   /** The side being bet: bars that hit it are green. */
@@ -337,11 +337,11 @@ export function BarChart({
                 </span>
                 {next.defY != null && next.defFrom != null && (
                   <svg aria-hidden className="pointer-events-none absolute top-0 z-[5] h-full overflow-visible" style={{ left: "-50%", width: "100%" }} viewBox="0 0 1 100" preserveAspectRatio="none">
-                    <line x1="0" x2="1" y1={97 - next.defFrom * 94} y2={97 - next.defY * 94} stroke="var(--yellow)" strokeWidth="2.5" strokeDasharray="5 4" vectorEffect="non-scaling-stroke" />
+                    <line x1="0" x2="1" y1={97 - next.defFrom * 94} y2={97 - next.defY * 94} stroke="var(--def)" strokeWidth="2.5" strokeDasharray="5 4" vectorEffect="non-scaling-stroke" />
                   </svg>
                 )}
                 {next.defY != null && (
-                  <span aria-hidden className="absolute left-1/2 z-[6] h-2.5 w-2.5 -translate-x-1/2 translate-y-1/2 rounded-full border-2 border-bg" style={{ bottom: `${3 + next.defY * 94}%`, background: "var(--yellow)" }} />
+                  <span aria-hidden className="absolute left-1/2 z-[6] h-2.5 w-2.5 -translate-x-1/2 translate-y-1/2 rounded-full border-2 border-bg" style={{ bottom: `${3 + next.defY * 94}%`, background: "var(--def)" }} />
                 )}
               </button>
               <div className="mt-1.5 flex flex-col items-center gap-0.5 text-center leading-none">
@@ -354,9 +354,9 @@ export function BarChart({
           )}
         </div>
               {defAxis && !compact && (
-          <div aria-hidden className="relative shrink-0 border-l-2 border-yellow/60" style={{ width: defW, height }}>
+          <div aria-hidden className="relative shrink-0 border-l-2 border-def/60" style={{ width: defW, height }}>
             {defAxis.map((t, j) => (
-              <span key={j} className="absolute left-1 translate-y-1/2 text-[10px] leading-none text-yellow" style={{ bottom: `${3 + j * 47}%` }}><Num>{t}</Num></span>
+              <span key={j} className="absolute left-1 translate-y-1/2 text-[10px] leading-none text-def" style={{ bottom: `${3 + j * 47}%` }}><Num>{t}</Num></span>
             ))}
           </div>
         )}

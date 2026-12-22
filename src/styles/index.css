@@ -24,6 +24,8 @@
   --warn: #d9973a;
   --warn-soft: rgb(217 151 58 / 0.16);
   --yellow: #f0c94c;
+  --def: #4da3ff;
+  --def-soft: rgb(77 163 255 / 0.16);
   --yellow-soft: rgb(240 201 76 / 0.16);
   --scrim: rgb(0 0 0 / 0.64);
   --shadow-sheet: 0 -1px 0 var(--line);
@@ -51,6 +53,8 @@
   --warn: #b06d10;
   --warn-soft: rgb(176 109 16 / 0.12);
   --yellow: #9a7400;
+  --def: #1f6fd1;
+  --def-soft: rgb(31 111 209 / 0.12);
   --yellow-soft: rgb(154 116 0 / 0.13);
   --scrim: rgb(20 20 15 / 0.32);
   --shadow-sheet: 0 -8px 32px rgb(0 0 0 / 0.08);
@@ -78,6 +82,8 @@
   --color-warn: var(--warn);
   --color-warn-soft: var(--warn-soft);
   --color-yellow: var(--yellow);
+  --color-def: var(--def);
+  --color-def-soft: var(--def-soft);
   --color-yellow-soft: var(--yellow-soft);
 
   /* Type scale (one family, one weight: hierarchy comes from size, colour, tracking) */

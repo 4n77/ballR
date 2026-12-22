@@ -138,7 +138,7 @@ export function Hero({ onOpenFilters }: { onOpenFilters: () => void }) {
                 onClick={() => prefs.set({ def: !prefs.def })}
                 aria-pressed={prefs.def}
                 aria-label="Show opponents' defence on the chart"
-                className={cn("inline-flex h-8 items-center gap-1 rounded-[6px] border px-2 text-xs transition-colors", prefs.def ? "border-yellow bg-yellow-soft text-yellow" : "border-line-2 text-ink-2 hover:text-ink")}
+                className={cn("inline-flex h-8 items-center gap-1 rounded-[6px] border px-2 text-xs transition-colors", prefs.def ? "border-def bg-def-soft text-def" : "border-line-2 text-ink-2 hover:text-ink")}
               >
                 <Shield size={13} /> <span className="hidden min-[400px]:inline">Def</span>
               </button>
@@ -264,7 +264,7 @@ export function Hero({ onOpenFilters }: { onOpenFilters: () => void }) {
                   <polyline
                     key="def"
                     fill="none"
-                    style={{ stroke: "var(--yellow)" }}
+                    style={{ stroke: "var(--def)" }}
                     strokeWidth="2.5"
                     strokeLinejoin="round"
                     vectorEffect="non-scaling-stroke"
@@ -293,7 +293,7 @@ export function Hero({ onOpenFilters }: { onOpenFilters: () => void }) {
           )}
           {defOn && games.length > 0 && (
             <p className="mt-2 flex items-start gap-2 text-[11px] leading-snug text-ink-3">
-              <span aria-hidden className="mt-1.5 h-0.5 w-4 shrink-0 rounded-full bg-yellow" />
+              <span aria-hidden className="mt-1.5 h-0.5 w-4 shrink-0 rounded-full bg-def" />
               <span>
                 Def: what each opponent allows {posName} in {stat.label.toLowerCase()} this season. Bottom is the toughest defence, top the softest.
                 {nextDef && v.nextOpp != null ? <> {v.asTeam(v.nextOpp).abbr} allows <Num className="text-ink-2">{nextDef.allowed.toFixed(2)}</Num> a game, <span className="text-ink-2">{rankWords(nextDef.rank, nextDef.n)}</span>.</> : null}

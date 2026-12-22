@@ -34,6 +34,7 @@ export function NextGameCard() {
   const rel = useAsync(() => adapter.getMatchupStats?.(opp.id, pos, market.id, data.player.id) ?? Promise.resolve(null), [opp.id, pos, market.id, data.player.id, adapter.sport]);
   const ctx = useAsync(() => adapter.getTeamContext(opp.id, data.game.startsAt), [opp.id, adapter.sport]);
   const odds = useAsync(() => adapter.getGameOdds(data.game.id), [data.game.id, adapter.sport]);
+  const own = useAsync(() => adapter.getTeamContext(data.team.id, data.game.startsAt), [data.team.id, adapter.sport]);
 
   // Which defence stats feed this market: any stat that moves its value, else its main stat.
   const rows = dvp.data ?? [];
@@ -55,6 +56,9 @@ export function NextGameCard() {
   // One overall read: the average spot across every ranked number, 0 toughest to 1 softest.
   const relRows = rel.data ?? [];
   const grade = relRows.length ? relRows.reduce((a, r) => a + (r.rank - 1) / Math.max(1, r.n - 1), 0) / relRows.length : null;
+  const last5 = (ctx.data?.last ?? []).slice(0, 5);
+  const form = last5.length ? `${last5.filter((g) => g.result === "W").length}-${last5.filter((g) => g.result === "L").length}` : "";
+  const restText = (c: { backToBack: boolean; restDays: number } | null | undefined) => (!c ? "-" : c.backToBack ? "B2B" : nfl && c.restDays >= 10 ? "Bye" : `${c.restDays}d`);
   const teamTotal = total != null && spread != null ? total / 2 - spread / 2 : null;
   const SECTIONS: [MatchupScope, string, number][] = [
     ["pos", `Allowed to ${posName}`, 5],
@@ -85,10 +89,23 @@ export function NextGameCard() {
       </div>
 
       <div className="grid grid-cols-4 gap-2 border-b border-line px-3 py-2">
-        <Cell k="Spread" v={spread == null ? "-" : `${spread > 0 ? "+" : ""}${formatLine(spread)}`} />
-        <Cell k="Total" v={total == null ? "-" : formatLine(total)} />
-        <Cell k="Team total" v={teamTotal == null ? "-" : teamTotal.toFixed(1)} />
-        <Cell k={`${opp.abbr} rest`} v={ctx.data ? (ctx.data.backToBack ? "B2B" : `${ctx.data.restDays}d`) : "-"} tone={ctx.data?.backToBack ? "text-pos" : undefined} />
+        {spread != null && total != null ? (
+          <>
+            <Cell k="Spread" v={`${spread > 0 ? "+" : ""}${formatLine(spread)}`} />
+            <Cell k="Total" v={formatLine(total)} />
+            <Cell k="Team total" v={teamTotal == null ? "-" : teamTotal.toFixed(1)} />
+          </>
+        ) : (
+          // No betting lines for this game: show what we do know about the two teams.
+          <>
+            <Cell k={`${opp.abbr} record`} v={ctx.data?.record ?? "-"} sub={form ? `L5 ${form}` : undefined} />
+            {nfl
+              ? <Cell k={`${opp.abbr} defence`} v={ctx.data ? `#${ctx.data.defRank}` : "-"} sub="pts allowed" />
+              : <Cell k={`${opp.abbr} pace`} v={ctx.data ? `#${ctx.data.paceRank}` : "-"} sub={ctx.data ? (ctx.data.paceRank <= n / 3 ? "fast" : ctx.data.paceRank > (2 * n) / 3 ? "slow" : "average") : undefined} tone={ctx.data && ctx.data.paceRank <= n / 3 ? "text-pos" : undefined} />}
+            <Cell k={`${data.team.abbr} rest`} v={restText(own.data)} tone={own.data?.backToBack ? "text-neg" : undefined} />
+          </>
+        )}
+        <Cell k={`${opp.abbr} rest`} v={restText(ctx.data)} tone={ctx.data?.backToBack ? "text-pos" : undefined} />
       </div>
 
       <div className="px-3 py-2">

@@ -120,7 +120,7 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
     const soft = (x: number) => (hi > lo ? (up ? (x - lo) / (hi - lo) : (hi - x) / (hi - lo)) : 0.5);
     const asc = rows.slice().sort((a, b) => soft(a.allowed) - soft(b.allowed)).map((r) => r.id);
     const byTeam = new Map(rows.map((r) => [r.id, { allowed: r.allowed, rank: asc.indexOf(r.id) + 1, y: soft(r.allowed) }]));
-    // The yellow scale on the right: toughest at the bottom, softest at the top.
+    // The blue scale on the right: toughest at the bottom, softest at the top.
     const f = (x: number) => (metric?.fmt === "pct" ? `${x.toFixed(0)}%` : Math.abs(x) >= 100 ? x.toFixed(0) : x.toFixed(1));
     const [bot, top] = up ? [lo, hi] : [hi, lo];
     const axis: [string, string, string] = [f(bot), f((lo + hi) / 2), f(top)];
@@ -197,15 +197,15 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
                 onClick={() => prefs.set({ def: !prefs.def })}
                 aria-pressed={prefs.def}
                 aria-label="Show opponents' defence on the chart"
-                className={cn("inline-flex h-8 items-center gap-1 rounded-[6px] border px-2 text-xs transition-colors", prefs.def ? "border-yellow bg-yellow-soft text-yellow" : "border-line-2 text-ink-2 hover:text-ink")}
+                className={cn("inline-flex h-8 items-center gap-1 rounded-[6px] border px-2 text-xs transition-colors", prefs.def ? "border-def bg-def-soft text-def" : "border-line-2 text-ink-2 hover:text-ink")}
               >
                 <Shield size={13} /> {!(prefs.def && (table.data?.length ?? 0) > 1) && <span className="hidden max-w-40 truncate min-[400px]:inline">{prefs.def && metric ? metric.label : `${market.short.replace(/^(Q1|1H) /, "")} allowed`}</span>}
               </button>
             )}
             {!yes && prefs.type !== "dist" && prefs.def && (table.data?.length ?? 0) > 1 && (
-              <label className="relative inline-flex h-8 items-center rounded-[6px] border border-yellow/60 text-xs text-yellow">
+              <label className="relative inline-flex h-8 items-center rounded-[6px] border border-def/60 text-xs text-def">
                 <span className="sr-only">Defence line stat</span>
-                <select value={metric?.key ?? ""} onChange={(e) => setDefPick(e.target.value)} className="h-full w-7 cursor-pointer appearance-none bg-transparent pl-1 text-transparent outline-none sm:w-auto sm:max-w-44 sm:pr-6 sm:pl-2 sm:text-yellow">
+                <select value={metric?.key ?? ""} onChange={(e) => setDefPick(e.target.value)} className="h-full w-7 cursor-pointer appearance-none bg-transparent pl-1 text-transparent outline-none sm:w-auto sm:max-w-44 sm:pr-6 sm:pl-2 sm:text-def">
                   {table.data!.map((m) => <option key={m.key} value={m.key} className="bg-card text-ink">{m.label}{m.scope === "team" ? " (team)" : m.scope === "pos" ? ` (${groupName})` : ""}</option>)}
                 </select>
                 <ChevronDown size={13} className="pointer-events-none absolute right-1.5" />
@@ -350,7 +350,7 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
                 <polyline
                   key="def"
                   fill="none"
-                  style={{ stroke: "var(--yellow)" }}
+                  style={{ stroke: "var(--def)" }}
                   strokeWidth="2.5"
                   strokeLinejoin="round"
                   vectorEffect="non-scaling-stroke"
@@ -376,7 +376,7 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
           )}
           {defOn && def && games.length > 0 && (
             <p className="mt-2 flex items-start gap-2 text-[11px] leading-snug text-ink-3">
-              <span aria-hidden className="mt-1.5 h-0.5 w-4 shrink-0 rounded-full bg-yellow" />
+              <span aria-hidden className="mt-1.5 h-0.5 w-4 shrink-0 rounded-full bg-def" />
               <span>
                 {metric ? <>Def: each opponent's <span className="text-ink-2">{metric.label.toLowerCase()}</span>{metric.scope === "pos" ? ` (${groupName})` : metric.scope === "team" ? " (whole team)" : ""}, this season. Bottom is the toughest spot for the over, top the softest.</>
                   : <>Def: what each opponent allows {groupName} in {market.short}. Bottom is the toughest defence, top the softest.</>}
