@@ -37,42 +37,46 @@ export function NflZonesSection() {
   const fit = cells.filter((c) => c.n >= 2).sort((a, b) => b.share * (b.rank / n) - a.share * (a.rank / n))[0];
   const soft = cells.slice().sort((a, b) => b.rank - a.rank)[0];
   const maxShare = Math.max(0.01, ...cells.map((c) => c.share));
-  const name = (c: { depth: number; dir: number }) => `${DEPTHS[c.depth]}, ${DIRS[c.dir].toLowerCase()}`;
+  const name = (c: { depth: number; dir: number }) => `${DEPTHS[c.depth]}, ${DIRS[c.dir].replace("Outside", "outside").replace("Middle", "middle")}`;
+  // A quarterback gets the same field for his passes, against everything the defence allows through the air.
+  const qb = pos === "QB";
+  const unit = qb ? "passes" : "targets";
+  const vs = qb ? "all passes" : posName;
   return (
     <Card>
       <SectionHeader
-        title="Target map"
-        sub={`Where ${last} gets targeted, by air yards past the line and side of the field, and what ${opp.abbr} gives up to ${posName} in each zone.`}
+        title={qb ? "Pass map" : "Target map"}
+        sub={qb ? `Where ${last} throws, by air yards past the line and side of the field, and how many passes ${opp.abbr} faces in each zone.` : `Where ${last} gets targeted, by air yards past the line and side of the field, and what ${opp.abbr} gives up to ${posName} in each zone.`}
         right={<Segmented size="sm" value={win} onChange={setWin} options={WINDOWS} />}
       />
       {!z.data ? <Skeleton className="mx-4 mb-4 h-72" /> : (
         <div className="px-4 pb-4">
           <div className="mb-3 grid grid-cols-3 gap-2">
-            <Tile k="His hot zone" v={hot?.n ? name(hot) : "-"} sub={hot?.n ? `${Math.round(hot.share * 100)}% of targets, ${hot.ypt.toFixed(1)} yds a target` : "No targets"} tone="text-accent" />
-            <Tile k={`${opp.abbr} softest zone`} v={soft ? name(soft) : "-"} sub={soft ? `${soft.allowed.toFixed(1)} tgts a game to ${pos}s, #${soft.rank} of ${n}` : ""} tone="text-def" />
-            <Tile k="Best fit" v={fit ? name(fit) : "-"} sub={fit ? `He sees ${Math.round(fit.share * 100)}%, ${opp.abbr} ranks #${fit.rank} of ${n}` : "Not enough targets"} tone={fit && fit.rank * 30 / n >= 19 ? "text-pos" : "text-ink"} />
+            <Tile k={qb ? "His go-to throw" : "His hot zone"} v={hot?.n ? name(hot) : "-"} sub={hot?.n ? `${Math.round(hot.share * 100)}% of ${unit}, ${hot.ypt.toFixed(1)} yds a ${qb ? "pass" : "target"}` : `No ${unit}`} tone="text-accent" />
+            <Tile k={`${opp.abbr} softest zone`} v={soft ? name(soft) : "-"} sub={soft ? `${soft.allowed.toFixed(1)} ${qb ? "passes a game" : `tgts a game to ${pos}s`}, #${soft.rank} of ${n}` : ""} tone="text-def" />
+            <Tile k="Best fit" v={fit ? name(fit) : "-"} sub={fit ? `${qb ? "He throws" : "He sees"} ${Math.round(fit.share * 100)}%, ${opp.abbr} ranks #${fit.rank} of ${n}` : `Not enough ${unit}`} tone={fit && fit.rank * 30 / n >= 19 ? "text-pos" : "text-ink"} />
           </div>
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             <Field
-              title={`${last}'s targets`} badge={`${z.data.total} tgts · ${z.data.games} gms`}
+              title={`${last}'s ${unit}`} badge={`${z.data.total} ${qb ? "att" : "tgts"} · ${z.data.games} gms`}
               cells={cells}
               heat={(c) => ({ colour: "190,242,100", a: 0.08 + (c.share / maxShare) * 0.55 })}
               main={(c) => `${Math.round(c.share * 100)}%`}
-              sub={(c) => (c.n ? [`${c.n} tgt`, `${Math.round(c.catch * 100)}% caught · ${c.ypt.toFixed(1)} Y/T`] : ["no targets"])}
-              tip={(c) => `${name(c)}: ${c.n} targets, ${Math.round(c.catch * 100)}% caught, ${c.ypt.toFixed(1)} yards a target`}
+              sub={(c) => (c.n ? (qb ? [`${c.n} att`, `${Math.round(c.catch * 100)}% comp · ${c.ypt.toFixed(1)} Y/A`] : [`${c.n} tgt`, `${Math.round(c.catch * 100)}% caught · ${c.ypt.toFixed(1)} Y/T`]) : [`no ${unit}`])}
+              tip={(c) => qb ? `${name(c)}: ${c.n} passes, ${Math.round(c.catch * 100)}% completed, ${c.ypt.toFixed(1)} yards an attempt` : `${name(c)}: ${c.n} targets, ${Math.round(c.catch * 100)}% caught, ${c.ypt.toFixed(1)} yards a target`}
             />
             <Field
-              title={`${opp.abbr} defence v ${posName}`} badge={`${z.data.dTotal} tgts · ${z.data.dGames} gms`}
+              title={qb ? `${opp.abbr} pass defence` : `${opp.abbr} defence v ${posName}`} badge={`${z.data.dTotal} ${qb ? "att" : "tgts"} · ${z.data.dGames} gms`}
               cells={cells}
               heat={(c) => { const r = (c.rank * 30) / n; return r >= 19 ? { colour: "52,211,153", a: 0.12 + ((r - 19) / 11) * 0.45 } : r <= 11 ? { colour: "248,113,113", a: 0.12 + ((11 - r) / 11) * 0.4 } : { colour: "255,255,255", a: 0.04 }; }}
               main={(c) => c.allowed.toFixed(1)}
-              sub={(c) => { const vs = c.lgAllowed ? c.allowed / c.lgAllowed - 1 : 0; return [`${vs > 0 ? "+" : ""}${Math.round(vs * 100)}% v avg`, `${Math.round(c.dCatch * 100)}% caught · ${c.dYpt.toFixed(1)} Y/T`]; }}
+              sub={(c) => { const vs = c.lgAllowed ? c.allowed / c.lgAllowed - 1 : 0; return [`${vs > 0 ? "+" : ""}${Math.round(vs * 100)}% v avg`, qb ? `${Math.round(c.dCatch * 100)}% comp · ${c.dYpt.toFixed(1)} Y/A` : `${Math.round(c.dCatch * 100)}% caught · ${c.dYpt.toFixed(1)} Y/T`]; }}
               chip={(c) => <RankChip rank={c.rank} n={n} />}
-              tip={(c) => `${name(c)}: ${opp.abbr} allows ${c.allowed.toFixed(2)} targets a game to ${posName} (league ${c.lgAllowed.toFixed(2)}), ${Math.round(c.dCatch * 100)}% caught, ${c.dYpt.toFixed(1)} yards a target. #${c.rank} of ${n}, #1 allows the fewest.`}
+              tip={(c) => `${name(c)}: ${opp.abbr} allows ${c.allowed.toFixed(2)} ${qb ? "passes a game" : `targets a game to ${posName}`} (league ${c.lgAllowed.toFixed(2)}), ${Math.round(c.dCatch * 100)}% caught, ${c.dYpt.toFixed(1)} yards a target. #${c.rank} of ${n}, #1 allows the fewest.`}
             />
           </div>
           <p className="mt-2 text-[10px] leading-snug text-ink-3">
-            From play-by-play. Depth is air yards at the catch point past the line of scrimmage; sides are from the offence's view. Left: share of his targets per zone, with catch rate and yards a target. Right: targets a game {opp.abbr} allows to {posName} per zone over {win === "all" ? "the season" : `its last ${win} games`}, against the league average. Chips: #1 allows the fewest, green the most.
+            From play-by-play. Depth is air yards at the catch point past the line of scrimmage; sides are from the offence's view. Left: share of his {unit} per zone, with {qb ? "completion rate and yards an attempt (his team's passes in games he threw five or more)" : "catch rate and yards a target"}. Right: {qb ? "passes" : "targets"} a game {opp.abbr} {qb ? "faces" : `allows to ${vs}`} per zone over {win === "all" ? "the season" : `its last ${win} games`}, against the league average. Chips: #1 allows the fewest, green the most.
           </p>
         </div>
       )}

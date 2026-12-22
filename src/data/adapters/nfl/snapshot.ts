@@ -977,7 +977,11 @@ export async function getTargetZones(pid: string, oppId: string, last: number | 
   const cur = (gi: number) => w.raw.games[gi]?.[1] === w.season;
   const when = (gi: number) => w.raw.games[gi]?.[4] ?? 0;
   const lastN = <T,>(ids: Iterable<T>, key: (x: T) => number) => new Set([...new Set(ids)].sort((a, b) => key(b) - key(a)).slice(0, last ?? 99));
-  const mine = all.filter((t) => t[1] === pid && cur(t[0]) && t[5] != null && t[4] != null);
+  // A quarterback: his team's passes in games he threw at least five times. The defence side then counts every pass.
+  const qb = pos === "QB";
+  const team = w.players[pid]?.teamId;
+  const played = qb ? new Set([...w.rowsByGame].filter(([gi, rows]) => cur(gi) && rows.some((r) => r.pid === pid && (r.stats.att ?? 0) >= 5)).map(([gi]) => gi)) : null;
+  const mine = all.filter((t) => (qb ? played!.has(t[0]) && t[2] === team : t[1] === pid) && cur(t[0]) && t[5] != null && t[4] != null);
   const keep = lastN(mine.map((t) => t[0]), when);
   const list = mine.filter((t) => keep.has(t[0]));
   // Each defence, over its own last N games: targets to this position by zone.
@@ -988,7 +992,7 @@ export async function getTargetZones(pid: string, oppId: string, last: number | 
   for (const t of all) {
     if (!cur(t[0]) || !window[t[3]]?.has(t[0])) continue;
     const dp = depthOf(t[4]);
-    if (dp == null || t[5] == null || posKey(w, t[1]) !== pos) continue;
+    if (dp == null || t[5] == null || (!qb && posKey(w, t[1]) !== pos)) continue;
     ((def[t[3]] ??= Array.from({ length: 12 }, () => []))[dp * 3 + t[5]]).push(t);
   }
   const teams = Object.keys(games).filter((t) => w.teams[t]);

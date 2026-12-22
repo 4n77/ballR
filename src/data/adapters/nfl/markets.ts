@@ -56,7 +56,7 @@ export function nflEligible(marketId: string, pos: string, s: StatLine): boolean
   if (NFL_DEF.has(pos)) return marketId === "dsk" && (s.dsk >= 0.12 || s.qbh >= 0.5);
   switch (marketId) {
     case "pyd": case "ptd": case "cmp": case "att": case "int": case "pry": case "sk": return qb && s.att >= 15;
-    case "ryd": case "car": return qb ? s.car >= 3 : s.car >= 1.5;
+    case "ryd": case "car": return qb ? s.att >= 15 : s.car >= 1.5;
     case "rec": case "recyd": case "tgt": return !qb && s.tgt >= 1.5;
     case "rry": return pos === "RB" && s.car + s.rec >= 4;
     case "atd": return !qb ? s.car + s.tgt >= 2.5 : s.car >= 3;
