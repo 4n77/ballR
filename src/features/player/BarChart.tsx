@@ -16,6 +16,9 @@ export interface ChartBar {
   /** Marked with a dashed outline, e.g. games against tonight's opponent. */
   outline?: boolean;
   title?: string;
+  /** A grey bar behind, e.g. targets behind receptions: the chances he had. */
+  ghost?: number;
+  ghostLabel?: string;
 }
 
 const side = (v: number, line: number) => (v > line ? "over" : v < line ? "under" : "push");
@@ -70,7 +73,7 @@ export function BarChart({
   const tone = toneFor(pick);
   const n = bars.length;
   const [dragging, setDragging] = useState(false);
-  const { max, ticks } = axis(Math.max(Math.min(line, maxLine), avg ?? 0, ...bars.map((b) => b.value)) * 1.12 || 1);
+  const { max, ticks } = axis(Math.max(Math.min(line, maxLine), avg ?? 0, ...bars.map((b) => Math.max(b.value, b.ghost ?? 0))) * 1.12 || 1);
   const pct = (v: number) => Math.min(100, Math.max(0, (v / max) * 100));
   const scroll = useRef<HTMLDivElement>(null);
   const plot = useRef<HTMLDivElement>(null);
@@ -192,6 +195,24 @@ export function BarChart({
                         onClick={() => onSelect?.(selected === i ? null : i)}
                         className="group relative h-full min-w-0 flex-1"
                       >
+                        {b.ghost != null && b.ghost > b.value && (
+                          <>
+                            <span
+                              aria-hidden
+                              className={cn(
+                                "absolute bottom-0 left-1/2 block -translate-x-1/2 rounded-t-[4px] border border-b-0 border-line-2 bg-card-3",
+                                compact ? "w-[calc(100%-4px)] max-w-[40px]" : "w-[calc(100%-3px)] max-w-[56px] rounded-t-[5px] sm:w-[calc(100%-8px)]",
+                                selected != null && selected !== i && "opacity-35",
+                              )}
+                              style={{ height: `${pct(b.ghost)}%` }}
+                            />
+                            {valueSize > 0 && (
+                              <span className="absolute inset-x-0 text-center leading-none text-ink-3" style={{ fontSize: Math.max(8, valueSize - 3), bottom: `calc(${pct(b.ghost)}% + 3px)` }}>
+                                <Num>{String(b.ghost)}</Num>{!compact && b.ghostLabel ? ` ${b.ghostLabel}` : ""}
+                              </span>
+                            )}
+                          </>
+                        )}
                         <span
                           className={cn(
                             "absolute bottom-0 left-1/2 block -translate-x-1/2 rounded-t-[4px]",

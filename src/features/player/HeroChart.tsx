@@ -301,8 +301,8 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
               bars={chronological.map((g) => {
                 const val = market.value(g.stats);
                 return {
-                  key: g.id, value: val, date: g.date, opp: v.teams[g.opp], home: g.home, outline: g.opp === v.data.opponent.id,
-                  title: `${shortDate(g.date, tz)} ${g.home ? "v" : "@"} ${v.teams[g.opp]?.abbr ?? ""}: ${val} ${market.short} in ${g.minutes}${ui.min.unit}${ui.min.unit === "%" ? " of snaps" : ""}`,
+                  key: g.id, value: val, date: g.date, opp: v.teams[g.opp], home: g.home, outline: g.opp === v.data.opponent.id, ...ghostFor(market.id, g),
+                  title: `${shortDate(g.date, tz)} ${g.home ? "v" : "@"} ${v.teams[g.opp]?.abbr ?? ""}: ${val} ${market.short} in ${g.minutes}${ui.min.unit}${ui.min.unit === "%" ? " of snaps" : ""}${market.id === "rec" ? ` on ${g.stats.tgt ?? 0} targets` : market.id === "cmp" ? ` on ${g.stats.att ?? 0} attempts` : ""}`,
                 };
               })}
               line={line}
@@ -498,6 +498,13 @@ function LineStepper() {
       </button>
     </div>
   );
+}
+
+/** NFL: the chances behind the count, drawn as a grey bar: targets behind receptions, attempts behind completions. */
+function ghostFor(marketId: string, g: GameRecord): { ghost?: number; ghostLabel?: string } {
+  if (marketId === "rec") return { ghost: g.stats.tgt ?? 0, ghostLabel: "tgt" };
+  if (marketId === "cmp") return { ghost: g.stats.att ?? 0, ghostLabel: "att" };
+  return {};
 }
 
 function overlayValue(o: Overlay, g: GameRecord, oppRank: (t: string) => number) {

@@ -34,6 +34,7 @@ import { GameLogSection } from "./sections/GameLog";
 import { TeammatesSection } from "./sections/Teammates";
 import { AveragesCarousel } from "./AveragesCarousel";
 import { sportUi } from "@/data/sportUi";
+import { POS_MARKETS } from "@/data/adapters/nfl/markets";
 import type { MarketDef, PlayerDetail, Prop } from "@/data/types";
 
 const ICON = 18;
@@ -125,7 +126,7 @@ function Report({ data }: { data: PlayerDetail }) {
   const tabs = useMemo(() => TABS.filter((t) => !sportUi(adapter.sport).hiddenTabs.includes(t.value)), [adapter.sport]);
   const tab = tabs.some((t) => t.value === params.get("tab")) ? params.get("tab")! : "matchup";
   const propsByMarket = useMemo(() => Object.fromEntries(data.props.map((p) => [p.marketId, p])), [data.props]);
-  const marketId = byId[params.get("market") ?? ""] ? params.get("market")! : data.props[0]?.marketId ?? adapter.markets[0].id;
+  const marketId = byId[params.get("market") ?? ""] ? params.get("market")! : data.props[0]?.marketId ?? (adapter.sport === "nfl" ? POS_MARKETS[player.position]?.[0] : undefined) ?? adapter.markets[0].id;
   const market: MarketDef = byId[marketId];
   const prop: Prop | null = propsByMarket[marketId] ?? null;
   const defaultLine = useMemo(() => {
@@ -224,8 +225,8 @@ function Report({ data }: { data: PlayerDetail }) {
 
   const order = useMemo(() => Object.fromEntries(all.map((m, i) => [m.id, i])), [all]);
   const markets = useMemo(
-    () => adapter.markets.slice().sort((a, b) => Number(!!propsByMarket[b.id]) - Number(!!propsByMarket[a.id]) || order[a.id] - order[b.id]),
-    [adapter.markets, propsByMarket, order],
+    () => adapter.markets.filter((m) => adapter.sport !== "nfl" || propsByMarket[m.id] || POS_MARKETS[player.position]?.includes(m.id)).sort((a, b) => Number(!!propsByMarket[b.id]) - Number(!!propsByMarket[a.id]) || order[a.id] - order[b.id]),
+    [adapter.markets, adapter.sport, player.position, propsByMarket, order],
   );
 
   const summary = prop ? <Summary prop={prop} market={market} /> : <NoProp market={market} />;

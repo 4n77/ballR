@@ -40,6 +40,14 @@ export function nflEligible(marketId: string, pos: string, s: StatLine): boolean
   }
 }
 
+/** Markets that fit each position, for players with no line this week. Props always count too. */
+export const POS_MARKETS: Record<string, string[]> = {
+  QB: ["pyd", "ptd", "cmp", "att", "int", "pry", "ryd", "car", "atd", "fpts", "sk"],
+  RB: ["ryd", "car", "rry", "rec", "recyd", "atd", "td2", "fpts", "tgt"],
+  WR: ["rec", "recyd", "tgt", "atd", "td2", "fpts", "ryd", "car"],
+  TE: ["rec", "recyd", "tgt", "atd", "td2", "fpts"],
+};
+
 export const NFL_STATS: { key: string; label: string; long: string }[] = [
   { key: "pyd", label: "Pass Yds", long: "Passing yards" },
   { key: "ptd", label: "Pass TD", long: "Passing touchdowns" },
