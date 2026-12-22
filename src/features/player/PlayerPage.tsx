@@ -239,7 +239,7 @@ function Report({ data }: { data: PlayerDetail }) {
           <PlayerFace player={player} team={team} size={56} />
           <div className="min-w-0">
             <div className="flex min-w-0 items-center gap-2">
-              <h1 className="truncate text-2xl leading-tight tracking-[-0.01em] text-ink sm:text-4xl">{player.name}</h1>
+              <h1 className={cn("truncate leading-tight tracking-[-0.01em] text-ink", player.name.length > 18 ? "text-xl sm:text-3xl" : "text-2xl sm:text-4xl")} title={player.name}>{player.name}</h1>
               <InjuryTag injury={injuries?.players[player.id]} />
             </div>
             <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-sm text-ink-2">

@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { Bookmark } from "lucide-react";
+import { Bookmark, ChevronLeft, List } from "lucide-react";
+import { Sheet } from "@/components/Sheet";
 import { Empty, Num, PANEL, Skeleton } from "@/components/ui";
 import { useTimeZone } from "@/store/settings";
 import { dayKey, ordinal, relTime, timeOnly } from "@/lib/format";
@@ -23,6 +24,7 @@ export function SoccerHome() {
   const tz = useTimeZone();
   const [day, setDay] = useState<string | null>(null);
   const [league, setLeague] = useState<number | null>(null);
+  const [allOpen, setAllOpen] = useState(false);
   const live = useLiveList();
 
   const days = useMemo(() => {
@@ -32,64 +34,123 @@ export function SoccerHome() {
     return [...m.entries()];
   }, [w, tz]);
   const active = day ?? days[0]?.[0] ?? null;
-  const list = useMemo(() => (w ? w.fixtures.filter((f) => dayKey(iso(f.t), tz) === active && (league == null || f.l === league)) : []), [w, active, league, tz]);
+  const list = useMemo(() => (w ? w.fixtures.filter((f) => dayKey(iso(f.t), tz) === active) : []), [w, active, tz]);
 
   if (error) return <Empty title="Couldn't load soccer" body={error.message} />;
   if (loading || !w) return <div className="space-y-3 p-3"><Skeleton className="h-10" /><Skeleton className="h-64" /><Skeleton className="h-64" /></div>;
   if (!w.fixtures.length) return <Empty title="No fixtures soon" body="Covered leagues have no matches in the next two weeks." />;
 
-  const leaguesToday = w.leagues.filter((l) => w.fixtures.some((f) => f.l === l.id && dayKey(iso(f.t), tz) === active));
+  const withGames = w.leagues.filter((l) => w.fixtures.some((f) => f.l === l.id));
+  const leaguesToday = withGames.filter((l) => w.fixtures.some((f) => f.l === l.id && dayKey(iso(f.t), tz) === active));
+  const picked = league != null ? w.league.get(league) : null;
+  // One league: every fixture it has coming up, by date. Otherwise the chosen day, by league.
+  const groups: { key: string; head: ReactNode; list: RawFixture[] }[] = picked
+    ? [...new Set(w.fixtures.filter((f) => f.l === picked.id).map((f) => dayKey(iso(f.t), tz)))].map((d) => ({
+        key: d,
+        head: <span className="text-ink">{new Date(`${d}T12:00:00`).toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long" })}</span>,
+        list: w.fixtures.filter((f) => f.l === picked.id && dayKey(iso(f.t), tz) === d),
+      }))
+    : leaguesToday.map((l) => ({
+        key: String(l.id),
+        head: <button onClick={() => setLeague(l.id)} className="inline-flex min-w-0 items-center gap-2 text-ink hover:text-accent"><LeagueBadge id={l.id} /> <span className="truncate">{l.name}</span> <span className="shrink-0 text-ink-3">{l.country}</span></button>,
+        list: list.filter((f) => f.l === l.id),
+      }));
+  const shown = picked ? w.fixtures.filter((f) => f.l === picked.id) : list;
 
   return (
-    <div className="space-y-3 px-3 pt-3 pb-6">
-      <div className="flex items-center justify-between gap-3 px-1">
+    <div className="px-3 pt-3 pb-6">
+      <div className="mb-3 flex items-center justify-between gap-3 px-1">
         <h1 className="text-xl text-ink">Soccer</h1>
         <span className="text-xs text-ink-3">updated {relTime(w.generatedAt)}</span>
       </div>
 
-      <div className="no-scrollbar -mx-3 flex gap-1.5 overflow-x-auto px-3">
-        {days.map(([d, n]) => {
-          const date = new Date(`${d}T12:00:00`);
-          return (
-            <button key={d} onClick={() => setDay(d)} aria-pressed={d === active}
-              className={cn("flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-lg border text-xs transition-colors", d === active ? "border-accent bg-accent-soft text-accent" : "border-line bg-card text-ink-2 hover:border-line-2")}>
-              <span>{date.toLocaleDateString("en-AU", { weekday: "short" })}</span>
-              <span className="text-base leading-tight text-ink">{date.getDate()}</span>
-              <span className="text-[10px] text-ink-3"><Num>{String(n)}</Num></span>
-            </button>
-          );
-        })}
-      </div>
+      <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[210px_minmax(0,1fr)_340px] [&>*]:min-w-0">
+        {/* Every league, like a club's sidebar: tap one to see all its fixtures. */}
+        <nav className={cn(PANEL, "hidden overflow-hidden lg:sticky lg:top-3 lg:block")} aria-label="Leagues">
+          <div className="border-b border-line px-3 py-2 text-[11px] tracking-wide text-ink-3 uppercase">Leagues</div>
+          <ul className="max-h-[calc(100vh-120px)] overflow-y-auto py-1">
+            <li><LeagueRow on={league == null} onClick={() => setLeague(null)} label="All matches" n={w.fixtures.length} /></li>
+            {withGames.map((l) => (
+              <li key={l.id}><LeagueRow on={league === l.id} onClick={() => setLeague(l.id)} icon={<LeagueBadge id={l.id} />} label={l.name} sub={l.country} n={w.fixtures.filter((f) => f.l === l.id).length} /></li>
+            ))}
+          </ul>
+        </nav>
 
-      <div className="no-scrollbar -mx-3 flex gap-1.5 overflow-x-auto px-3">
-        <button onClick={() => setLeague(null)} className={cn("h-8 shrink-0 rounded-full border px-3 text-xs", league == null ? "border-accent text-accent" : "border-line-2 text-ink-2")}>All matches</button>
-        {w.leagues.filter((l) => w.fixtures.some((f) => f.l === l.id)).map((l) => {
-          const today = leaguesToday.some((x) => x.id === l.id);
-          const n = w.fixtures.filter((f) => f.l === l.id).length;
-          return (
-            <button key={l.id} disabled={!n}
-              onClick={() => {
-                if (league === l.id) return setLeague(null);
-                setLeague(l.id);
-                if (!today) { const f = w.fixtures.find((x) => x.l === l.id); if (f) setDay(dayKey(iso(f.t), tz)); }
-              }}
-              className={cn("inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border pr-3 pl-1.5 text-xs disabled:opacity-40", league === l.id ? "border-accent text-accent" : today ? "border-line-2 text-ink" : "border-line text-ink-3")}>
-              <img src={leagueLogo(l.id)} alt="" className="h-5 w-5 rounded-full bg-white object-contain p-0.5" /> {l.name} <Num className="text-ink-3">{String(n)}</Num>
-            </button>
-          );
-        })}
-      </div>
+        <div className="min-w-0 space-y-3">
+          {picked ? (
+            <div className="flex items-center gap-2">
+              <button onClick={() => setLeague(null)} className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-line-2 px-3 text-xs text-ink-2 hover:text-ink"><ChevronLeft size={14} /> All matches</button>
+              <div className="flex min-w-0 items-center gap-2 text-sm text-ink"><LeagueBadge id={picked.id} size={22} /> <span className="truncate">{picked.name}</span></div>
+            </div>
+          ) : (
+            <>
+              <div className="no-scrollbar -mx-3 flex gap-1.5 overflow-x-auto px-3">
+                {days.map(([d, n]) => {
+                  const date = new Date(`${d}T12:00:00`);
+                  return (
+                    <button key={d} onClick={() => setDay(d)} aria-pressed={d === active}
+                      className={cn("flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-lg border text-xs transition-colors", d === active ? "border-accent bg-accent-soft text-accent" : "border-line bg-card text-ink-2 hover:border-line-2")}>
+                      <span>{date.toLocaleDateString("en-AU", { weekday: "short" })}</span>
+                      <span className="text-base leading-tight text-ink">{date.getDate()}</span>
+                      <span className="text-[10px] text-ink-3"><Num>{String(n)}</Num></span>
+                    </button>
+                  );
+                })}
+              </div>
+              {/* Phones: only the leagues playing that day, plus the full list in a sheet. */}
+              <div className="no-scrollbar -mx-3 flex gap-1.5 overflow-x-auto px-3 lg:hidden">
+                <button onClick={() => setAllOpen(true)} className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-line-2 px-3 text-xs text-ink-2"><List size={13} /> All leagues</button>
+                {leaguesToday.map((l) => (
+                  <button key={l.id} onClick={() => setLeague(l.id)} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-line-2 pr-3 pl-1.5 text-xs text-ink">
+                    <LeagueBadge id={l.id} /> {l.name}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
 
-      <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_380px] [&>*]:min-w-0">
-        <div className="grid min-w-0 grid-cols-1 gap-2.5 md:grid-cols-2">
-          {w.leagues.flatMap((l) => list.filter((f) => f.l === l.id)).map((f) => <FixtureCard key={f.id} w={w} f={f} tz={tz} live={live.data?.get(f.id)} />)}
+          {groups.map((g) => (
+            <section key={g.key} className="space-y-2">
+              <h2 className="flex items-center justify-between gap-2 px-1 text-sm">{g.head}<span className="shrink-0 text-xs text-ink-3"><Num>{String(g.list.length)}</Num></span></h2>
+              <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 lg:grid-cols-1">
+                {g.list.map((f) => <FixtureCard key={f.id} w={w} f={f} tz={tz} live={live.data?.get(f.id)} />)}
+              </div>
+            </section>
+          ))}
         </div>
+
         <div className="order-first space-y-3 lg:sticky lg:top-3 lg:order-none">
-          <EdgesPanel day={edgeItems(w, list)} week={edgeItems(w, w.fixtures)} allHref="/props" />
+          <EdgesPanel day={edgeItems(w, shown)} week={edgeItems(w, w.fixtures)} allHref="/props" />
           <SavedLink />
         </div>
       </div>
+
+      <Sheet open={allOpen} onClose={() => setAllOpen(false)} title="Leagues" subtitle="Tap one for all its fixtures.">
+        <ul className="-mx-1">
+          {withGames.map((l) => (
+            <li key={l.id}><LeagueRow on={league === l.id} onClick={() => { setLeague(l.id); setAllOpen(false); }} icon={<LeagueBadge id={l.id} />} label={l.name} sub={l.country} n={w.fixtures.filter((f) => f.l === l.id).length} /></li>
+          ))}
+        </ul>
+      </Sheet>
     </div>
+  );
+}
+
+function LeagueBadge({ id, size = 20 }: { id: number; size?: number }) {
+  return <img src={leagueLogo(id)} alt="" className="shrink-0 rounded-full bg-white object-contain p-0.5" style={{ width: size, height: size }} />;
+}
+
+function LeagueRow({ on, onClick, icon, label, sub, n }: { on: boolean; onClick: () => void; icon?: ReactNode; label: string; sub?: string; n: number }) {
+  return (
+    <button onClick={onClick} aria-pressed={on}
+      className={cn("flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors", on ? "bg-accent-soft text-accent" : "text-ink-2 hover:bg-card-2 hover:text-ink")}>
+      {icon ?? <span className="h-5 w-5 shrink-0" />}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate">{label}</span>
+        {sub && <span className="block truncate text-[10px] text-ink-3">{sub}</span>}
+      </span>
+      <Num className="shrink-0 text-ink-3">{String(n)}</Num>
+    </button>
   );
 }
 

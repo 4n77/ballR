@@ -22,15 +22,16 @@ export function Overview({ w, f, m, onTab }: { w: SoccerWorld; f: RawFixture; m:
   return (
     <div className="space-y-3 px-3">
       <KeyNumbers w={w} f={f} m={m} />
-      {ph && pa && (
-        <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2 [&>*]:min-w-0">
-          <GoalsPanel w={w} f={f} ph={ph} pa={pa} />
-          <StylePanel w={w} f={f} ph={ph} pa={pa} />
-        </div>
-      )}
+      {/* Two independent columns, so a short panel never leaves a hole beside a tall one. */}
       <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2 [&>*]:min-w-0">
-        <NewsSummary w={w} f={f} onMore={() => onTab("news")} />
-        <Table w={w} f={f} />
+        <div className="space-y-3">
+          {ph && pa && <GoalsPanel w={w} f={f} ph={ph} pa={pa} />}
+          <NewsSummary w={w} f={f} onMore={() => onTab("news")} />
+        </div>
+        <div className="space-y-3">
+          {ph && pa && <StylePanel w={w} f={f} ph={ph} pa={pa} />}
+          <Table w={w} f={f} />
+        </div>
       </div>
       <FormStrip w={w} f={f} onMore={() => onTab("form")} />
     </div>
