@@ -8,6 +8,7 @@ import { formatLine, shortDate, shortName } from "@/lib/format";
 import { useTimeZone } from "@/store/settings";
 import { summarise } from "@/stats/engine";
 import { useView } from "./view";
+import type { MatchupScope } from "@/data/types";
 
 /** Rank 1 allows the least. Green when soft for this player, red when tough. */
 function RankChip({ rank, n }: { rank: number; n: number }) {
@@ -30,7 +31,7 @@ export function NextGameCard() {
   const n = leagueTeams;
 
   const dvp = useAsync(() => adapter.getDefenseVsPosition(opp.id, pos), [opp.id, pos, adapter.sport]);
-  const rel = useAsync(() => adapter.getMatchupStats?.(opp.id, pos, market.id) ?? Promise.resolve(null), [opp.id, pos, market.id, adapter.sport]);
+  const rel = useAsync(() => adapter.getMatchupStats?.(opp.id, pos, market.id, data.player.id) ?? Promise.resolve(null), [opp.id, pos, market.id, data.player.id, adapter.sport]);
   const ctx = useAsync(() => adapter.getTeamContext(opp.id, data.game.startsAt), [opp.id, adapter.sport]);
   const odds = useAsync(() => adapter.getGameOdds(data.game.id), [data.game.id, adapter.sport]);
 
@@ -50,6 +51,18 @@ export function NextGameCard() {
   const yes = market.kind === "yesno";
   const chance = side === "over" ? v.probs.over : v.probs.under;
   const posName = adapter.positionNames[pos] ?? `${pos}s`;
+  const styleName = adapter.dvpGroups?.style?.find((g) => rel.data?.some((r) => r.scope === "style" && r.label.toLowerCase().endsWith(g.label.toLowerCase())))?.label;
+  // One overall read: the average spot across every ranked number, 0 toughest to 1 softest.
+  const relRows = rel.data ?? [];
+  const grade = relRows.length ? relRows.reduce((a, r) => a + (r.rank - 1) / Math.max(1, r.n - 1), 0) / relRows.length : null;
+  const teamTotal = total != null && spread != null ? total / 2 - spread / 2 : null;
+  const SECTIONS: [MatchupScope, string, number][] = [
+    ["pos", `Allowed to ${posName}`, 5],
+    ["style", `Allowed to ${styleName ? styleName.toLowerCase() : "his type of player"}`, 4],
+    ["shots", "At the spots he shoots from", 4],
+    ["team", "Allowed to everyone", 3],
+    ["them", `${opp.abbr}'s own game`, 2],
+  ];
 
   return (
     <div className="text-xs">
@@ -71,32 +84,53 @@ export function NextGameCard() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 border-b border-line px-3 py-2">
-        <Cell k={`${data.team.abbr} spread`} v={spread == null ? "-" : `${spread > 0 ? "+" : ""}${formatLine(spread)}`} />
-        <Cell k="Game total" v={total == null ? "-" : formatLine(total)} />
+      <div className="grid grid-cols-4 gap-2 border-b border-line px-3 py-2">
+        <Cell k="Spread" v={spread == null ? "-" : `${spread > 0 ? "+" : ""}${formatLine(spread)}`} />
+        <Cell k="Total" v={total == null ? "-" : formatLine(total)} />
+        <Cell k="Team total" v={teamTotal == null ? "-" : teamTotal.toFixed(1)} />
+        <Cell k={`${opp.abbr} rest`} v={ctx.data ? (ctx.data.backToBack ? "B2B" : `${ctx.data.restDays}d`) : "-"} tone={ctx.data?.backToBack ? "text-pos" : undefined} />
       </div>
 
       <div className="px-3 py-2">
-        <div className="mb-1 flex items-center justify-between text-[10px] text-ink-3 uppercase">
-          <span>{opp.abbr} and {market.label.toLowerCase()}</span>
+        <div className="mb-1 flex items-center justify-between gap-2 text-[10px] text-ink-3 uppercase">
+          <span className="truncate">{opp.abbr} and {market.label.toLowerCase()}</span>
           <span className="shrink-0 normal-case">#1 toughest</span>
         </div>
+        {grade != null && (
+          <div className="mb-1.5 rounded-[4px] bg-card-2 px-2 py-1.5">
+            <div className="flex items-baseline justify-between">
+              <span className="text-[10px] text-ink-3 uppercase">Matchup</span>
+              <span className={cn("text-[11px] font-medium", grade >= 0.62 ? "text-pos" : grade <= 0.38 ? "text-neg" : "text-ink-2")}>
+                {grade >= 0.75 ? "Very soft" : grade >= 0.62 ? "Soft" : grade <= 0.25 ? "Very tough" : grade <= 0.38 ? "Tough" : "Neutral"}
+              </span>
+            </div>
+            <div className="relative mt-1 h-1.5 rounded-full" style={{ background: "linear-gradient(90deg, var(--neg), var(--card-3) 50%, var(--pos))" }}>
+              <span className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-card bg-ink" style={{ left: `${grade * 100}%` }} />
+            </div>
+            <div className="mt-0.5 text-[9px] text-ink-3">Average spot across {relRows.length} numbers below.</div>
+          </div>
+        )}
         {!rel.data && !dvp.data ? <div className="h-24 animate-pulse rounded bg-card-2" /> : rel.data?.length ? (
           <>
-            {(["pos", "team", "them"] as const).map((sc) => {
-              const list = rel.data!.filter((r) => r.scope === sc);
+            {SECTIONS.map(([sc, title, max]) => {
+              const list = rel.data!.filter((r) => r.scope === sc).slice(0, max);
               if (!list.length) return null;
               return (
                 <div key={sc} className="mt-1 first:mt-0">
-                  <div className="px-1 text-[9px] tracking-wide text-ink-3 uppercase">{sc === "pos" ? `Against ${posName}` : sc === "team" ? "Against everyone" : `${opp.abbr}'s own game`}</div>
+                  <div className="px-1 text-[9px] tracking-wide text-ink-3 uppercase">{title}</div>
                   <ul>
-                    {list.map((r, i) => (
-                      <li key={r.key} className={cn("flex items-center gap-2 rounded px-1 py-px", sc === "pos" && i === 0 && "bg-card-2")}>
-                        <span className={cn("min-w-0 flex-1 truncate", sc === "pos" && i === 0 ? "text-ink" : "text-ink-2")}>{r.label.replace(" to his position", "").replace(/ against them$/, "")}</span>
-                        <Num className="w-11 text-right text-ink-2">{r.fmt === "pct" ? `${r.value.toFixed(1)}%` : r.value.toFixed(1)}</Num>
-                        <RankChip rank={r.rank} n={r.n} />
-                      </li>
-                    ))}
+                    {list.map((r, i) => {
+                      const diff = r.avg ? (r.value - r.avg) / Math.abs(r.avg) : 0;
+                      const good = (r.up ?? true) ? diff > 0 : diff < 0;
+                      return (
+                        <li key={r.key} className={cn("flex items-center gap-2 rounded px-1 py-px", sc === "pos" && i === 0 && "bg-card-2")}>
+                          <span className={cn("min-w-0 flex-1 truncate", sc === "pos" && i === 0 ? "text-ink" : "text-ink-2")}>{r.label.replace(" to his position", "").replace(/ against them$/, "").replace(/ allowed to .*$/, "").replace(/ allowed( |$)/, "$1").replace("Defensive rating (pts per 100)", "Def rating (per 100)").replace(/^Def rebounds/, "Def rebounds").replace("Pts per shot at his spots", "Pts per shot")}</span>
+                          <Num className="w-10 text-right text-ink-2">{r.fmt === "pct" ? `${r.value.toFixed(1)}%` : r.value.toFixed(1)}</Num>
+                          <Num className={cn("w-9 text-right text-[10px]", Math.abs(diff) < 0.03 ? "text-ink-3" : good ? "text-pos" : "text-neg")}>{r.avg ? `${diff > 0 ? "+" : ""}${Math.round(diff * 100)}%` : ""}</Num>
+                          <RankChip rank={r.rank} n={r.n} />
+                        </li>
+                      );
+                    })}
                   </ul>
                 </div>
               );
@@ -119,7 +153,7 @@ export function NextGameCard() {
             ))}
           </ul>
         )}
-        <p className="mt-1 text-[10px] leading-snug text-ink-3">Per game this season. Green helps the over, red hurts it.</p>
+        <p className="mt-1 text-[10px] leading-snug text-ink-3">This season, next to league average. Green helps the over, red hurts it.</p>
       </div>
     </div>
   );

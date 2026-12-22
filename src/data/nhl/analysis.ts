@@ -1,3 +1,4 @@
+import type { StatWebData, WebAxis } from "@/data/types";
 import { avgOf, inBand, minsOk, type Band, type MinRange } from "@/stats/bands";
 import type { NhlWorld, Skate } from "./world";
 import { reg } from "./world";
@@ -323,4 +324,57 @@ export function shotProfiles(w: NhlWorld, data: RawNhlShots, against: boolean, a
   const sorted = [...out.values()].sort((a, b) => b.total.shots - a.total.shots);
   sorted.forEach((p, i) => { p.total.rank = i + 1; p.total.n = n; });
   return out;
+}
+
+/* ------------------------------------------------------------------ stat web */
+
+const NHL_WEB: Record<string, string[]> = {
+  C: ["goals", "assists", "points", "sog", "ppp", "fow", "hits"],
+  W: ["goals", "assists", "points", "sog", "ppp", "hits", "blocks"],
+  D: ["points", "assists", "sog", "blocks", "hits", "ppp"],
+  G: ["saves", "ga", "so"],
+};
+
+/**
+ * His numbers as percentiles among regulars at his position (10+ games), and what tonight's opponent
+ * allows to the position as percentiles of all teams (100 = gives up the most).
+ */
+export function nhlStatWeb(w: NhlWorld, pid: number, pos: PosKey, opp: number | null): StatWebData | null {
+  const keys = NHL_WEB[pos];
+  if (!keys) return null;
+  const goalie = pos === "G";
+  // Per player: games and per-stat sums.
+  const sums = new Map<number, { n: number; toi: number; s: Record<string, number> }>();
+  if (goalie) {
+    for (const [id, list] of w.goalieGames) {
+      const gs = list.filter((x) => x.started);
+      sums.set(id, { n: gs.length, toi: 60, s: { saves: gs.reduce((a, x) => a + x.saves, 0), ga: gs.reduce((a, x) => a + x.ga, 0), so: gs.filter((x) => x.ga === 0 && x.toi >= 58).length } });
+    }
+  } else {
+    for (const [id, list] of w.skates) {
+      const gs = list.filter((x) => posKey(x.pos) === pos);
+      if (!gs.length) continue;
+      const s: Record<string, number> = {};
+      for (const k of keys) s[k] = gs.reduce((a, x) => a + ((x as unknown as Record<string, number>)[k] ?? 0), 0);
+      sums.set(id, { n: gs.length, toi: gs.reduce((a, x) => a + x.toi, 0) / gs.length, s });
+    }
+  }
+  const me = sums.get(pid);
+  if (!me?.n) return null;
+  const minToi = goalie ? 0 : pos === "D" ? 14 : 10;
+  const pool = [...sums.entries()].filter(([id, p]) => id === pid || (p.n >= 10 && p.toi >= minToi));
+  const dvp = dvpTable(w, pos);
+  const mine = opp != null ? dvp.find((r) => r.team === opp) : undefined;
+  const pct = (x: number, vals: number[]) => (vals.length > 1 ? (vals.filter((v) => v < x).length / (vals.length - 1)) * 100 : 50);
+  const axes: WebAxis[] = keys.map((k) => {
+    const v = me.s[k] / me.n;
+    const vals = pool.map(([, p]) => p.s[k] / p.n);
+    const cell = mine?.stats[k];
+    const label = k === "ga" ? "Goals against" : k === "so" ? "Shutouts" : DVP_STATS.find((s) => s.key === k)?.label ?? k;
+    return {
+      key: k, label, player: v, playerPct: pct(v, vals), playerRank: vals.filter((x) => x > v).length + 1,
+      ...(cell ? { def: cell.allowed, defRank: cell.rank, defPct: ((cell.rank - 1) / Math.max(1, dvp.length - 1)) * 100 } : {}),
+    };
+  });
+  return { pos, axes, pool: pool.length, teams: dvp.length };
 }

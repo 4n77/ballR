@@ -10,7 +10,7 @@ import { bySeason, side, verdict, type Impact, type ImpactGame, type MateShift }
  * - Shot locations, play types, tracking data and quarter splits: not shown.
  * - Positions come as G, F or C only.
  */
-import type {
+import type { StatWebData, WebAxis,
   Absence, BoxLine, BoxMissing, Defender, GameBox, InjuryHistory, InjuryStint, DepthChart, DepthPlayer, DepthPos, DvpGroupBy, DvpRow, DvpTeamRow, Game, GameLogEntry, MatchupMetric, MatchupStat, GameOdds, Grade, Movement, Player,
   PlayerDetail, Prop, RankingRow, SimilarRow, Slate, StatLine, Team, TeamContext, Trait,
 } from "../../types";
@@ -92,6 +92,8 @@ interface World {
   odds: Record<string, Snapshot["upcoming"][number]>;
   allowed: Record<DvpGroupBy, Record<string, Record<string, StatLine[]>>>; // [by][team][group] per game, newest first
   pace: Record<string, number>;
+  /** Each player's play-style group (STYLE_GROUPS key). */
+  style: Record<string, string>;
   props: Prop[];
 }
 
@@ -290,7 +292,7 @@ function build(snap: Snapshot, league: BasketLeague): World {
 
   const w: World = {
     league, now, tid, generatedAt: snap.generatedAt, season: snap.season.name, source: snap.source,
-    teams, players, bySlug, records, logs, teamGamesNow, playedIn, rowsByGame, gameIx, games, allowed, pace,
+    teams, players, bySlug, records, logs, teamGamesNow, playedIn, rowsByGame, gameIx, games, allowed, pace, style,
     standings: Object.fromEntries(Object.entries(snap.standings).map(([id, s]) => [T(Number(id)), s])),
     odds: Object.fromEntries(snap.upcoming.map((u) => [String(u.id), u])),
     props: [],
@@ -1231,13 +1233,14 @@ const M: Record<string, Metric> = {
   posBlk: { key: "posBlk", label: "Blocks by his position against them", scope: "pos", up: true, get: perPos("blk") },
   theirFga: { key: "theirFga", label: "Their shot attempts", scope: "them", up: true, get: own("fga") },
   theirFta: { key: "theirFta", label: "Their FTA drawn", scope: "them", up: true, get: own("fta") },
+  defRtg: { key: "defRtg", label: "Defensive rating (pts per 100)", scope: "team", up: true, get: (t) => { const o = t.opp; const poss = (o.fga ?? 0) - (o.oreb ?? 0) + (o.tov ?? 0) + 0.44 * (o.fta ?? 0); return poss ? (100 * (o.pts ?? 0)) / poss : null; } },
   posPf: { key: "posPf", label: "Fouls by his position against them", scope: "pos", up: true, get: perPos("pf") },
   theirPf: { key: "theirPf", label: "Their fouls", scope: "them", up: true, get: own("pf") },
 };
 
 /** Opponent numbers for each stat, most direct first. */
 const FOR_STAT: Record<string, string[]> = {
-  pts: ["posPts", "teamPts", "posFg", "oppFg", "teamFg3m", "posFta", "oppFta"],
+  pts: ["posPts", "teamPts", "defRtg", "posFg", "oppFg", "teamFg3m", "posFta", "oppFta"],
   reb: ["posReb", "posDreb", "posOreb", "teamReb", "teamDreb", "teamOreb", "theirMiss", "theirFg", "theirReb", "theirOreb"],
   ast: ["posAst", "teamAst", "oppFgm", "oppFg", "forced", "theirStl"],
   fg3m: ["posFg3m", "posFg3a", "posFg3p", "teamFg3m", "teamFg3a", "teamFg3p"],
@@ -1251,7 +1254,7 @@ const FOR_STAT: Record<string, string[]> = {
 };
 
 /** Every opponent number that bears on a market, with each team's value. Higher "up" values help the over. */
-export async function getMatchupTable(pos: string, marketId: string): Promise<MatchupMetric[]> {
+export async function getMatchupTable(pos: string, marketId: string, playerId?: string): Promise<MatchupMetric[]> {
   const w = await world();
   const m = NBA_MARKET_MAP[marketId];
   if (!m) return [];
@@ -1273,9 +1276,57 @@ export async function getMatchupTable(pos: string, marketId: string): Promise<Ma
     for (const t of teams) { const x = metric.get(sums[t], pos); if (x != null) values[t] = metric.fmt === "pct" ? x * 100 : x; }
     out.push({ key: k, label: metric.label.replace(" to his position", "").replace(/ against them$/, ""), fmt: metric.fmt === "pct" ? "pct" : "dec", up: metric.up, scope: metric.scope, values });
   }
-  return out.slice(0, 12);
+  const res = out.slice(0, 11);
+  // Against his play style: the same stats, allowed to players who play like him (high-usage guards, rim bigs...).
+  const st = playerId ? w.style[playerId] : undefined;
+  const stLabel = STYLE_GROUPS.find((g) => g.key === st)?.label;
+  if (st && stLabel) {
+    const LBL: Record<string, string> = { pts: "Points", reb: "Rebounds", ast: "Assists", fg3m: "Threes", stl: "Steals", blk: "Blocks", tov: "Turnovers", pf: "Fouls", fta: "FTA", ftm: "FTM", fgm: "FGM" };
+    for (const k of stats) {
+      if (!LBL[k]) continue;
+      res.push({ key: `sty_${k}`, label: `${LBL[k]} allowed to ${stLabel.toLowerCase()}`, fmt: "dec", up: true, scope: "style",
+        values: Object.fromEntries(teams.map((t) => [t, allowedAvg(w, "style", t, st, k, "szn")])) });
+    }
+  }
+  return res;
 }
 
-export async function getMatchupStats(oppId: string, pos: string, marketId: string): Promise<MatchupStat[]> {
-  return statsFromTable(oppId, await getMatchupTable(pos, marketId));
+export async function getMatchupStats(oppId: string, pos: string, marketId: string, playerId?: string): Promise<MatchupStat[]> {
+  return statsFromTable(oppId, await getMatchupTable(pos, marketId, playerId));
+}
+
+/** Stat web spokes by position: what matters for each. */
+const WEB: Record<string, string[]> = {
+  G: ["pts", "ast", "fg3m", "reb", "stl", "fta", "tov"],
+  F: ["pts", "reb", "ast", "fg3m", "stl", "blk"],
+  C: ["pts", "reb", "oreb", "ast", "blk", "fta"],
+};
+
+/**
+ * His spokes as percentiles among regulars at his position (10+ games, 15+ minutes), and tonight's
+ * opponent's as percentiles of what all teams allow to the position (100 = gives up the most).
+ */
+export async function getStatWeb(playerId: string, oppId: string): Promise<StatWebData | null> {
+  const w = await world();
+  const p = w.players[playerId];
+  const pos = p ? (["G", "F", "C"].includes(p.position[0]) ? p.position[0] : "G") : null;
+  if (!p || !pos || (w.logs[playerId]?.length ?? 0) < 3) return null;
+  const pool = Object.keys(w.logs).filter((id) => w.players[id]?.position[0] === pos && w.logs[id].length >= 10 && avg(w.logs[id].map((g) => g.minutes)) >= 15);
+  if (!pool.includes(playerId)) pool.push(playerId);
+  const avgs = new Map(pool.map((id) => [id, averages(w.logs[id] ?? [])]));
+  const mine = avgs.get(playerId)!;
+  const teams = Object.keys(w.allowed.pos).filter((t) => w.teams[t]);
+  const pct = (x: number, vals: number[]) => (vals.length > 1 ? (vals.filter((v) => v < x).length / (vals.length - 1)) * 100 : 50);
+  const axes: WebAxis[] = WEB[pos].map((key) => {
+    const v = mine[key] ?? 0;
+    const vals = pool.map((id) => avgs.get(id)![key] ?? 0);
+    const dvals = teams.map((t) => allowedAvg(w, "pos", t, pos, key, "szn"));
+    const d = allowedAvg(w, "pos", oppId, pos, key, "szn");
+    return {
+      key, label: NBA_STATS.find((s) => s.key === key)?.long ?? ({ oreb: "Off rebounds", fta: "Free throw attempts" } as Record<string, string>)[key] ?? key,
+      player: v, playerPct: pct(v, vals), playerRank: vals.filter((x) => x > v).length + 1,
+      def: d, defPct: pct(d, dvals), defRank: dvals.filter((x) => x < d).length + 1,
+    };
+  });
+  return { pos, axes, pool: pool.length, teams: teams.length };
 }

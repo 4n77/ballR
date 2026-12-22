@@ -15,6 +15,7 @@ import { SoccerViewContext, abbr, type DefCell, type SoccerView, type StatDef } 
 import { Hero } from "./player/Hero";
 import { SoccerFilterSheet } from "./player/Filters";
 import { GameLog, Splits, TeamNews, label } from "./player/Sections";
+import { SoccerStatWeb } from "./player/StatWeb";
 
 const POS: Record<string, string> = { G: "Goalkeeper", D: "Defender", M: "Midfielder", F: "Forward" };
 const MAX: Record<PlayerStatKey, number> = { goals: 3.5, assists: 2.5, ga: 3.5, shots: 10.5, sot: 6.5, yellow: 1.5, fouls: 6.5, tackles: 8.5, passes: 120.5, fouled: 6.5, saves: 10.5 };
@@ -153,6 +154,7 @@ function Page({ w, pid }: { w: SoccerWorld; pid: number }) {
             <Splits />
             <div className="space-y-3"><TeamNews /></div>
           </div>
+          <SoccerStatWeb />
           <GameLog />
         </div>
         <SoccerFilterSheet open={sheet} onClose={() => setSheet(false)} />

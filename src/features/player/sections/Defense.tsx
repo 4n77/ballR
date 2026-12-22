@@ -7,6 +7,20 @@ import { ordinal } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import type { MarketDef, PlayerDetail } from "@/data/types";
 import { ShotsAllowedPanel } from "./Shooting";
+import { StatWeb, type WebAxis } from "@/features/common/StatWeb";
+import { DVP_FOR } from "@/data/adapters/nfl/markets";
+
+/** What each basketball position's defence web shows. */
+const BASKET_WEB: Record<string, string[]> = {
+  G: ["pts", "ast", "fg3m", "reb", "stl", "tov", "ftm"],
+  F: ["pts", "reb", "ast", "fg3m", "stl", "blk"],
+  C: ["pts", "reb", "ast", "blk", "fgm", "ftm"],
+};
+const LONG: Record<string, string> = {
+  pts: "Points", reb: "Rebounds", ast: "Assists", fg3m: "Threes", stl: "Steals", blk: "Blocks", tov: "Turnovers", ftm: "Free throws", fgm: "Field goals", pf: "Fouls",
+  fpts: "Fantasy pts", pyd: "Pass yards", ptd: "Pass TDs", cmp: "Completions", att: "Attempts", int: "INT", sk: "Sacks", ryd: "Rush yards", car: "Carries",
+  tgt: "Targets", rec: "Receptions", recyd: "Rec yards", td: "TDs", dsk: "Sacks", qbh: "QB hits",
+};
 
 export function DefenseSection({ data, market }: { data: PlayerDetail; market: MarketDef }) {
   const adapter = useAdapter();
@@ -85,48 +99,20 @@ export function DefenseSection({ data, market }: { data: PlayerDetail; market: M
           <p className="text-sm text-ink-2 first-letter:uppercase">{adapter.positionNames[pos] ?? `${pos}s`} against {teamAbbr}, next to league average</p>
           <Segmented size="sm" value={win} onChange={setWin} options={[{ value: "szn", label: "SZN" }, { value: "l10", label: "L10" }, { value: "l5", label: "L5" }]} />
         </div>
-        {radar.data ? <Radar values={radar.data} stats={adapter.radarStats} labels={Object.fromEntries(adapter.dvpStats.map((s) => [s.key, s.label]))} /> : <Skeleton className="mt-4 h-64" />}
+        {radar.data && rows.data ? (() => {
+          const keys = (adapter.sport === "nfl" ? DVP_FOR[pos] : BASKET_WEB[pos]) ?? rows.data.map((r) => r.stat);
+          const n = leagueTeams;
+          const axes: WebAxis[] = keys.flatMap((k) => {
+            const r = rows.data!.find((x) => x.stat === k);
+            if (!r) return [];
+            const rank = r.rank[win];
+            return [{ key: k, label: LONG[k] ?? r.label, def: r.allowed, defRank: rank, defPct: ((rank - 1) / Math.max(1, n - 1)) * 100, vsLeague: radar.data![k] ?? r.vsLeague }];
+          });
+          return <div className="-mx-4 mt-3"><StatWeb axes={axes} teams={n} note={`Season averages; ranks and the web use ${win === "szn" ? "the season" : `the last ${win === "l10" ? 10 : 5} games`}. % is against league average.`} /></div>;
+        })() : <Skeleton className="mt-4 h-64" />}
       </div>
     </Card>
     <ShotsAllowedPanel teamId={team} teamAbbr={teamAbbr} pos={pos} />
     </>
-  );
-}
-
-function Radar({ values, stats, labels }: { values: Record<string, number>; stats: string[]; labels: Record<string, string> }) {
-  const S = 320, C = S / 2, R = 108;
-  const ang = (i: number) => -Math.PI / 2 + (i * 2 * Math.PI) / stats.length;
-  const scale = (v: number) => R * Math.min(1, Math.max(0.06, (1 + v - 0.4) / 1.2));
-  const pt = (i: number, r: number) => [C + r * Math.cos(ang(i)), C + r * Math.sin(ang(i))] as const;
-  const poly = (fn: (i: number) => number) => stats.map((_, i) => pt(i, fn(i)).join(",")).join(" ");
-
-  return (
-    <svg viewBox={`0 0 ${S} ${S}`} className="mx-auto mt-2 block h-auto w-full max-w-[340px]" role="img" aria-label="Defence radar">
-      {[0.25, 0.5, 0.75, 1].map((f) => (
-        <polygon key={f} points={poly(() => R * f)} fill="none" stroke="var(--line-2)" />
-      ))}
-      {stats.map((_, i) => {
-        const [x, y] = pt(i, R);
-        return <line key={i} x1={C} y1={C} x2={x} y2={y} stroke="var(--line)" />;
-      })}
-      <polygon points={poly(() => scale(0))} fill="none" stroke="var(--text-3)" strokeDasharray="4 4" />
-      <polygon points={poly((i) => scale(values[stats[i]] ?? 0))} fill="var(--accent-soft)" stroke="var(--accent)" strokeWidth="2" />
-      {stats.map((s, i) => {
-        const [x, y] = pt(i, scale(values[s] ?? 0));
-        return <circle key={s} cx={x} cy={y} r="3.5" fill="var(--accent)" />;
-      })}
-      {stats.map((s, i) => {
-        const [x, y] = pt(i, R + 30);
-        const v = values[s] ?? 0;
-        return (
-          <g key={s}>
-            <text x={x} y={y - 3} textAnchor="middle" fontSize="12" fill="var(--text)">{labels[s] ?? s}</text>
-            <text x={x} y={y + 12} textAnchor="middle" fontSize="12" fill={v < -0.03 ? "var(--neg)" : v > 0.03 ? "var(--pos)" : "var(--text-3)"}>
-              {v > 0 ? "+" : ""}{Math.round(v * 100)}%
-            </text>
-          </g>
-        );
-      })}
-    </svg>
   );
 }

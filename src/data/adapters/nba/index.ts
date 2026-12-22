@@ -2,7 +2,8 @@ import type { SportAdapter } from "../types";
 import { NBA_MARKETS, NBA_STATS, DVP_STATS, RADAR_STATS } from "./markets";
 import * as data from "./snapshot";
 import { withLeague, type BasketLeague } from "./snapshot";
-import { getShotData } from "./shots";
+import { getShotData, shotMetrics } from "./shots";
+import { statsFromTable, type MatchupMetric } from "../../types";
 import { getInjuryReport } from "./injuries";
 
 /**
@@ -12,6 +13,11 @@ import { getInjuryReport } from "./injuries";
 function basketball(league: BasketLeague): SportAdapter {
   const L = <A extends unknown[], R>(fn: (...a: A) => R) => withLeague(league, fn);
   const nba = league === "nba";
+  // Box-score numbers, then (NBA only) shot-location numbers placed after his position's rows.
+  const table = async (pos: string, marketId: string, pid?: string): Promise<MatchupMetric[]> => {
+    const [base, shots] = await Promise.all([L(data.getMatchupTable)(pos, marketId, pid), nba ? shotMetrics(pos, marketId, pid) : []]);
+    return [...base, ...shots];
+  };
   return {
     sport: league,
     markets: NBA_MARKETS,
@@ -36,12 +42,13 @@ function basketball(league: BasketLeague): SportAdapter {
     getDefenseVsPosition: L(data.getDvp),
     getDefenseWindow: L(data.getDvpWindow),
     getDvpTable: L(data.getDvpTable),
-    getMatchupStats: L(data.getMatchupStats),
-    getMatchupTable: L(data.getMatchupTable),
+    getMatchupStats: async (opp, pos, marketId, pid) => statsFromTable(opp, await table(pos, marketId, pid)),
+    getMatchupTable: table,
     getDefenders: L(data.getDefenders),
     getPlayedGameIds: L(data.getPlayedGameIds),
     getSimilar: L(data.getSimilar),
     getRankings: L(data.getRankings),
+    getStatWeb: L(data.getStatWeb),
     getTraits: L(data.getTraits),
     getGameOdds: L(data.getGameOdds),
     getShotData: nba ? getShotData : () => Promise.resolve(null),

@@ -270,6 +270,9 @@ export interface PlayerDetail {
 
 export type DvpGroupBy = "pos" | "style";
 
+/** pos: allowed to his position; style: to players who play like him; team: to everyone; shots: where shots come from; them: their own play. */
+export type MatchupScope = "pos" | "style" | "team" | "shots" | "them";
+
 /** One opponent number for every team, for a market. */
 export interface MatchupMetric {
   key: string;
@@ -277,7 +280,7 @@ export interface MatchupMetric {
   fmt: "dec" | "pct";
   /** Higher helps the over. */
   up: boolean;
-  scope: "pos" | "team" | "them";
+  scope: MatchupScope;
   values: Record<string, number>;
 }
 
@@ -288,7 +291,8 @@ export function statsFromTable(teamId: string, table: MatchupMetric[]): MatchupS
     if (mine == null) return [];
     const vals = Object.values(m.values);
     const rank = vals.filter((x) => (m.up ? x < mine : x > mine)).length + 1;
-    return [{ key: m.key, label: m.label, value: mine, fmt: m.fmt, rank, n: vals.length, scope: m.scope }];
+    const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+    return [{ key: m.key, label: m.label, value: mine, avg, fmt: m.fmt, rank, n: vals.length, scope: m.scope, up: m.up }];
   });
 }
 
@@ -298,11 +302,14 @@ export interface MatchupStat {
   label: string;
   value: number;
   fmt: "dec" | "pct";
+  /** League average across teams. */
+  avg?: number;
+  /** Higher helps the over. */
+  up?: boolean;
   /** 1 is the toughest spot for the over, n the softest. */
   rank: number;
   n: number;
-  /** pos: allowed to his position; team: allowed to everyone; them: their own play. */
-  scope: "pos" | "team" | "them";
+  scope: MatchupScope;
 }
 
 export interface DvpTeamRow {
@@ -426,4 +433,33 @@ export interface BoxMissing { playerId: string; name: string; mpg: number; statu
 export interface GameBox {
   id: string; date: string; homeId: string; awayId: string; homeScore: number; awayScore: number;
   sides: Record<string, { players: BoxLine[]; missing: BoxMissing[] }>;
+}
+
+/**
+ * One spoke of a stat web. Percentiles run 0 to 100.
+ * Player: 100 is the most among his peers, rank 1 the best of `of`.
+ * Defence: 100 gives up the most (softest), rank 1 the toughest of `teams`.
+ */
+export interface WebAxis {
+  key: string;
+  label: string;
+  fmt?: "dec" | "pct";
+  player?: number;
+  playerPct?: number;
+  playerRank?: number;
+  def?: number;
+  defPct?: number;
+  defRank?: number;
+  /** Defence only: against the league average, e.g. 0.12 for 12% more. */
+  vsLeague?: number;
+}
+
+/** A player's stat web: his spokes against peers and tonight's defence. */
+export interface StatWebData {
+  pos: string;
+  axes: WebAxis[];
+  /** Players in the comparison pool. */
+  pool: number;
+  /** Teams ranked on the defence side. */
+  teams: number;
 }

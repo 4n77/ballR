@@ -1,3 +1,4 @@
+import type { StatWebData, WebAxis } from "@/data/types";
 import { avgOf, inBand, minsOk, type Band, type MinRange } from "@/stats/bands";
 import { ordinal } from "@/lib/format";
 import type { App, RawMatch, RawShots, Shot } from "./types";
@@ -498,4 +499,48 @@ export function marketHistory(w: SoccerWorld, team: number, isHome: boolean, mar
   let hits = 0, n = 0;
   for (const m of ms) { const r = test(m); if (r == null) continue; n++; if (r) hits++; }
   return n ? [hits, n] : null;
+}
+
+/* ------------------------------------------------------------------ stat web */
+
+const SOCCER_WEB: Record<string, [string, string][]> = {
+  F: [["goals", "Goals"], ["xg", "xG"], ["shots", "Shots"], ["sot", "On target"], ["assists", "Assists"], ["fouled", "Fouls won"]],
+  M: [["assists", "Assists"], ["shots", "Shots"], ["sot", "On target"], ["tackles", "Tackles"], ["fouled", "Fouls won"], ["fouls", "Fouls"]],
+  D: [["tackles", "Tackles"], ["fouls", "Fouls"], ["yellow", "Cards"], ["shots", "Shots"], ["fouled", "Fouls won"], ["assists", "Assists"]],
+};
+
+/**
+ * Per 90 against regulars at his position in the competition (450+ minutes there), and per match what the
+ * opponent gives up to the position in it (percentile of its teams, 100 = gives up the most).
+ */
+export function soccerStatWeb(w: SoccerWorld, pid: number, pos: Pos, league: number, opp: number | null): StatWebData | null {
+  const keys = SOCCER_WEB[pos];
+  if (!keys) return null;
+  const sums = new Map<number, { min: number; s: Record<string, number> }>();
+  for (const [id, apps] of w.apps) {
+    if (w.players.get(id)?.pos !== pos) continue;
+    const r = { min: 0, s: {} as Record<string, number> };
+    for (const a of apps) {
+      if (w.match.get(a.match)?.l !== league) continue;
+      r.min += a.min;
+      for (const [k] of keys) r.s[k] = (r.s[k] ?? 0) + ((a.stats as Record<string, number>)[k] ?? 0);
+    }
+    if (r.min) sums.set(id, r);
+  }
+  const me = sums.get(pid);
+  if (!me || me.min < 90) return null;
+  const pool = [...sums.entries()].filter(([id, p]) => id === pid || p.min >= 450);
+  const dvp = dvpTable(w, league, pos);
+  const mine = opp != null ? dvp.find((r) => r.team === opp) : undefined;
+  const pct = (x: number, vals: number[]) => (vals.length > 1 ? (vals.filter((v) => v < x).length / (vals.length - 1)) * 100 : 50);
+  const axes: WebAxis[] = keys.map(([k, label]) => {
+    const v = (me.s[k] ?? 0) * 90 / me.min;
+    const vals = pool.map(([, p]) => (p.s[k] ?? 0) * 90 / p.min);
+    const cell = mine?.stats[k];
+    return {
+      key: k, label, player: v, playerPct: pct(v, vals), playerRank: vals.filter((x) => x > v).length + 1,
+      ...(cell ? { def: cell.allowed, defRank: cell.rank, defPct: ((cell.rank - 1) / Math.max(1, dvp.length - 1)) * 100 } : {}),
+    };
+  });
+  return { pos, axes, pool: pool.length, teams: dvp.length };
 }

@@ -10,7 +10,7 @@
  */
 import type {
   Absence, BoxLine, BoxMissing, Defender, DepthChart, DepthPlayer, DepthPos, DvpGroupBy, DvpRow, DvpTeamRow, Game, GameBox, GameLogEntry, GameOdds, MatchupMetric, MatchupStat,
-  InjuryReport, InjuryStatus, Player, PlayerDetail, Prop, RankingRow, SimilarRow, Slate, StatLine, Team, TeamContext, Trait,
+  InjuryReport, InjuryStatus, Player, PlayerDetail, Prop, RankingRow, SimilarRow, Slate, StatLine, StatWebData, Team, WebAxis, TeamContext, Trait,
 } from "../../types";
 import { statsFromTable } from "../../types";
 import { fairOdds, lineProbs, modelLine, summarise, type GameRecord } from "@/stats/engine";
@@ -988,12 +988,11 @@ export async function getTargetZones(pid: string, oppId: string, last: number | 
   return { total: list.length, games: keep.size, teams: teams.length, cells };
 }
 
-export interface WebAxis { key: string; label: string; player: number; playerPct: number; def: number; defPct: number }
 const WEB: Record<string, [string, string][]> = {
   WR: [["tgt", "Targets"], ["rec", "Receptions"], ["recyd", "Rec yards"], ["airyd", "Air yards"], ["yac", "Yards after catch"], ["rzt", "Red-zone targets"]],
   TE: [["tgt", "Targets"], ["rec", "Receptions"], ["recyd", "Rec yards"], ["airyd", "Air yards"], ["yac", "Yards after catch"], ["rzt", "Red-zone targets"]],
   RB: [["car", "Carries"], ["ryd", "Rush yards"], ["rzc", "Red-zone carries"], ["tgt", "Targets"], ["recyd", "Rec yards"], ["td", "Touchdowns"]],
-  QB: [["att", "Pass attempts"], ["cmp", "Completions"], ["pyd", "Pass yards"], ["ptd", "Pass TDs"], ["car", "Carries"], ["ryd", "Rush yards"]],
+  QB: [["att", "Pass attempts"], ["cmp", "Completions"], ["pyd", "Pass yards"], ["ptd", "Pass TDs"], ["fpts", "Fantasy pts"], ["car", "Carries"], ["ryd", "Rush yards"]],
   DL: [["dsk", "Sacks"], ["qbh", "QB hits"], ["tfl", "Tackles for loss"], ["tkl", "Tackles"]],
   LB: [["dsk", "Sacks"], ["qbh", "QB hits"], ["tfl", "Tackles for loss"], ["tkl", "Tackles"]],
 };
@@ -1018,7 +1017,7 @@ function webSums(w: World) {
       const pos = posKey(w, r.pid);
       const d = opp && pos ? ((defs[opp] ??= {})[pos] ??= { games: 0, s: {} }) : null;
       if (opp) (defGames[opp] ??= new Set()).add(gi);
-      for (const k of ["tgt", "rec", "recyd", "airyd", "car", "ryd", "att", "cmp", "pyd", "ptd", "dsk", "qbh", "tkl", "tfl", "min"]) { add(p, k, r.stats[k] ?? 0); if (d) add(d, k, r.stats[k] ?? 0); }
+      for (const k of ["tgt", "rec", "recyd", "airyd", "car", "ryd", "att", "cmp", "pyd", "ptd", "fpts", "dsk", "qbh", "tkl", "tfl", "min"]) { add(p, k, r.stats[k] ?? 0); if (d) add(d, k, r.stats[k] ?? 0); }
       const td = (r.stats.rtd ?? 0) + (r.stats.rectd ?? 0);
       add(p, "td", td); if (d) add(d, "td", td);
     }
@@ -1047,7 +1046,7 @@ function webSums(w: World) {
  * Six numbers for his position: where he ranks among players at it (percentile, per game) and where
  * tonight's defence ranks for allowing the same to the position (percentile, 100 = gives up the most).
  */
-export async function getStatWeb(pid: string, oppId: string): Promise<{ pos: string; axes: WebAxis[]; pool: number } | null> {
+export async function getStatWeb(pid: string, oppId: string): Promise<StatWebData | null> {
   const w = await world();
   const pos = posKey(w, pid);
   const axes = WEB[pos ?? ""];
@@ -1065,7 +1064,11 @@ export async function getStatWeb(pid: string, oppId: string): Promise<{ pos: str
     const vals = pool.map(([, p]) => (p.s[key] ?? 0) / p.games);
     const dv = (t: string) => { const d = defs[t]?.[pos!]; return d?.games ? (d.s[key] ?? 0) / d.games : 0; };
     const dvals = Object.keys(defs).filter((t) => w.teams[t]).map(dv);
-    return { key, label, player: v, playerPct: Math.min(100, pct(v, vals)), def: dv(oppId), defPct: pct(dv(oppId), dvals) };
+    const d = dv(oppId);
+    return {
+      key, label, player: v, playerPct: Math.min(100, pct(v, vals)), playerRank: vals.filter((x) => x > v).length + 1,
+      def: d, defPct: pct(d, dvals), defRank: dvals.filter((x) => x < d).length + 1,
+    };
   });
-  return { pos: pos!, axes: out, pool: pool.length };
+  return { pos: pos!, axes: out, pool: pool.length, teams: Object.keys(defs).filter((t) => w.teams[t]).length };
 }

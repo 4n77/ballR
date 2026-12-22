@@ -94,7 +94,7 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
   const pos0 = v.data.player.position;
   const group = v.sport === "nfl" ? pos0 : ["G", "F", "C"].includes(pos0[0]) ? pos0[0] : "G";
   // The market's own "allowed" numbers when the sport has them (rebounds allowed, 3PA allowed...), else the DvP table.
-  const table = useAsync(() => (prefs.def && !yes && adapter.getMatchupTable ? adapter.getMatchupTable(pos0, market.id) : Promise.resolve(null)), [prefs.def, yes, pos0, market.id, adapter.sport]);
+  const table = useAsync(() => (prefs.def && !yes && adapter.getMatchupTable ? adapter.getMatchupTable(pos0, market.id, v.data.player.id) : Promise.resolve(null)), [prefs.def, yes, pos0, market.id, v.data.player.id, adapter.sport]);
   const [defPick, setDefPick] = useState<string | null>(null);
   const metric = table.data?.find((m) => m.key === defPick) ?? table.data?.[0] ?? null;
   const dvp = useAsync(() => (prefs.def && !yes && !adapter.getMatchupTable ? adapter.getDvpTable("pos", group, "szn") : Promise.resolve(null)), [prefs.def, yes, group, adapter.sport]);
@@ -205,7 +205,7 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
               <label className="relative inline-flex h-8 items-center rounded-[6px] border border-yellow/60 text-xs text-yellow">
                 <span className="sr-only">Defence line stat</span>
                 <select value={metric?.key ?? ""} onChange={(e) => setDefPick(e.target.value)} className="h-full w-7 cursor-pointer appearance-none bg-transparent pl-1 text-transparent outline-none sm:w-auto sm:max-w-44 sm:pr-6 sm:pl-2 sm:text-yellow">
-                  {table.data!.map((m) => <option key={m.key} value={m.key} className="bg-card text-ink">{m.label}{m.scope === "them" ? "" : m.scope === "team" ? " (team)" : ""}</option>)}
+                  {table.data!.map((m) => <option key={m.key} value={m.key} className="bg-card text-ink">{m.label}{m.scope === "team" ? " (team)" : m.scope === "pos" ? ` (${groupName})` : ""}</option>)}
                 </select>
                 <ChevronDown size={13} className="pointer-events-none absolute right-1.5" />
               </label>
@@ -377,7 +377,7 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
             <p className="mt-2 flex items-start gap-2 text-[11px] leading-snug text-ink-3">
               <span aria-hidden className="mt-1.5 h-0.5 w-4 shrink-0 rounded-full bg-yellow" />
               <span>
-                {metric ? <>Def: each opponent's <span className="text-ink-2">{metric.label.toLowerCase()}</span>{metric.scope === "pos" ? ` (${groupName})` : metric.scope === "team" ? " (whole team)" : ""}, per game this season. Bottom is the toughest spot for the over, top the softest.</>
+                {metric ? <>Def: each opponent's <span className="text-ink-2">{metric.label.toLowerCase()}</span>{metric.scope === "pos" ? ` (${groupName})` : metric.scope === "team" ? " (whole team)" : ""}, this season. Bottom is the toughest spot for the over, top the softest.</>
                   : <>Def: what each opponent allows {groupName} in {market.short}. Bottom is the toughest defence, top the softest.</>}
                 {tonightDef ? <> {v.data.opponent.abbr}: <Num className="text-ink-2">{metric?.fmt === "pct" ? `${tonightDef.allowed.toFixed(1)}%` : tonightDef.allowed.toFixed(1)}</Num>, <span className="text-ink-2">{rankWords(tonightDef.rank, def.byTeam.size)}</span>.</> : null}
               </span>

@@ -32,6 +32,7 @@ export const nflAdapter: SportAdapter = {
   getPlayedGameIds: data.getPlayedGameIds,
   getSimilar: data.getSimilar,
   getRankings: data.getRankings,
+  getStatWeb: data.getStatWeb,
   getTraits: data.getTraits,
   getGameOdds: data.getGameOdds,
   getShotData: () => Promise.resolve(null),

@@ -14,6 +14,7 @@ import { NhlViewContext, type DefCell, type NhlView } from "./player/view";
 import { Hero } from "./player/Hero";
 import { NhlFilterSheet } from "./player/Filters";
 import { GameLog, Splits, TeamNews } from "./player/Sections";
+import { NhlStatWeb } from "./player/StatWeb";
 
 /** One player's season like the NBA page: a chart against a line you can drag, filters, splits, with/without and the log. */
 export function NhlPlayer() {
@@ -123,6 +124,7 @@ function Page({ w, pid }: { w: NhlWorld; pid: number }) {
             <Splits />
             <div className="space-y-3"><TeamNews /></div>
           </div>
+          <NhlStatWeb />
           <GameLog />
         </div>
         <NhlFilterSheet open={sheet} onClose={() => setSheet(false)} />
