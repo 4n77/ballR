@@ -25,16 +25,22 @@ export function nhlNote(w: NhlWorld, pid: number, g: Game, all: Game[], usual: n
     if (g.stats.started !== 1 || g.toi >= 50) return undefined;
     const ga = g.stats.ga ?? 0, sa = g.stats.sa ?? 0;
     if (ga >= 3) return { title: "Pulled", body: `Pulled after ${clock(g.toi)}, having let in ${ga} on ${sa} shots.${missedNext ? " Didn't start the next game." : ""}` };
-    if (missedNext || inj) return { title: hurtTitle("Likely injury"), body: `Left after ${clock(g.toi)} with only ${ga} against, then ${missedNext ? "missed the next game" : "hasn't played since"}.${listed}` };
+    if ((missedNext || inj) && g.toi < usual * 0.6) return { title: hurtTitle("Likely injury"), body: `Left after ${clock(g.toi)} with only ${ga} against, then ${missedNext ? "missed the next game" : "hasn't played since"}.${listed}` };
     return { title: "Left early", body: `Played ${clock(g.toi)} of the game with ${ga} against, so most likely a knock or a change of goalie.` };
   }
 
-  if (usual < 10 || g.toi >= usual * 0.6) return undefined;
+  if (usual < 10 || g.toi >= usual * 0.8) return undefined;
+  const decided = Math.abs(g.gf - g.ga) >= 4;
+  if (g.toi >= usual * 0.6 && !decided) return undefined;
   const head = `Played ${clock(g.toi)}, against his usual ${clock(usual)}.`;
   const pim = g.stats.pim ?? 0;
   if (pim >= 10) return { title: "Misconduct", body: `${head} Took ${pim} penalty minutes, including a misconduct, which kept him off the ice.` };
   if (pim >= 5) return { title: "Major penalty", body: `${head} Took a major (${pim} penalty minutes in all), most likely a fight.` };
   if (missedNext || inj) return { title: hurtTitle("Likely injury"), body: `${head} ${missedNext ? "Missed the team's next game" : "Hasn't played since"}, with no penalty trouble to explain it.${listed}` };
+  const margin = Math.abs(g.gf - g.ga);
+  if (margin >= 4 && g.toi < usual * 0.8) {
+    return { title: "Blowout", body: `${g.gf > g.ga ? "Won" : "Lost"} ${Math.max(g.gf, g.ga)}-${Math.min(g.gf, g.ga)}. ${head} Top lines often get less ice once a game is decided.` };
+  }
   if (latest && next == null) return undefined; // too soon to say
   return { title: "Short night", body: `${head} No penalty trouble and he played the next game, so more likely a benching or a knock.` };
 }

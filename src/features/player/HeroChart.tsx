@@ -553,25 +553,30 @@ function LineStepper() {
 
 /** NFL: the chances behind the count, drawn as a grey bar: targets behind receptions, attempts behind completions. */
 /**
- * NFL: a game where his snap share fell well below his usual. The next week's official report decides the
- * wording: Out or Doubtful is an injury, Questionable a likely knock. With no report entry, no game since
- * (and a week gone) points to an injury too; otherwise game script or rotation is as likely.
+ * NFL: a game where his snap share fell well below his usual. A margin of 17+ is a blowout (starters sit).
+ * Otherwise the next week's official report decides: Out is an injury, Questionable or Doubtful likely hurt.
+ * With no report entry, no game since (and a week gone) points to an injury; else game script or rotation.
  */
 function snapNote(g: GameRecord, usual: number, inj: { season: number; weeks: Map<number, [string, string]> } | null | undefined, latest: boolean): { title: string; body: string } | undefined {
-  if (usual < 40 || g.minutes <= 0 || g.minutes >= usual * 0.6) return undefined;
+  const blowout = Math.abs(g.teamScore - g.oppScore) >= 17;
+  if (usual < 40 || g.minutes <= 0 || g.minutes >= usual * (blowout ? 0.75 : 0.6)) return undefined;
   const [, wk] = g.id.split("_");
   const week = Number(wk);
   const head = `Played ${g.minutes}% of snaps, against his usual ${usual}%.`;
   const rep = g.season === "current" && inj ? (inj.weeks.get(week + 1) ?? inj.weeks.get(week + 2)) : undefined;
   const what = rep?.[1] ? ` (${rep[1].toLowerCase()})` : "";
+  if (blowout && g.minutes >= usual * 0.6) return { title: "Blowout", body: `${result(g)} ${head} Starters often come out once a game is decided.` };
   if (rep?.[0] === "Out") {
     return { title: rep[1] ? `Injured: ${rep[1]}` : "Injured", body: `${head} Ruled out on the next week's report${what}, so he got hurt in this game.` };
   }
   if (rep) return { title: rep[1] ? `Likely hurt: ${rep[1]}` : "Likely hurt", body: `${head} Listed ${rep[0].toLowerCase()} on the next week's report${what}.` };
+  if (blowout) {
+    return { title: "Blowout", body: `${result(g)} ${head} Starters often come out once a game is decided.` };
+  }
   if (latest && Date.now() - Date.parse(g.date) > 8 * 864e5) {
     return { title: "Likely hurt", body: `${head} He hasn't played since, so most likely an injury, though no report names it.` };
   }
-  return { title: "Snap drop", body: `${head} No injury report after it and he played on, so more likely game script or a rotation change.` };
+  return { title: "Snap drop", body: `${result(g)} ${head} No injury report after it and he played on, so more likely game script or a rotation change.` };
 }
 
 /** The game's date as the league's reports file it: Eastern time. */
@@ -627,6 +632,9 @@ function backFrom(all: GameRecord[], sport: string, pid: string, h: ReportHistor
   return out;
 }
 
+/** "Won 41-7 (by 34)." */
+const result = (g: GameRecord) => `${g.teamScore > g.oppScore ? "Won" : "Lost"} ${Math.max(g.teamScore, g.oppScore)}-${Math.min(g.teamScore, g.oppScore)} (by ${Math.abs(g.teamScore - g.oppScore)}).`;
+
 const when = (d: number) => (d === 1 ? "the next day's report" : `the report ${d} days later`);
 
 /**
@@ -664,7 +672,11 @@ function gameNote(g: GameRecord, usual: number, sport: string, inj?: InjuryNote,
   if (short && inj?.before && g.minutes < usual * 0.8) {
     return { title: `Played through: ${inj.before[1]}`, body: `${mins} He was listed ${inj.before[0].toLowerCase()} with ${inj.before[1].toLowerCase()} before the game.` };
   }
-  if (short && g.minutes < usual * 0.6 && margin < 20) {
+  const big = sport === "nba" ? 20 : 18;
+  if (short && g.minutes < usual * 0.8 && margin >= big) {
+    return { title: "Blowout", body: `${result(g)} ${mins} Starters often sit the last quarter once a game is decided.${after}` };
+  }
+  if (short && g.minutes < usual * 0.6 && margin < big) {
     return { title: "Short night", body: `${mins} No foul trouble, the game was close (${g.teamScore}-${g.oppScore}) and no injury report named him, so he may have been benched or hurt.` };
   }
   return undefined;
