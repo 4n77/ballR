@@ -140,7 +140,7 @@ export function BarChart({
   const textH = axisPx * 2 + 2; // name and date, with the gap between them
   const every = teams ? 1 : Math.max(1, Math.ceil(28 / col));
   const logoPx = Math.min(compact ? 12 : 16, Math.max(8, Math.floor(col * 0.55)));
-  const bangPx = Math.min(compact ? 12 : 16, Math.max(8, Math.floor(col * 0.85)));
+  const bangPx = Math.min(compact ? 12 : 16, Math.max(7, Math.floor(col * 0.55)));
   const labelled = (i: number) => (n - 1 - i) % every === 0;
 
   // Dragging moves the line by steps from where the press started, half a point per STEP_PX,
