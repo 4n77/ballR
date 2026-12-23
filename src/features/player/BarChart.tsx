@@ -131,9 +131,9 @@ export function BarChart({
   const closeSoon = () => { window.clearTimeout(closeT.current); closeT.current = window.setTimeout(() => setNextOpenRaw(false), 120); };
   const valueSize = compact ? (col >= 14 ? 9 : 0) : col >= 24 ? 13 : col >= 15 ? 10 : 0;
   // Every game keeps its logo, shrinking as columns narrow; the name and date drop to 8px before they thin out.
-  // Up to 19 games every bar gets its team and date, the text shrinking to fit the column;
-  // past that, just the bars and a date every few games.
-  const teams = n < 20;
+  // Up to 15 games every bar gets its team and date, the text shrinking to fit the column;
+  // past that, just the bars.
+  const teams = n <= 15;
   // Narrow columns stagger: every other game's name and date drop a row, so each gets two columns of width.
   const stagger = teams && !compact && col < 28;
   const axisPx = teams ? Math.min(compact ? 8 : 9, Math.max(6, Math.floor((stagger ? col * 2 : col) / 3.6))) : 8;
@@ -344,7 +344,7 @@ export function BarChart({
                   {teams && <span className={cn("whitespace-nowrap text-ink-2", !labelled(i) && "invisible")} style={{ fontSize: axisPx }}>
                     {b.home === false ? "@" : ""}{b.opp?.abbr ?? ""}
                   </span>}
-                  <span className={cn("whitespace-nowrap text-ink-3", !labelled(i) && "invisible")} style={{ fontSize: axisPx }}><Num>{dayMonth(b.date, tz)}</Num></span>
+                  {teams && <span className={cn("whitespace-nowrap text-ink-3", !labelled(i) && "invisible")} style={{ fontSize: axisPx }}><Num>{dayMonth(b.date, tz)}</Num></span>}
                   {stagger && (n - 1 - i) % 2 === 0 && <span aria-hidden style={{ height: textH }} />}
                   {b.flag && (
                     <button type="button" onClick={() => setFlagOpen(flagOpen === i ? null : i)} aria-label={`${b.flag.title}: what happened`} aria-expanded={flagOpen === i} title={b.flag.title}
