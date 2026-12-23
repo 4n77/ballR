@@ -130,7 +130,11 @@ export function BarChart({
   const setNextOpen = (o: boolean | ((x: boolean) => boolean)) => { window.clearTimeout(closeT.current); setNextOpenRaw(o); };
   const closeSoon = () => { window.clearTimeout(closeT.current); closeT.current = window.setTimeout(() => setNextOpenRaw(false), 120); };
   const valueSize = compact ? (col >= 14 ? 9 : 0) : col >= 24 ? 13 : col >= 15 ? 10 : 0;
-  const every = Math.max(1, Math.ceil((compact ? 22 : 40) / col));
+  // Every game keeps its logo, shrinking as columns narrow; the name and date drop to 8px before they thin out.
+  const axisPx = compact || col < 40 ? 8 : 9;
+  const every = Math.max(1, Math.ceil((compact ? 22 : axisPx === 8 ? 28 : 36) / col));
+  const logoPx = Math.min(compact ? 12 : 16, Math.max(8, Math.floor(col * 0.55)));
+  const bangPx = Math.min(compact ? 12 : 16, Math.max(8, Math.floor(col * 0.85)));
   const labelled = (i: number) => (n - 1 - i) % every === 0;
 
   // Dragging moves the line by steps from where the press started, half a point per STEP_PX,
@@ -327,16 +331,15 @@ export function BarChart({
             <div className="mt-1.5 flex">
               {bars.map((b, i) => (
                 <div key={b.key} className="flex min-w-0 flex-1 flex-col items-center gap-0.5 overflow-visible text-center leading-none">
-                  {labelled(i) && <>
-                  {b.opp && <TeamLogo team={b.opp} size={compact ? 12 : 16} />}
-                  <span className={cn("whitespace-nowrap text-ink-2", compact ? "text-[8px]" : "text-[9px]")}>
+                  {b.opp && <TeamLogo team={b.opp} size={logoPx} />}
+                  {/* Unlabelled columns keep the text's space, so every "!" sits at the same height. */}
+                  <span className={cn("whitespace-nowrap text-ink-2", !labelled(i) && "invisible")} style={{ fontSize: axisPx }}>
                     {b.home === false ? "@" : ""}{b.opp?.abbr ?? ""}
                   </span>
-                  <span className={cn("whitespace-nowrap text-ink-3", compact ? "text-[8px]" : "text-[9px]")}><Num>{dayMonth(b.date, tz)}</Num></span>
-                  </>}
+                  <span className={cn("whitespace-nowrap text-ink-3", !labelled(i) && "invisible")} style={{ fontSize: axisPx }}><Num>{dayMonth(b.date, tz)}</Num></span>
                   {b.flag && (
                     <button type="button" onClick={() => setFlagOpen(flagOpen === i ? null : i)} aria-label={`${b.flag.title}: what happened`} aria-expanded={flagOpen === i} title={b.flag.title}
-                      className={cn("mt-0.5 shrink-0 rounded-full transition-transform", flagOpen === i ? "scale-110 text-ink" : "text-warn hover:scale-110")}><Bang size={compact ? 12 : 16} /></button>
+                      className={cn("mt-0.5 shrink-0 rounded-full transition-transform", flagOpen === i ? "scale-110 text-ink" : "text-warn hover:scale-110")}><Bang size={bangPx} /></button>
                   )}
                 </div>
               ))}
@@ -371,9 +374,9 @@ export function BarChart({
                 )}
               </button>
               <div className="mt-1.5 flex flex-col items-center gap-0.5 text-center leading-none">
-                {next.opp && <TeamLogo team={next.opp} size={compact ? 12 : 16} />}
-                <span className={cn("whitespace-nowrap text-accent", compact ? "text-[8px]" : "text-[9px]")}>{next.home === false ? "@" : ""}{next.opp?.abbr ?? ""}</span>
-                <span className={cn("whitespace-nowrap text-ink-3", compact ? "text-[8px]" : "text-[9px]")}><Num>{dayMonth(next.date, tz)}</Num></span>
+                {next.opp && <TeamLogo team={next.opp} size={logoPx} />}
+                <span className="whitespace-nowrap text-accent" style={{ fontSize: axisPx }}>{next.home === false ? "@" : ""}{next.opp?.abbr ?? ""}</span>
+                <span className="whitespace-nowrap text-ink-3" style={{ fontSize: axisPx }}><Num>{dayMonth(next.date, tz)}</Num></span>
               </div>
               {nextOpen && <NextPopover anchor={nextRef} onEnter={() => setNextOpen(true)} onLeave={closeSoon} onClose={() => setNextOpen(false)}>{next.card}</NextPopover>}
             </div>
