@@ -631,6 +631,8 @@ const when = (d: number) => (d === 1 ? "the next day's report" : `the report ${d
  * foul trouble or a blowout to explain them (often a knock, sometimes a benching). Basketball only.
  */
 function gameNote(g: GameRecord, usual: number, sport: string, inj?: InjuryNote, back?: Return): { title: string; body: string } | undefined {
+  // Normal minutes, normal game: nothing to flag. Only a drop of 4+ minutes on his usual earns a "!".
+  if (usual - g.minutes < 4) return undefined;
   const s = g.stats;
   const before = inj?.before ? ` Listed ${inj.before[0].toLowerCase()} before the game (${inj.before[1].toLowerCase()}).` : "";
   const pf = s.pf ?? 0;
