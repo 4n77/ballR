@@ -360,8 +360,7 @@ function Summary({ prop, market }: { prop: Prop; market: MarketDef }) {
     { k: `Fair · ${Math.round(v.probs[side] * 100)}%`, v: formatOdds(v.price[side], fmt), tone: chanceTone(v.probs[side]) },
     { k: "Lean", v: prop.lean === "none" ? "None" : prop.lean === "over" ? "Over" : "Under", tone: prop.lean === "over" ? "text-pos" : prop.lean === "under" ? "text-neg" : "text-ink-3" },
   ];
-  const note = line !== prop.line || v.probs.push > 0.005
-    ? <>{line !== prop.line ? <>Model line <Num>{formatLine(prop.line)}</Num></> : null}{v.probs.push > 0.005 ? <Num>{`${line !== prop.line ? " · " : ""}push ${Math.round(v.probs.push * 100)}%`}</Num> : null}</>
-    : undefined;
+  // Always one line, so the card keeps its height as the line moves.
+  const note = <>Model line <Num>{formatLine(prop.line)}</Num>{v.probs.push > 0.005 ? <Num>{` · push ${Math.round(v.probs.push * 100)}%`}</Num> : null}</>;
   return <ModelCells cells={cells} note={note} />;
 }

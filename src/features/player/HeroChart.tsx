@@ -156,15 +156,15 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
       {/* Chart */}
       <section className={PANEL}>
         {/* Hit rate for the games on the chart, at this line and side. */}
-        <div className="flex items-baseline gap-2 px-3.5 pt-3">
-          <span className={cn("text-2xl leading-none", !sum.n ? "text-ink" : rate >= 0.6 ? "text-pos" : rate <= 0.4 ? "text-neg" : "text-ink")}>
+        <div className="flex h-11 items-center gap-2 overflow-hidden px-3.5 pt-3">
+          <span className={cn("shrink-0 text-2xl leading-none", !sum.n ? "text-ink" : rate >= 0.6 ? "text-pos" : rate <= 0.4 ? "text-neg" : "text-ink")}>
             <Num>{sum.n ? `${Math.round(rate * 100)}%` : "-"}</Num>
           </span>
-          <span className="text-sm text-ink-2"><Num>{`${sideHits}/${sum.n}`}</Num>{sum.pushes ? <span className="text-ink-3"> · {sum.pushes} push</span> : null}</span>
+          <span className="shrink-0 whitespace-nowrap text-sm text-ink-2"><Num>{`${sideHits}/${sum.n}`}</Num>{sum.pushes ? <span className="text-ink-3"> · {sum.pushes} push</span> : null}</span>
           <span className="min-w-0 truncate text-xs text-ink-3">
             {yes ? `${market.short}: ${label(side).toLowerCase()}` : <>{label(side).toLowerCase()} <span className="hidden min-[420px]:inline"><Num>{formatLine(line)}</Num> </span>{market.short}</>}
           </span>
-          {!yes && <div className="ml-auto shrink-0 self-center"><LineStepper /></div>}
+          {!yes && <div className="ml-auto shrink-0"><LineStepper /></div>}
         </div>
         {/* Hit rate by range, at this line and side. Tap a range to chart it. */}
         <div className="no-scrollbar flex gap-1.5 overflow-x-auto px-3.5 pt-3" role="tablist" aria-label="Range">

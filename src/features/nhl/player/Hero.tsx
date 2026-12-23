@@ -96,13 +96,13 @@ export function Hero({ onOpenFilters }: { onOpenFilters: () => void }) {
       {/* Chart */}
       <section className={PANEL}>
         {/* Hit rate for the games on the chart, at this line and side, and the line itself. */}
-        <div className="flex items-baseline gap-2 px-3.5 pt-3">
-          <span className={cn("text-2xl leading-none", !sum.n ? "text-ink" : rate >= 0.6 ? "text-pos" : rate <= 0.4 ? "text-neg" : "text-ink")}>
+        <div className="flex h-11 items-center gap-2 overflow-hidden px-3.5 pt-3">
+          <span className={cn("shrink-0 text-2xl leading-none", !sum.n ? "text-ink" : rate >= 0.6 ? "text-pos" : rate <= 0.4 ? "text-neg" : "text-ink")}>
             <Num>{sum.n ? `${Math.round(rate * 100)}%` : "-"}</Num>
           </span>
-          <span className="text-sm text-ink-2"><Num>{`${sideHits}/${sum.n}`}</Num></span>
+          <span className="shrink-0 whitespace-nowrap text-sm text-ink-2"><Num>{`${sideHits}/${sum.n}`}</Num></span>
           <span className="min-w-0 truncate text-xs text-ink-3">{v.stat.yes ? `${stat.short}: ${label(side).toLowerCase()}` : <>{label(side).toLowerCase()} <span className="hidden min-[420px]:inline"><Num>{formatLine(line)}</Num> </span>{stat.short}</>}</span>
-          {!v.stat.yes && <div className="ml-auto shrink-0 self-center"><LineStepper /></div>}
+          {!v.stat.yes && <div className="ml-auto shrink-0"><LineStepper /></div>}
         </div>
         <div className="no-scrollbar flex gap-1.5 overflow-x-auto px-3.5 pt-3" role="tablist" aria-label="Range">
           {tiles.map((t) => {
