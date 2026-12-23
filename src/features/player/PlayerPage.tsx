@@ -8,10 +8,10 @@ import { PlayerFace, TeamLogo } from "@/components/media";
 import { IconTabs } from "@/components/Tabs";
 import { useAdapter, useAsync, useInjuries, useMarkets, useSlate } from "@/data/hooks";
 import { useFavourites } from "@/store/favourites";
-import { useTimeZone } from "@/store/settings";
+import { useSettings, useTimeZone } from "@/store/settings";
 import { useUi } from "@/store/ui";
 import { useGameFilter } from "@/store/player";
-import { formatLine, signed, tipOff } from "@/lib/format";
+import { formatLine, formatOdds, signed, tipOff } from "@/lib/format";
 import { playerHref } from "@/lib/links";
 import { cn } from "@/lib/cn";
 import { EMPTY_FILTER, applyFilter, modelLine, type GameFilter, clampLine } from "@/stats/engine";
@@ -266,7 +266,8 @@ function Report({ data }: { data: PlayerDetail }) {
         <TraitPills playerId={player.id} />
 
         {/* Market switcher: every market, with tonight's line where the model has one. */}
-        <div className="no-scrollbar flex gap-1 overflow-x-auto px-3 pb-1">
+        <div className="flex items-center gap-1.5 pb-1">
+        <div className="no-scrollbar flex min-w-0 flex-1 gap-1 overflow-x-auto px-3">
           {markets.map((m) => {
             const on = m.id === market.id || m.id === market.parent;
             const p = propsByMarket[m.id];
@@ -289,12 +290,11 @@ function Report({ data }: { data: PlayerDetail }) {
           const parts = adapter.markets.filter((m) => m.parent === root && data.games.some((g) => g.stats[m.needs ?? ""] != null));
           if (!parts.length) return null;
           return (
-            <div className="flex items-center gap-2 px-3 pt-1.5">
-              <span className="text-[10px] tracking-wide text-ink-3 uppercase">Period</span>
+            <div className="shrink-0 pr-3" aria-label="Period">
               <div className="inline-flex rounded-full border border-line-2 bg-card-2 p-0.5">
                 {[byId[root], ...parts].map((m) => (
                   <button key={m.id} type="button" onClick={() => update({ market: m.id, line: null })}
-                    className={cn("h-7 min-w-12 rounded-full px-3 text-xs font-medium transition-colors", m.id === market.id ? "bg-accent text-bg" : "text-ink-2 hover:bg-card-3 hover:text-ink")}>
+                    className={cn("h-7 rounded-full px-2.5 text-xs font-medium transition-colors", m.id === market.id ? "bg-accent text-bg" : "text-ink-2 hover:bg-card-3 hover:text-ink")}>
                     {m.period === "q1" ? "Q1" : m.period === "h1" ? "1H" : "Game"}
                   </button>
                 ))}
@@ -302,6 +302,8 @@ function Report({ data }: { data: PlayerDetail }) {
             </div>
           );
         })()}
+
+        </div>
 
         {/* Wide screens put the model beside the pick, with the chart full width under both; phones get it on Match. */}
         <div ref={chartRef} className="min-w-0 scroll-mt-16 px-3 pt-2 pb-4"><HeroChart onOpenFilters={() => setFiltersOpen(true)} aside={summary} /></div>
@@ -334,7 +336,14 @@ function Report({ data }: { data: PlayerDetail }) {
 }
 
 function NoProp({ market }: { market: MarketDef }) {
-  return <p className="text-xs text-ink-3">No model line for {market.label.toLowerCase()}: below the model's minimum, so odds use form only.</p>;
+  const v = useView();
+  const fmt = useSettings((st) => st.oddsFormat);
+  return (
+    <div className="flex items-center gap-2">
+      <ModelCells className="w-24 shrink-0" cells={[{ k: `Fair · ${Math.round(v.probs[v.side] * 100)}%`, v: formatOdds(v.price[v.side], fmt), tone: chanceTone(v.probs[v.side]) }]} />
+      <p className="min-w-0 text-[11px] leading-snug text-ink-3">No model line for {market.label.toLowerCase()}, so the price uses his form only.</p>
+    </div>
+  );
 }
 
 /** Fair prices and the model's numbers, at the line and side on screen. */
@@ -343,11 +352,12 @@ function Summary({ prop, market }: { prop: Prop; market: MarketDef }) {
   const yes = market.kind === "yesno";
   const { line, side } = v;
   const diff = prop.projection - line;
+  const fmt = useSettings((st) => st.oddsFormat);
   // The opponent's rank and the head-to-head record are already on the chart and the Match tab.
   const cells: ModelCell[] = [
     { k: "Projection", v: yes ? `${Math.round(prop.projection * 100)}%` : prop.projection.toFixed(1) },
     ...(yes ? [] : [{ k: "Proj v line", v: signed(diff), tone: diff === 0 ? "" : (diff > 0) === (side === "over") ? "text-pos" : "text-neg" }]),
-    { k: "Chance", v: `${Math.round(v.probs[side] * 100)}%`, tone: chanceTone(v.probs[side]) },
+    { k: `Fair · ${Math.round(v.probs[side] * 100)}%`, v: formatOdds(v.price[side], fmt), tone: chanceTone(v.probs[side]) },
     { k: "Lean", v: prop.lean === "none" ? "None" : prop.lean === "over" ? "Over" : "Under", tone: prop.lean === "over" ? "text-pos" : prop.lean === "under" ? "text-neg" : "text-ink-3" },
   ];
   const note = line !== prop.line || v.probs.push > 0.005

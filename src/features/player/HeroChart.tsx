@@ -8,8 +8,8 @@ import { ordinal } from "@/lib/format";
 import { TeamLogo } from "@/components/media";
 import { Sheet } from "@/components/Sheet";
 import { cn } from "@/lib/cn";
-import { formatLine, formatOdds, shortDate, signed } from "@/lib/format";
-import { useSettings, useTimeZone } from "@/store/settings";
+import { formatLine, shortDate, signed } from "@/lib/format";
+import { useTimeZone } from "@/store/settings";
 import { useChartPrefs, type ChartType, type Overlay } from "@/store/player";
 import { foulText, foulTrouble, sportUi } from "@/data/sportUi";
 import { getInjuryWeeks, nflVenues } from "@/data/adapters/nfl/snapshot";
@@ -144,32 +144,28 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
 
   return (
     <div className="space-y-3">
-      {/* Pick: side, line, price, the model's numbers and the matchup, in one card. */}
-      <section className={PANEL + " p-3.5"}>
-        <div className="flex items-center justify-between gap-2">
-          <SideSwitch />
-          <PriceTag />
-        </div>
-        <div className="mt-3 flex flex-wrap items-end gap-x-5 gap-y-3">
-          <div className="shrink-0">
-            <div className="text-xs text-ink-3">
-              {yes ? `${market.label}: ${label(side).toLowerCase()}` : <>{label(side)} <Num>{formatLine(line)}</Num> {market.short}</>}
-            </div>
-            <div className="flex items-baseline gap-2">
-              <span className={cn("text-3xl", !sum.n ? "text-ink" : rate >= 0.6 ? "text-pos" : rate <= 0.4 ? "text-neg" : "text-ink")}>
-                <Num>{sum.n ? `${Math.round(rate * 100)}%` : "-"}</Num>
-              </span>
-              <span className="text-sm text-ink-2"><Num>{`${sideHits}/${sum.n}`}</Num>{sum.pushes ? <span className="text-ink-3"> · {sum.pushes} push</span> : null}</span>
-            </div>
-          </div>
-          {aside && <div className="order-last w-full sm:order-none sm:w-auto sm:max-w-md sm:flex-1">{aside}</div>}
-          {!yes && <div className="ml-auto"><LineStepper /></div>}
+      {/* Pick: line, price, the model's numbers and the matchup. Side and hit rate live on the chart. */}
+      <section className={PANEL + " p-3"}>
+        <div className="flex items-stretch gap-2">
+          <div className="min-w-0 flex-1">{aside}</div>
+          <SaveButton />
         </div>
         <MatchupStrip />
       </section>
 
       {/* Chart */}
       <section className={PANEL}>
+        {/* Hit rate for the games on the chart, at this line and side. */}
+        <div className="flex items-baseline gap-2 px-3.5 pt-3">
+          <span className={cn("text-2xl leading-none", !sum.n ? "text-ink" : rate >= 0.6 ? "text-pos" : rate <= 0.4 ? "text-neg" : "text-ink")}>
+            <Num>{sum.n ? `${Math.round(rate * 100)}%` : "-"}</Num>
+          </span>
+          <span className="text-sm text-ink-2"><Num>{`${sideHits}/${sum.n}`}</Num>{sum.pushes ? <span className="text-ink-3"> · {sum.pushes} push</span> : null}</span>
+          <span className="min-w-0 truncate text-xs text-ink-3">
+            {yes ? `${market.short}: ${label(side).toLowerCase()}` : <>{label(side).toLowerCase()} <span className="hidden min-[420px]:inline"><Num>{formatLine(line)}</Num> </span>{market.short}</>}
+          </span>
+          {!yes && <div className="ml-auto shrink-0 self-center"><LineStepper /></div>}
+        </div>
         {/* Hit rate by range, at this line and side. Tap a range to chart it. */}
         <div className="no-scrollbar flex gap-1.5 overflow-x-auto px-3.5 pt-3" role="tablist" aria-label="Range">
           {tiles.map((t) => {
@@ -422,6 +418,7 @@ const rankWords = (rank: number, n: number) => (rank <= n / 2 ? `${ordinal(rank)
  */
 function MatchupStrip() {
   const v = useView();
+  const [open, setOpen] = useState(false);
   const adapter = useAdapter();
   const opp = v.data.opponent;
   const pos = v.data.player.position;
@@ -439,18 +436,19 @@ function MatchupStrip() {
   const verdict = helps ? `Good spot for the ${v.side}` : hurts ? `Works against the ${v.side}` : "Neutral matchup";
   const vs = row ? Math.round(row.vsLeague * 100) : null;
   return (
-    <div className="mt-3 rounded-lg bg-card-2 px-3 py-2.5">
-      <div className="flex items-center gap-2">
+    <div className="mt-2 rounded-lg bg-card-2 px-3 py-2">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-2 text-left sm:pointer-events-none">
         <TeamLogo team={opp} size={18} />
-        <span className="min-w-0 flex-1 truncate text-sm text-ink">{opp.abbr} v {posName}</span>
+        <span className="min-w-0 flex-1 truncate text-sm text-ink"><span className="hidden min-[420px]:inline">{opp.abbr} </span>v {posName}</span>
         <span className={cn("inline-flex items-baseline gap-0.5 rounded-[4px] px-1.5 py-0.5 text-[11px] leading-none", soft ? "bg-pos-soft text-pos" : tough ? "bg-neg-soft text-neg" : "bg-card-3 text-ink")}
           title={`Rank ${rank} of ${leagueTeams}: 1 allows the least`}>
           <Num className="text-sm">{String(rank <= leagueTeams / 2 ? rank : leagueTeams + 1 - rank)}</Num><Num className="opacity-70">{`/${leagueTeams}`}</Num>
           <span className="ml-1">{rank <= leagueTeams / 2 ? "toughest" : "softest"}</span>
         </span>
         <StrengthTag value={strength} />
-      </div>
-      <p className="mt-1.5 text-xs text-ink-2">
+        <ChevronDown size={14} className={cn("shrink-0 text-ink-3 transition-transform sm:hidden", open && "rotate-180")} />
+      </button>
+      <p className={cn("mt-1.5 text-xs text-ink-2", open ? "block" : "hidden sm:block")}>
         {row ? <>{adapter.sport === "nfl" && (stat === "int" || stat === "sk") ? "Makes" : "Allows"} <Num>{row.allowed.toFixed(1)}</Num> {statName} a game{vs !== null && vs !== 0 ? <>, <span className={vs > 0 ? "text-pos" : "text-neg"}><Num>{`${Math.abs(vs)}%`}</Num> {vs > 0 ? "more" : "less"}</span> than average</> : null}. </> : null}
         <span className={cn("font-medium", soft ? "text-pos" : tough ? "text-neg" : "text-ink")}><Num>{rankWords(rank, leagueTeams)}</Num>.</span>{" "}
         <span className={helps ? "text-pos" : hurts ? "text-neg" : "text-ink-2"}>{verdict}.</span>
@@ -483,37 +481,28 @@ export function SideSwitch() {
   );
 }
 
-/** Fair odds at the current line for the chosen side, and a button to bookmark the pick. */
-function PriceTag() {
+/** Bookmark the pick at the current line and side, with its fair price. */
+function SaveButton() {
   const v = useView();
-  const fmt = useSettings((s) => s.oddsFormat);
   const toast = useUi((s) => s.showToast);
   const togglePick = useFavourites((s) => s.togglePick);
   const pick = { playerId: v.data.player.id, marketId: v.market.id, line: v.line, side: v.side, gameId: v.data.game.id };
   const saved = useFavourites((s) => s.picks.some((p) => p.key === pickKey(pick)));
-  const odds = v.price[v.side];
-  const p = v.probs[v.side];
   return (
-    <div className="flex items-center gap-2">
-      <div className="text-right leading-tight">
-        <div className={cn("text-base", v.side === "over" ? "text-pos" : "text-neg")}><Num>{formatOdds(odds, fmt)}</Num></div>
-        <div className="text-[10px] text-ink-3"><Num>{`fair · ${Math.round(p * 100)}%`}</Num>{v.probs.push > 0.005 ? <Num>{` · push ${Math.round(v.probs.push * 100)}%`}</Num> : null}</div>
-      </div>
-      <button
-        onClick={() => {
-          const now = togglePick({ ...pick, sport: v.sport, odds });
-          toast(now ? "Pick saved" : "Pick removed");
-        }}
-        aria-pressed={saved}
-        aria-label={saved ? "Remove pick" : "Save pick"}
-        className={cn(
-          "inline-flex h-9 items-center gap-1.5 rounded-[6px] border px-2.5 text-xs transition-colors",
-          saved ? "border-accent bg-accent text-accent-ink" : "border-line-2 text-ink hover:border-accent",
-        )}
-      >
-        {saved ? <BookmarkCheck size={14} /> : <Bookmark size={14} />} {saved ? "Saved" : "Save"}
-      </button>
-    </div>
+    <button
+      onClick={() => {
+        const now = togglePick({ ...pick, sport: v.sport, odds: v.price[v.side] });
+        toast(now ? "Pick saved" : "Pick removed");
+      }}
+      aria-pressed={saved}
+      aria-label={saved ? "Remove pick" : "Save pick"}
+      className={cn(
+        "inline-flex shrink-0 flex-col items-center justify-center gap-0.5 rounded-md border px-2.5 text-[10px] transition-colors",
+        saved ? "border-accent bg-accent text-accent-ink" : "border-line-2 text-ink-2 hover:border-accent hover:text-ink",
+      )}
+    >
+      {saved ? <BookmarkCheck size={16} /> : <Bookmark size={16} />} {saved ? "Saved" : "Save"}
+    </button>
   );
 }
 
@@ -531,11 +520,11 @@ function LineStepper() {
   const changed = v.line !== v.defaultLine;
   return (
     <div className="flex items-center gap-1" aria-label="Line">
-            <button onClick={() => v.setLine(v.line - 0.5)} disabled={v.line <= 0.5} aria-label="Lower line" className="disabled:opacity-30 flex h-9 w-9 items-center justify-center rounded-[6px] border border-line-2 text-ink hover:border-accent">
+            <button onClick={() => v.setLine(v.line - 0.5)} disabled={v.line <= 0.5} aria-label="Lower line" className="disabled:opacity-30 flex h-8 w-8 items-center justify-center rounded-[6px] border border-line-2 text-ink hover:border-accent">
         <Minus size={14} />
       </button>
-      <span className={cn("w-12 text-center text-lg", changed ? "text-accent" : "text-ink")}><Num>{formatLine(v.line)}</Num></span>
-      <button onClick={() => v.setLine(v.line + 0.5)} disabled={v.line >= v.market.max} aria-label="Raise line" className="disabled:opacity-30 flex h-9 w-9 items-center justify-center rounded-[6px] border border-line-2 text-ink hover:border-accent">
+      <span className={cn("w-11 text-center text-base", changed ? "text-accent" : "text-ink")}><Num>{formatLine(v.line)}</Num></span>
+      <button onClick={() => v.setLine(v.line + 0.5)} disabled={v.line >= v.market.max} aria-label="Raise line" className="disabled:opacity-30 flex h-8 w-8 items-center justify-center rounded-[6px] border border-line-2 text-ink hover:border-accent">
         <Plus size={14} />
       </button>
       <button
@@ -543,7 +532,7 @@ function LineStepper() {
         disabled={!changed}
         aria-label="Back to the model line"
         title="Back to the model line"
-        className="ml-0.5 flex h-9 w-8 items-center justify-center rounded-[6px] text-ink-3 hover:text-ink disabled:opacity-30"
+        className="flex h-8 w-6 items-center justify-center rounded-[6px] text-ink-3 hover:text-ink disabled:opacity-30"
       >
         <RotateCcw size={14} />
       </button>

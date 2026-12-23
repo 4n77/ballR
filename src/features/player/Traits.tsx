@@ -15,7 +15,7 @@ export function TraitPills({ playerId }: { playerId: string }) {
   const shown = list.find((t) => t.key === open);
   return (
     <div className="px-4 pb-3">
-      <div className="flex flex-wrap gap-1">
+      <div className="no-scrollbar -mx-4 flex gap-1 overflow-x-auto px-4">
         {list.map((t) => (
           <button
             key={t.key}

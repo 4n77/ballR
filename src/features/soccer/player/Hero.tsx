@@ -4,7 +4,7 @@ import { CardCell, NextCard, type DefRow } from "@/features/common/NextCard";
 import { dvpTable } from "@/data/soccer/analysis";
 import { modelFor } from "../common";
 import { Link } from "react-router-dom";
-import { BarChart3, BedDouble, Layers, MapPin, Shirt, Swords, Timer, Trophy, LineChart, Minus, Plus, RotateCcw, Shield, SlidersHorizontal, Sigma, X } from "lucide-react";
+import { ChevronDown, BarChart3, BedDouble, Layers, MapPin, Shirt, Swords, Timer, Trophy, LineChart, Minus, Plus, RotateCcw, Shield, SlidersHorizontal, Sigma, X } from "lucide-react";
 import { Num, PANEL, Segmented } from "@/components/ui";
 import { ModelCells, chanceTone, defAxisFrom, type ModelCell } from "@/features/common/ModelCells";
 import { TeamLogo } from "@/components/media";
@@ -90,30 +90,26 @@ export function Hero({ onOpenFilters }: { onOpenFilters: () => void }) {
 
   return (
     <div className="space-y-3">
-      {/* Pick: side, line, price */}
-      <section className={PANEL + " p-3.5"}>
-        <div className="flex items-center justify-between gap-2">
-          <SideSwitch />
-          <PriceTag />
-        </div>
-        <div className="mt-3 flex flex-wrap items-end gap-x-5 gap-y-3">
-          <div className="shrink-0">
-            <div className="text-xs text-ink-3">{label(side)} <Num>{formatLine(line)}</Num> {stat.short}</div>
-            <div className="flex items-baseline gap-2">
-              <span className={cn("text-3xl", !sum.n ? "text-ink" : rate >= 0.6 ? "text-pos" : rate <= 0.4 ? "text-neg" : "text-ink")}>
-                <Num>{sum.n ? `${Math.round(rate * 100)}%` : "-"}</Num>
-              </span>
-              <span className="text-sm text-ink-2"><Num>{`${sideHits}/${sum.n}`}</Num></span>
-            </div>
-          </div>
+      {/* Pick: the model's numbers, a bookmark and the matchup. Side, hit rate and line sit on the chart. */}
+      <section className={PANEL + " p-3"}>
+        <div className="flex items-stretch gap-2">
           <ModelStrip />
-          <div className="ml-auto"><LineStepper /></div>
+          <SaveTag />
         </div>
         <MatchupStrip />
       </section>
 
       {/* Chart */}
       <section className={PANEL}>
+        {/* Hit rate for the games on the chart, at this line and side, and the line itself. */}
+        <div className="flex items-baseline gap-2 px-3.5 pt-3">
+          <span className={cn("text-2xl leading-none", !sum.n ? "text-ink" : rate >= 0.6 ? "text-pos" : rate <= 0.4 ? "text-neg" : "text-ink")}>
+            <Num>{sum.n ? `${Math.round(rate * 100)}%` : "-"}</Num>
+          </span>
+          <span className="text-sm text-ink-2"><Num>{`${sideHits}/${sum.n}`}</Num></span>
+          <span className="min-w-0 truncate text-xs text-ink-3">{label(side).toLowerCase()} <span className="hidden min-[420px]:inline"><Num>{formatLine(line)}</Num> </span>{stat.short}</span>
+          <div className="ml-auto shrink-0 self-center"><LineStepper /></div>
+        </div>
         <div className="no-scrollbar flex gap-1.5 overflow-x-auto px-3.5 pt-3" role="tablist" aria-label="Range">
           {tiles.map((t) => {
             const on = filter.range === t.value;
@@ -330,47 +326,19 @@ export function Hero({ onOpenFilters }: { onOpenFilters: () => void }) {
   );
 }
 
-/** Over/under switch, shared with the rest of the app. */
-function SideSwitch() {
+/** Bookmark the pick at its fair price, in his next match. */
+function SaveTag() {
   const v = useSv();
-  return (
-    <div role="radiogroup" aria-label="Side" className="inline-flex rounded-full border border-line-2 bg-card p-0.5">
-      {(["over", "under"] as const).map((s) => (
-        <button
-          key={s}
-          role="radio"
-          aria-checked={v.side === s}
-          onClick={() => v.setSide(s)}
-          className={cn("h-8 rounded-full px-3.5 text-xs transition-colors duration-150", v.side === s ? (s === "over" ? "bg-pos text-bg" : "bg-neg text-bg") : "text-ink-3 hover:text-ink")}
-        >
-          {s === "over" ? "Over" : "Under"}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** The model's fair price for the side on screen, in his next match. */
-function PriceTag() {
-  const v = useSv();
-  const fmt = useSettings((s) => s.oddsFormat);
-  if (v.pOver == null) return <span className="text-right text-[11px] leading-tight text-ink-3">No price:<br />not expected to play</span>;
+  if (v.pOver == null) return null;
   const p = v.side === "over" ? v.pOver : 1 - v.pOver;
   const f = v.next;
+  if (!f || p <= 0.001) return null;
   return (
-    <div className="flex items-center gap-2">
-    {f && p > 0.001 && (
-      <BookmarkButton bet={{
-        sport: "soccer", game: f.id, t: f.t, h: f.h, a: f.a, market: `prop:${v.pid}:${v.stat.key}`, marketTitle: `${v.stat.label} (player)`,
-        outcome: `${v.side}@${v.line}`, label: `${v.player?.name ?? "Player"} ${v.side === "over" ? "over" : "under"} ${v.line} ${v.stat.short}`,
-        price: Math.round((1 / p) * 100) / 100, book: "Fair", p, href: `/soccer/player/${v.pid}?stat=${v.stat.key}&line=${v.line}`,
-      }} />
-    )}
-    <div className="text-right leading-tight">
-      <div className={cn("text-base", v.side === "over" ? "text-pos" : "text-neg")}><Num>{p > 0.001 ? formatOdds(1 / p, fmt) : "-"}</Num></div>
-      <div className="text-[10px] text-ink-3"><Num>{`fair · ${Math.round(p * 100)}%`}</Num></div>
-    </div>
-    </div>
+    <BookmarkButton className="h-auto w-11 self-stretch" bet={{
+      sport: "soccer", game: f.id, t: f.t, h: f.h, a: f.a, market: `prop:${v.pid}:${v.stat.key}`, marketTitle: `${v.stat.label} (player)`,
+      outcome: `${v.side}@${v.line}`, label: `${v.player?.name ?? "Player"} ${v.side === "over" ? "over" : "under"} ${v.line} ${v.stat.short}`,
+      price: Math.round((1 / p) * 100) / 100, book: "Fair", p, href: `/soccer/player/${v.pid}?stat=${v.stat.key}&line=${v.line}`,
+    }} />
   );
 }
 
@@ -379,14 +347,14 @@ function LineStepper() {
   const changed = v.line !== v.defaultLine;
   return (
     <div className="flex items-center gap-1" aria-label="Line">
-      <button onClick={() => v.setLine(v.line - 1)} disabled={v.line <= 0.5} aria-label="Lower line" className="flex h-9 w-9 items-center justify-center rounded-[6px] border border-line-2 text-ink hover:border-accent disabled:opacity-30">
+      <button onClick={() => v.setLine(v.line - 1)} disabled={v.line <= 0.5} aria-label="Lower line" className="flex h-8 w-8 items-center justify-center rounded-[6px] border border-line-2 text-ink hover:border-accent disabled:opacity-30">
         <Minus size={14} />
       </button>
-      <span className={cn("w-12 text-center text-lg", changed ? "text-accent" : "text-ink")}><Num>{formatLine(v.line)}</Num></span>
-      <button onClick={() => v.setLine(v.line + 1)} disabled={v.line >= v.stat.max} aria-label="Raise line" className="flex h-9 w-9 items-center justify-center rounded-[6px] border border-line-2 text-ink hover:border-accent disabled:opacity-30">
+      <span className={cn("w-11 text-center text-base", changed ? "text-accent" : "text-ink")}><Num>{formatLine(v.line)}</Num></span>
+      <button onClick={() => v.setLine(v.line + 1)} disabled={v.line >= v.stat.max} aria-label="Raise line" className="flex h-8 w-8 items-center justify-center rounded-[6px] border border-line-2 text-ink hover:border-accent disabled:opacity-30">
         <Plus size={14} />
       </button>
-      <button onClick={() => v.setLine(v.defaultLine)} disabled={!changed} aria-label="Back to the usual line" title="Back to the usual line" className="ml-0.5 flex h-9 w-8 items-center justify-center rounded-[6px] text-ink-3 hover:text-ink disabled:opacity-30">
+      <button onClick={() => v.setLine(v.defaultLine)} disabled={!changed} aria-label="Back to the usual line" title="Back to the usual line" className="flex h-8 w-6 items-center justify-center rounded-[6px] text-ink-3 hover:text-ink disabled:opacity-30">
         <RotateCcw size={14} />
       </button>
     </div>
@@ -396,9 +364,10 @@ function LineStepper() {
 /** Next match, and how the opponent defends this stat against his position in that competition. */
 function MatchupStrip() {
   const v = useSv();
+  const [open, setOpen] = useState(false);
   const tz = useTimeZone();
   const f = v.next;
-  if (!f || v.nextOpp == null) return <p className="mt-3 rounded-lg bg-card-2 px-3 py-2.5 text-xs text-ink-3">No match for his club in the next week.</p>;
+  if (!f || v.nextOpp == null) return <p className="mt-2 rounded-lg bg-card-2 px-3 py-2 text-xs text-ink-3">No match for his club in the next week.</p>;
   const opp = v.asTeam(v.nextOpp);
   const d = v.def(v.nextOpp, f.l);
   const posName = POSITIONS.find((p) => p.key === v.pos)?.plural ?? "players";
@@ -409,8 +378,9 @@ function MatchupStrip() {
   const vs = d ? Math.round(d.vsLeague * 100) : null;
   const home = f.h === v.team;
   return (
-    <div className="mt-3 rounded-lg bg-card-2 px-3 py-2.5">
-      <Link to={`/soccer/match/${f.id}?tab=players&stat=${v.stat.key}&line=${v.line}`} className="flex items-center gap-2 hover:text-accent">
+    <div className="mt-2 rounded-lg bg-card-2 px-3 py-2">
+      <div className="flex items-center gap-1">
+      <Link to={`/soccer/match/${f.id}?tab=players&stat=${v.stat.key}&line=${v.line}`} className="flex min-w-0 flex-1 items-center gap-2 hover:text-accent">
         <TeamLogo team={opp} size={18} />
         <span className="min-w-0 flex-1 truncate text-sm text-ink">{home ? "v" : "@"} {opp.name}</span>
         <span className="shrink-0 text-[11px] text-ink-3">{tipOff(new Date(f.t * 1000).toISOString(), tz)}</span>
@@ -420,7 +390,11 @@ function MatchupStrip() {
           </span>
         )}
       </Link>
-      <p className="mt-1.5 text-xs text-ink-2">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Matchup details" className="flex h-6 w-6 shrink-0 items-center justify-center text-ink-3 sm:hidden">
+        <ChevronDown size={14} className={cn("transition-transform", open && "rotate-180")} />
+      </button>
+      </div>
+      <p className={cn("mt-1.5 text-xs text-ink-2", open ? "block" : "hidden sm:block")}>
         {d ? <>Allows <Num>{d.allowed.toFixed(2)}</Num> {lc(v.stat.label)} to {posName} a game{vs ? <>, <span className={vs > 0 ? "text-pos" : "text-neg"}><Num>{`${Math.abs(vs)}%`}</Num> {vs > 0 ? "more" : "less"}</span> than average</> : null}. <span className="text-ink-3">{rankWords(d.rank, d.n)}.</span>{" "}</> : <span className="text-ink-3">Not enough games in this competition to rank them. </span>}
         <span className={helps ? "text-pos" : hurts ? "text-neg" : "text-ink-2"}>{verdict}.</span>
       </p>
@@ -551,15 +525,16 @@ function NextGameCard() {
 /** The model's numbers for the pick on screen, inside the pick card. */
 function ModelStrip() {
   const v = useSv();
-  if (!v.prop || v.pOver == null) return null;
+  const fmt = useSettings((st) => st.oddsFormat);
+  if (!v.prop || v.pOver == null) return <p className="min-w-0 flex-1 self-center text-xs text-ink-3">No price: not expected to play.</p>;
   const pSide = v.side === "over" ? v.pOver : 1 - v.pOver;
   const mean = v.prop.mean;
   const diff = mean - v.line;
   const cells: ModelCell[] = [
     { k: "Projection", v: mean.toFixed(2) },
     { k: "Proj v line", v: signed(Math.round(diff * 100) / 100), tone: Math.abs(diff) < 0.005 ? "" : (diff > 0) === (v.side === "over") ? "text-pos" : "text-neg" },
-    { k: "Chance", v: `${Math.round(pSide * 100)}%`, tone: chanceTone(pSide) },
+    { k: `Fair · ${Math.round(pSide * 100)}%`, v: pSide > 0.001 ? formatOdds(1 / pSide, fmt) : "-", tone: chanceTone(pSide) },
     { k: "Minutes", v: `${Math.round(v.prop.expMin)}'` },
   ];
-  return <ModelCells cells={cells} className="order-last w-full sm:order-none sm:w-auto sm:max-w-md sm:flex-1" />;
+  return <ModelCells cells={cells} className="flex-1" />;
 }
