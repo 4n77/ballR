@@ -131,10 +131,14 @@ export function BarChart({
   const closeSoon = () => { window.clearTimeout(closeT.current); closeT.current = window.setTimeout(() => setNextOpenRaw(false), 120); };
   const valueSize = compact ? (col >= 14 ? 9 : 0) : col >= 24 ? 13 : col >= 15 ? 10 : 0;
   // Every game keeps its logo, shrinking as columns narrow; the name and date drop to 8px before they thin out.
-  const axisPx = compact || col < 40 ? 8 : 9;
-  const every = Math.max(1, Math.ceil((compact ? 22 : axisPx === 8 ? 28 : 36) / col));
-  // Teams under the bars up to 15 games; past that, just the bars and a few dates.
-  const teams = n <= 15;
+  // Up to 19 games every bar gets its team and date, the text shrinking to fit the column;
+  // past that, just the bars and a date every few games.
+  const teams = n < 20;
+  // Narrow columns stagger: every other game's name and date drop a row, so each gets two columns of width.
+  const stagger = teams && !compact && col < 28;
+  const axisPx = teams ? Math.min(compact ? 8 : 9, Math.max(6, Math.floor((stagger ? col * 2 : col) / 3.6))) : 8;
+  const textH = axisPx * 2 + 2; // name and date, with the gap between them
+  const every = teams ? 1 : Math.max(1, Math.ceil(28 / col));
   const logoPx = Math.min(compact ? 12 : 16, Math.max(8, Math.floor(col * 0.55)));
   const bangPx = Math.min(compact ? 12 : 16, Math.max(8, Math.floor(col * 0.85)));
   const labelled = (i: number) => (n - 1 - i) % every === 0;
@@ -334,11 +338,14 @@ export function BarChart({
               {bars.map((b, i) => (
                 <div key={b.key} className="flex min-w-0 flex-1 flex-col items-center gap-0.5 overflow-visible text-center leading-none">
                   {teams && b.opp && <TeamLogo team={b.opp} size={logoPx} />}
-                  {/* Unlabelled columns keep the text's space, so every "!" sits at the same height. */}
+                  {/* Staggered columns trade space above and below their text, so every "!" sits at the same height. */}
+                  {stagger && (n - 1 - i) % 2 === 1 && <span aria-hidden style={{ height: textH }} />}
+                  {/* Unlabelled columns keep the text's space too. */}
                   {teams && <span className={cn("whitespace-nowrap text-ink-2", !labelled(i) && "invisible")} style={{ fontSize: axisPx }}>
                     {b.home === false ? "@" : ""}{b.opp?.abbr ?? ""}
                   </span>}
                   <span className={cn("whitespace-nowrap text-ink-3", !labelled(i) && "invisible")} style={{ fontSize: axisPx }}><Num>{dayMonth(b.date, tz)}</Num></span>
+                  {stagger && (n - 1 - i) % 2 === 0 && <span aria-hidden style={{ height: textH }} />}
                   {b.flag && (
                     <button type="button" onClick={() => setFlagOpen(flagOpen === i ? null : i)} aria-label={`${b.flag.title}: what happened`} aria-expanded={flagOpen === i} title={b.flag.title}
                       className={cn("mt-0.5 shrink-0 rounded-full transition-transform", flagOpen === i ? "scale-110 text-ink" : "text-warn hover:scale-110")}><Bang size={bangPx} /></button>
