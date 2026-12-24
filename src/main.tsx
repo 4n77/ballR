@@ -12,6 +12,17 @@ if (__LOCAL_FONT__) {
   document.head.appendChild(style);
 }
 
+// Boot splash (index.html): once the app is up, let the logo finish painting, then fade into the page.
+const splash = document.getElementById("splash");
+if (splash) {
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const wait = Math.max(0, (reduced ? 700 : 2000) - performance.now());
+  window.setTimeout(() => {
+    splash.classList.add("sp-out");
+    window.setTimeout(() => splash.remove(), 600);
+  }, wait);
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <App />

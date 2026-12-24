@@ -59,7 +59,7 @@ export const useFeed = create<FeedState>()(
   persist(
     (set, get) => ({
       ...EMPTY_FEED_FILTERS,
-      market: "multi",
+      market: "pts",
       games: [],
       sort: "grade",
       view: "cards",
