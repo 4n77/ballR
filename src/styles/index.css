@@ -178,3 +178,27 @@ button:disabled { cursor: default; }
 
 /* The font's ellipsis and en dash glyphs are placeholders, so truncated text clips instead. */
 .truncate { text-overflow: clip; }
+
+/* Grade badges: A+ is a lime-to-green gradient with a soft glow; A+ and A both get a light sweep every few seconds. */
+.grade-top {
+  background: linear-gradient(135deg, #d8f76c 0%, #8fe06a 45%, #2fbf86 100%);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.18) inset, 0 0 10px rgb(143 224 106 / 0.35);
+}
+[data-theme="light"] .grade-top { box-shadow: 0 0 0 1px rgb(255 255 255 / 0.35) inset, 0 1px 6px rgb(47 191 134 / 0.35); }
+.grade-shine { isolation: isolate; }
+.grade-shine::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  z-index: -1; /* behind the letters, above the badge colour */
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 30%, rgb(255 255 255 / 0.55) 48%, rgb(255 255 255 / 0.12) 56%, transparent 70%);
+  transform: translateX(-120%);
+  animation: grade-sweep 3.6s cubic-bezier(.4, 0, .2, 1) infinite;
+}
+.grade-top::after { opacity: 0.8; }
+@keyframes grade-sweep {
+  0%, 55% { transform: translateX(-120%); }
+  85%, 100% { transform: translateX(120%); }
+}
+@media (prefers-reduced-motion: reduce) { .grade-shine::after { animation: none; display: none; } }

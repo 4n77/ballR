@@ -180,21 +180,23 @@ export function BookBadge({ code, name, size = 20 }: { code: string; name: strin
   );
 }
 
-const gradeTone = (g: Grade) => (g.startsWith("A") ? "pos" : g.startsWith("B") ? "mid" : g.startsWith("C") ? "neutral" : "neg");
+/** Grade colours run green (A) to lime (B), amber (C) and red (D, F). A+ and A get a moving shine. */
+const GRADE_CLASS: Record<Grade, string> = {
+  "A+": "grade-shine grade-top text-[#06140c]",
+  A: "grade-shine bg-pos text-bg",
+  "A-": "bg-pos/25 text-pos ring-1 ring-inset ring-pos/40",
+  "B+": "bg-accent/20 text-accent ring-1 ring-inset ring-accent/30",
+  B: "bg-accent-soft text-accent",
+  "B-": "bg-accent-soft text-accent/80",
+  "C+": "bg-warn-soft text-warn",
+  C: "bg-warn-soft text-warn/80",
+  D: "bg-neg-soft text-neg",
+  F: "bg-neg-soft text-neg",
+};
 
 export function GradeBadge({ grade, className }: { grade: Grade; className?: string }) {
-  const tone = gradeTone(grade);
   return (
-    <span
-      className={cn(
-        "inline-flex h-6 min-w-8 items-center justify-center rounded-[5px] px-1.5 text-xs",
-        tone === "pos" && "bg-pos text-bg",
-        tone === "mid" && "bg-pos-soft text-pos",
-        tone === "neutral" && "bg-card-3 text-ink-2",
-        tone === "neg" && "bg-neg-soft text-neg",
-        className,
-      )}
-    >
+    <span className={cn("relative inline-flex h-6 min-w-8 items-center justify-center overflow-hidden rounded-[5px] px-1.5 text-xs", GRADE_CLASS[grade], className)}>
       {grade}
     </span>
   );
