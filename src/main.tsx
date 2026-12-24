@@ -12,17 +12,12 @@ if (__LOCAL_FONT__) {
   document.head.appendChild(style);
 }
 
-// Boot splash (index.html): wait for its last step (the wordmark) to finish, hold a beat, then fade into the app.
-// Timed off the animation itself, so a slow connection never cuts it short.
+// Boot splash (index.html) plays and fades out by itself in CSS; take it out of the page once it has gone.
+// On wider screens CSS hides it, so it goes straight away.
 const splash = document.getElementById("splash");
 if (splash) {
-  const out = () => {
-    splash.classList.add("sp-out");
-    window.setTimeout(() => splash.remove(), 650);
-  };
-  const last = splash.querySelector<HTMLElement>(".sp-word")?.getAnimations?.()[0];
-  if (last) last.finished.then(() => window.setTimeout(out, 300), out);
-  else window.setTimeout(out, 2700);
+  if (getComputedStyle(splash).display === "none") splash.remove();
+  else splash.addEventListener("animationend", (e) => { if (e.target === splash) splash.remove(); });
 }
 
 createRoot(document.getElementById("root")!).render(
