@@ -2,7 +2,8 @@ import { RTS_PATH, RTS_TRANSFORM, WORD_RUNTHE, WORD_STATS, WORD_TRANSFORM, WORD_
 
 /**
  * Boot splash for phones, written into index.html at build time so it shows before any script runs.
- * The full mark fades up, the wordmark settles in beneath it, then the wordmark drops away and the
+ * The full mark fades up, the wordmark fades in beneath it (opacity only: moving thin text by
+ * fractions of a pixel shimmers on phones), then the wordmark drops away and the
  * mark shrinks and glides into the header logo as the background lifts, handing straight over to
  * the app. All of it is CSS transform and opacity on a fixed timeline, so the compositor runs it
  * smoothly and on time while the app's script is still busy.
@@ -24,13 +25,14 @@ export const SPLASH_CSS = `
 #splash .sp-mark{width:100%;height:100%;opacity:0;transform:scale(.92);will-change:transform,opacity}
 #splash.sp-go .sp-mark{animation:sp-in .9s ${OUT} .05s forwards}
 #splash .sp-mark svg{display:block;width:100%;height:100%}
-#splash .sp-word{position:absolute;left:0;right:0;top:calc(50% + 50px);display:flex;justify-content:center;opacity:0;transform:translate3d(0,6px,0);will-change:transform,opacity}
-#splash.sp-go .sp-word{animation:sp-in .7s ${OUT} .45s forwards,sp-fade .3s ease 1.45s forwards}
+#splash .sp-word{position:absolute;left:0;right:0;top:calc(50% + 50px);display:flex;justify-content:center;opacity:0;transform:translateZ(0);backface-visibility:hidden;will-change:opacity}
+#splash.sp-go .sp-word{animation:sp-show .6s ease-out .45s forwards,sp-fade .3s ease 1.45s forwards}
 #splash .sp-word svg{display:block;height:15px;width:auto}
 #splash .sp-r{fill:#f2f2f0}#splash .sp-s{fill:#c6ef5a}
 [data-theme=light] #splash .sp-r{fill:#0b0b0b}[data-theme=light] #splash .sp-s{fill:#46a80a}
 @keyframes sp-in{to{opacity:1;transform:none}}
-@keyframes sp-fade{to{opacity:0}}
+@keyframes sp-show{to{opacity:1}}
+@keyframes sp-fade{from{opacity:1}to{opacity:0}}
 @keyframes sp-fly{to{transform:translate3d(var(--sp-x,-5.5px),calc(var(--sp-y,28px) + 14px - 50vh),0) scale(.3333)}}
 @supports (height:1dvh){@keyframes sp-fly{to{transform:translate3d(var(--sp-x,-5.5px),calc(var(--sp-y,28px) + 14px - 50dvh),0) scale(.3333)}}}
 @keyframes sp-gone{to{opacity:0;visibility:hidden}}
