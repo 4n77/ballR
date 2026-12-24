@@ -1,3 +1,4 @@
+import type { GradeResult } from "@/stats/grade";
 import type { GameRecord } from "@/stats/engine";
 /* Sport-agnostic domain types. Every sport adapter maps its source data onto these. */
 
@@ -135,7 +136,10 @@ export interface Prop {
   games: number;
   /** Up to the last 20 results, oldest first. */
   recent: { value: number; date: string; opp: string; home: boolean }[];
+  /** Over-side grade; use gradeOf(prop, side) for the side being viewed. */
   grade: Grade;
+  /** Grade for each side at the model line, with the reasons behind it. */
+  grades?: Record<"over" | "under", GradeResult>;
   oppRank: number; // 1 = toughest defence for this stat and position
   projection: number;
   /** Spread of his results this season, used to price any line. */

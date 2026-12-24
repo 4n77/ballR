@@ -16,6 +16,7 @@ import type { StatWebData, WebAxis, DvpGameRow,
 } from "../../types";
 import { statsFromTable } from "../../types";
 import { fairOdds, lineProbs, modelLine, summarise, yesProbs, type GameRecord } from "@/stats/engine";
+import { gradeProp, type GradeInput } from "@/stats/grade";
 import { NBA_MARKETS, NBA_MARKET_MAP, NBA_STATS, DVP_STATS } from "./markets";
 import { NBA_TEAMS, TEAM_TZ, VENUES, headshotUrl } from "./teams";
 import { hitRates } from "../../derive";
@@ -423,7 +424,7 @@ function buildProps(w: World): Prop[] {
           const szn = avg(vals);
           const oppRank = dvpRank(w, opp, pl.position, m.primaryStat);
 
-          let line = 0.5, projection: number, base = 0.5;
+          let line = 0.5, projection: number, base = 0.5, allowedNow: number | undefined, vsLg: number | undefined;
           const spread = Math.max(0.8, sd(vals));
           let probs;
           if (yes) {
@@ -434,6 +435,7 @@ function buildProps(w: World): Prop[] {
             const lg = leagueAllowed(w, "pos", pl.position, m.primaryStat, "szn");
             const vsLeague = lg ? allowedAvg(w, "pos", opp, pl.position, m.primaryStat, "szn") / lg - 1 : 0;
             const matchup = 1 + Math.max(-0.12, Math.min(0.12, vsLeague * 0.5));
+            allowedNow = allowedAvg(w, "pos", opp, pl.position, m.primaryStat, "szn"); vsLg = vsLeague;
             projection = (0.5 * l10 + 0.3 * szn + 0.2 * l5) * matchup * (home ? 1.015 : 0.985);
             probs = lineProbs(vals, projection, spread, line);
             base = (vals.filter((v) => v > line).length + 1) / (vals.length + 2);
@@ -448,6 +450,14 @@ function buildProps(w: World): Prop[] {
           });
           const h2hVals = all.filter((g) => g.opp === opp && (!m.needs || g.stats[m.needs] != null)).map((g) => m.value(g.stats));
           const sum = summarise(vals, line);
+          const nTeams = Math.max(1, Object.keys(w.allowed.pos).length);
+          const gIn: Omit<GradeInput, "side" | "pSide"> = {
+            line, vals, yes, projection: yes ? undefined : projection, mins: mlog.map((g) => g.stats.min ?? 0),
+            oppRank, nTeams, oppRankL10: dvpRank(w, opp, pl.position, m.primaryStat, "l10"), h2h: h2hVals,
+            oppAbbr: w.teams[opp]?.abbr, posName: (POSITION_GROUPS.find((x) => x.key === pl.position)?.label ?? "his position").toLowerCase(),
+            statName: m.short, allowed: allowedNow, vsLeague: vsLg,
+          };
+          const grades = { over: gradeProp({ ...gIn, side: "over", pSide: probs.over }), under: gradeProp({ ...gIn, side: "under", pSide: probs.under }) };
           props.push({
             id: `${game.id}:${pl.id}:${m.id}`, sport: w.league, playerId: pl.id, gameId: game.id, marketId: m.id,
             line, book: "model", over, under,
@@ -458,7 +468,7 @@ function buildProps(w: World): Prop[] {
             diff: round1(l10 - line),
             rates: hitRates(vals, line), games: vals.length,
             recent: log.slice(0, 20).reverse().map((g) => ({ value: m.value(g.stats), date: g.date, opp: w.teams[g.opponentId]?.abbr ?? "", home: g.home })),
-            grade: gradeFromRank(Math.round((oppRank * 30) / Math.max(1, Object.keys(w.allowed.pos).length))), oppRank,
+            grade: grades.over.grade, grades, oppRank,
             projection: yes ? pOver : projection, sd: spread, pOver, edge,
             lean: edge > 0.04 ? "over" : edge < -0.04 ? "under" : "none",
           });

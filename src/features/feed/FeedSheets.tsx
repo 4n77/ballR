@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { gradeOf } from "@/stats/grade";
 import { useNavigate } from "react-router-dom";
 import { Check, X } from "lucide-react";
 import { Sheet } from "@/components/Sheet";
@@ -145,7 +146,7 @@ export function FilterSheet({ count, slate }: { count: number; slate: Slate }) {
         </section>
 
         <section>
-          <h4 className="label mb-2">Matchup grade</h4>
+          <h4 className="label mb-2">Grade</h4>
           <div className="flex flex-wrap gap-1.5">
             {["A", "B", "C", "D/F"].map((g) => (
               <ChipBtn key={g} on={st.grades.includes(g)} onClick={() => set({ grades: flip(st.grades, g) })}>{g} range</ChipBtn>
@@ -315,7 +316,7 @@ export function CheatSheet({ slate }: { slate: Slate }) {
                           <Num>{`${Math.round((p.edge > 0 ? p.pOver : 1 - p.pOver) * 100)}%`}</Num>
                           <span className="block text-[10px] text-ink-3">{p.edge > 0 ? "over" : "under"}</span>
                         </span>
-                        <GradeBadge grade={p.grade} />
+                        <GradeBadge grade={gradeOf(p, p.edge > 0 ? "over" : "under")} />
                         <span className="hidden sm:inline-flex"><LeanTag lean={p.lean} /></span>
                       </button>
                     </li>

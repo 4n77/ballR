@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { gradeOf, gradeScore } from "@/stats/grade";
 import { useFeed, type FeedFilters, type SortKey } from "@/store/feed";
 import { useAdapter, useAsync, useInjuries, useMarkets } from "@/data/hooks";
 import type { Prop, Slate } from "@/data/types";
@@ -8,7 +9,7 @@ import { useSchedule } from "./useSchedule";
 export const gradeGroup = (g: string) => (g.startsWith("A") ? "A" : g.startsWith("B") ? "B" : g.startsWith("C") ? "C" : "D/F");
 
 export const SORTS: { value: SortKey; label: string; short: string; hint: string; group: string }[] = [
-  { value: "grade", label: "Grade", short: "Grade", hint: "Best matchup grade first: softest defence against his position", group: "Matchup" },
+  { value: "grade", label: "Grade", short: "Grade", hint: "Best grade first: model chance, form, matchup and minutes on your side", group: "Matchup" },
   { value: "l5", label: "L5", short: "L5", hint: "Best record on your side (over or under) in the last 5", group: "Hit rate" },
   { value: "l10", label: "L10", short: "L10", hint: "Best record on your side in the last 10", group: "Hit rate" },
   { value: "l20", label: "L20", short: "L20", hint: "Best record on your side in the last 20", group: "Hit rate" },
@@ -32,7 +33,7 @@ export function sortProps(list: Prop[], sort: SortKey, slate: Slate, side: Side 
     case "l5": case "l10": case "l20": case "szn":
       return arr.sort((a, b) => r(b.rates[sort]) - r(a.rates[sort]) || r(b.rates.szn) - r(a.rates.szn));
     case "h2h": return arr.sort((a, b) => (b.h2h.n ? r(b.h2h.rate) : -1) - (a.h2h.n ? r(a.h2h.rate) : -1) || b.h2h.n - a.h2h.n);
-    case "grade": return arr.sort((a, b) => sign * (b.oppRank - a.oppRank) || b.hits - a.hits);
+    case "grade": return arr.sort((a, b) => gradeScore(b, side) - gradeScore(a, side) || sign * (b.oppRank - a.oppRank));
     case "diff": return arr.sort((a, b) => sign * (b.diff / Math.max(1, b.line) - a.diff / Math.max(1, a.line)));
     case "streak": return arr.sort((a, b) => sign * (b.streak - a.streak));
     case "odds": return arr.sort((a, b) => b[side] - a[side]);
@@ -66,7 +67,7 @@ export function matchesFeed(p: Prop, f: FeedFilters, slate: Slate, out: Record<s
   if (f.oddsMin !== null && p[side] < f.oddsMin) return false;
   if (f.oddsMax !== null && p[side] > f.oddsMax) return false;
   if (f.minRate && sideRate(p.rates[f.rateWindow], side) < f.minRate) return false;
-  if (f.grades.length && !f.grades.includes(gradeGroup(p.grade))) return false;
+  if (f.grades.length && !f.grades.includes(gradeGroup(gradeOf(p, side)))) return false;
   if (f.lean !== "any" && p.lean !== f.lean) return false;
   if (f.teammateOut && !(out[pl.teamId] ?? []).some((id) => id !== pl.id)) return false;
   return true;

@@ -2,7 +2,7 @@ import { leagueTeams, r30 } from "@/components/ui";
 import type { ReactNode } from "react";
 import { useMemo, useRef, useState } from "react";
 import { ChevronDown, BarChart3, BedDouble, MapPin, Swords, Timer, Trophy, Bookmark, BookmarkCheck, Layers, LineChart, Minus, Plus, RotateCcw, Shield, SlidersHorizontal, Sigma, X } from "lucide-react";
-import { Num, PANEL, Segmented, StrengthTag, strengthFromRank } from "@/components/ui";
+import { GradeBadge, Num, PANEL, Segmented } from "@/components/ui";
 import { useAdapter, useAsync } from "@/data/hooks";
 import { ordinal } from "@/lib/format";
 import { TeamLogo } from "@/components/media";
@@ -19,6 +19,8 @@ import { useUi } from "@/store/ui";
 import { RANGES, activeChips, applyFilter, summarise, type GameRecord, type RestKey } from "@/stats/engine";
 import type { MarketDef } from "@/data/types";
 import { BarChart, SideToggle, STEP_PX } from "./BarChart";
+import { gradeProp } from "@/stats/grade";
+import { GradeWhy } from "@/components/GradeWhy";
 import { useView } from "./view";
 import { PlayerGameSheet } from "./GameSheet";
 import { NextGameCard } from "./NextGameCard";
@@ -416,6 +418,41 @@ const rankWords = (rank: number, n: number) => (rank <= n / 2 ? `${ordinal(rank)
  * How the opponent defends this stat against his position: amount allowed, league rank and
  * whether that helps the side on screen. Rank 1 allows the least (toughest), 30 the most (softest).
  */
+/** How he plays, in a line or two: his role and the parts of his game this market depends on. */
+function playStyle(v: ReturnType<typeof useView>, season: GameRecord[]): string[] {
+  if (!season.length) return [];
+  const m = (k: string) => season.reduce((a, g) => a + (g.stats[k] ?? 0), 0) / season.length;
+  const has = (k: string) => season.some((g) => g.stats[k] != null);
+  const f1 = (x: number) => x.toFixed(1);
+  const out: string[] = [];
+  const stat = v.market.primaryStat;
+  if (v.sport === "nfl") {
+    out.push(`Plays ${Math.round(m("min"))}% of snaps.`);
+    if (has("tgt") && ["rec", "recyd", "rectd", "td", "yds"].includes(stat)) out.push(`${f1(m("tgt"))} targets a game${has("tshare") ? `, ${Math.round(m("tshare"))}% of the team's` : ""}.`);
+    if (has("car") && ["ryd", "car", "rtd", "td", "yds"].includes(stat)) out.push(`${f1(m("car"))} carries a game.`);
+    if (has("att") && ["pyd", "cmp", "att", "ptd", "int"].includes(stat)) out.push(`${f1(m("att"))} pass attempts a game, ${Math.round((m("cmp") / Math.max(1, m("att"))) * 100)}% completed.`);
+    return out;
+  }
+  const mins = season.reduce((a, g) => a + g.minutes, 0) / season.length;
+  const starts = season.filter((g) => g.starter).length;
+  out.push(`${starts >= season.length * 0.6 ? "Starter" : starts > 0 ? "Splits starting and bench" : "Comes off the bench"}, ${f1(mins)} min a game${has("usg") && m("usg") > 0 ? `, ${Math.round(m("usg"))}% usage` : ""}.`);
+  const per36 = (k: string) => (mins > 0 ? (m(k) / mins) * 36 : 0);
+  if (stat === "pts" && has("fga")) {
+    const three = m("pts") > 0 ? Math.round(((3 * m("fg3m")) / m("pts")) * 100) : 0;
+    out.push(`${f1(m("fga"))} shots and ${f1(m("fta"))} free throws a game; ${three}% of his points come from threes.`);
+  } else if (stat === "reb" && has("oreb")) {
+    out.push(`${f1(per36("reb"))} rebounds per 36 min, ${f1(m("oreb"))} of them offensive.`);
+  } else if (stat === "ast") {
+    out.push(`${f1(per36("ast"))} assists per 36 min${has("tov") ? ` against ${f1(m("tov"))} turnovers a game` : ""}.`);
+  } else if (stat === "fg3m" && has("fg3a")) {
+    const pctv = m("fg3a") > 0 ? Math.round((m("fg3m") / m("fg3a")) * 100) : 0;
+    out.push(`${f1(m("fg3a"))} three-point attempts a game at ${pctv}%.`);
+  } else if (v.statLabel(stat)) {
+    out.push(`${f1(per36(stat))} ${v.statLabel(stat).toLowerCase()} per 36 min.`);
+  }
+  return out;
+}
+
 function MatchupStrip() {
   const v = useView();
   const [open, setOpen] = useState(false);
@@ -426,7 +463,6 @@ function MatchupStrip() {
   const rows = useAsync(() => adapter.getDefenseVsPosition(opp.id, pos), [opp.id, pos]);
   const row = rows.data?.find((r) => r.stat === stat);
   const rank = row?.rank.szn ?? v.prop?.oppRank ?? v.oppRank(opp.id);
-  const strength = strengthFromRank(rank);
   const posName = adapter.positionNames[pos] ?? `${pos}s`;
   const statName = adapter.stats.find((s) => s.key === stat)?.label ?? v.market.short;
   // Soft helps overs, tough helps unders.
@@ -435,9 +471,23 @@ function MatchupStrip() {
   const hurts = v.side === "over" ? tough : soft;
   const verdict = helps ? `Good spot for the ${v.side}` : hurts ? `Works against the ${v.side}` : "Neutral matchup";
   const vs = row ? Math.round(row.vsLeague * 100) : null;
+  // The grade at the line and side on screen, from the same scoring as the props board.
+  const season = useMemo(() => v.data.games.filter((g) => g.season === "current"), [v.data.games]);
+  const result = useMemo(() => {
+    const vals = season.map((g) => v.market.value(g.stats));
+    const yes = v.market.kind === "yesno";
+    return gradeProp({
+      side: v.side, line: v.line, vals, mins: season.map((g) => g.minutes), minsUnit: v.sport === "nfl" ? "snaps" : "min", yes,
+      pSide: v.probs[v.side], projection: v.prop?.projection ?? (vals.length ? vals.reduce((a, x) => a + x, 0) / vals.length : undefined),
+      oppRank: rank, nTeams: leagueTeams, oppRankL10: row?.rank.l10,
+      h2h: v.data.games.filter((g) => g.opp === opp.id).map((g) => v.market.value(g.stats)),
+      oppAbbr: opp.abbr, posName: posName.toLowerCase(), statName, allowed: row?.allowed, vsLeague: row?.vsLeague,
+    });
+  }, [season, v.market, v.side, v.line, v.probs, v.prop, v.sport, v.data.games, rank, row, opp, posName, statName]);
+  const style = useMemo(() => playStyle(v, season), [v, season]);
   return (
     <div className="mt-2 rounded-lg bg-card-2 px-3 py-2">
-      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-2 text-left sm:pointer-events-none">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-2 text-left">
         <TeamLogo team={opp} size={18} />
         <span className="min-w-0 flex-1 truncate text-sm text-ink"><span className="hidden min-[420px]:inline">{opp.abbr} </span>v {posName}</span>
         <span className={cn("inline-flex items-baseline gap-0.5 rounded-[4px] px-1.5 py-0.5 text-[11px] leading-none", soft ? "bg-pos-soft text-pos" : tough ? "bg-neg-soft text-neg" : "bg-card-3 text-ink")}
@@ -445,14 +495,24 @@ function MatchupStrip() {
           <Num className="text-sm">{String(rank <= leagueTeams / 2 ? rank : leagueTeams + 1 - rank)}</Num><Num className="opacity-70">{`/${leagueTeams}`}</Num>
           <span className="ml-1">{rank <= leagueTeams / 2 ? "toughest" : "softest"}</span>
         </span>
-        <StrengthTag value={strength} />
-        <ChevronDown size={14} className={cn("shrink-0 text-ink-3 transition-transform sm:hidden", open && "rotate-180")} />
+        <GradeBadge grade={result.grade} className="h-[22px]" />
+        <ChevronDown size={14} className={cn("shrink-0 text-ink-3 transition-transform", open && "rotate-180")} />
       </button>
       <p className={cn("mt-1.5 text-xs text-ink-2", open ? "block" : "hidden sm:block")}>
         {row ? <>{adapter.sport === "nfl" && (stat === "int" || stat === "sk") ? "Makes" : "Allows"} <Num>{row.allowed.toFixed(1)}</Num> {statName} a game{vs !== null && vs !== 0 ? <>, <span className={vs > 0 ? "text-pos" : "text-neg"}><Num>{`${Math.abs(vs)}%`}</Num> {vs > 0 ? "more" : "less"}</span> than average</> : null}. </> : null}
         <span className={cn("font-medium", soft ? "text-pos" : tough ? "text-neg" : "text-ink")}><Num>{rankWords(rank, leagueTeams)}</Num>.</span>{" "}
         <span className={helps ? "text-pos" : hurts ? "text-neg" : "text-ink-2"}>{verdict}.</span>
       </p>
+      {open && (
+        <GradeWhy result={result} side={v.side} className="anim-fade mt-2 bg-card-3/60"
+          extra={style.length > 0 && (
+            <li className="flex gap-2 text-xs leading-snug">
+              <span className="mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden />
+              <span className="w-[74px] shrink-0 text-accent">How he plays</span>
+              <span className="min-w-0 text-ink-2">{style.join(" ")}</span>
+            </li>
+          )} />
+      )}
     </div>
   );
 }

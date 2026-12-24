@@ -16,7 +16,8 @@ import { statsFromTable } from "../../types";
 import { fairOdds, lineProbs, modelLine, summarise, type GameRecord } from "@/stats/engine";
 import { bySeason, side, verdict, type Impact, type ImpactGame, type MateShift } from "@/stats/impact";
 import { hitRates } from "../../derive";
-import { gradeFromRank, slugify } from "../nba/snapshot";
+import { slugify } from "../nba/snapshot";
+import { gradeProp, type GradeInput } from "@/stats/grade";
 import { DVP_FOR, NFL_DEF, NFL_DVP_STATS, NFL_MARKETS, NFL_MARKET_MAP, NFL_STATS, POS_STATS, nflEligible, scrimmageTds } from "./markets";
 
 /* ---------------------------------------------------------------- file format */
@@ -385,6 +386,13 @@ function buildProps(w: World): Prop[] {
           });
           const h2hVals = all.filter((g) => g.opp === opp && (!m.needs || g.stats[m.needs] != null)).map((g) => m.value(g.stats));
           const sum = summarise(vals, line);
+          const gIn: Omit<GradeInput, "side" | "pSide"> = {
+            line, vals, yes, projection: yes ? undefined : projection, mins: log.map((g) => g.stats.min ?? 0), minsUnit: "snaps",
+            oppRank, nTeams, oppRankL10: dvpRank(w, opp, pl.position, m.primaryStat, "l10"), h2h: h2hVals,
+            oppAbbr: w.teams[opp]?.abbr, posName: (NFL_POSITION_GROUPS.find((x) => x.key === pl.position)?.label ?? "his position").toLowerCase(),
+            statName: m.short, allowed: allowedAvg(w, "pos", opp, pl.position, m.primaryStat, "szn"), vsLeague,
+          };
+          const grades = { over: gradeProp({ ...gIn, side: "over", pSide: pOver }), under: gradeProp({ ...gIn, side: "under", pSide: pUnder }) };
           props.push({
             id: `${game.id}:${pl.id}:${m.id}`, sport: "nfl", playerId: pl.id, gameId: game.id, marketId: m.id,
             line, book: "model", over, under,
@@ -394,7 +402,7 @@ function buildProps(w: World): Prop[] {
             streak: sum.streak ? (sum.streak.side === "over" ? sum.streak.count : sum.streak.side === "under" ? -sum.streak.count : 0) : 0,
             diff: round1(l10 - line), rates: hitRates(vals, line), games: vals.length,
             recent: log.slice(0, 20).reverse().map((g) => ({ value: m.value(g.stats), date: g.date, opp: w.teams[g.opponentId]?.abbr ?? "", home: g.home })),
-            grade: gradeFromRank(Math.round((oppRank * 30) / nTeams)), oppRank,
+            grade: grades.over.grade, grades, oppRank,
             projection: yes ? pOver : round1(projection), sd: spreadSd, pOver, edge,
             lean: edge > 0.04 ? "over" : edge < -0.04 ? "under" : "none",
           });

@@ -1,4 +1,5 @@
 import { useNavigate } from "react-router-dom";
+import { gradeOf } from "@/stats/grade";
 import { Num, rankText } from "@/components/ui";
 import { PlayerFace } from "@/components/media";
 import { cn } from "@/lib/cn";
@@ -45,7 +46,7 @@ export function PropTable({ props, slate }: { props: Prop[]; slate: Slate }) {
             <H k="h2h">H2H</H>
             <H k="streak">STREAK</H>
             <H k="diff">L10 V LINE</H>
-            <H k="grade">DVP</H>
+            <H k="grade">GRADE</H>
             <H k="edge">PROJ</H>
             <H k="odds">FAIR O / U</H>
             <H> </H>
@@ -84,7 +85,7 @@ export function PropTable({ props, slate }: { props: Prop[]; slate: Slate }) {
                   <Num>{p.streak > 0 ? `${p.streak}O` : p.streak < 0 ? `${-p.streak}U` : "-"}</Num>
                 </td>
                 <td className={cn("px-2 text-right", yes ? "text-ink-3" : p.diff > 0 ? "text-pos" : p.diff < 0 ? "text-neg" : "text-ink-3")}><Num>{yes ? "-" : signed(p.diff)}</Num></td>
-                <td className={cn("px-2 text-right whitespace-nowrap", rankText(p.oppRank))}>{ordinal(p.oppRank)} <span className="text-ink-3">{p.grade}</span></td>
+                <td className={cn("px-2 text-right whitespace-nowrap", rankText(p.oppRank))}>{ordinal(p.oppRank)} <span className="text-ink-2">{gradeOf(p, side)}</span></td>
                 <td className="px-2 text-right text-ink"><Num>{yes ? `${Math.round(p.projection * 100)}%` : p.projection.toFixed(1)}</Num></td>
                 <td className="px-2 text-right whitespace-nowrap"><Num className={side === "over" ? "text-pos" : "text-ink-3"}>{formatOdds(p.over, fmt)}</Num> <span className="text-ink-3">/</span> <Num className={side === "under" ? "text-neg" : "text-ink-3"}>{formatOdds(p.under, fmt)}</Num></td>
                 <td className="pr-3" onClick={(e) => e.stopPropagation()}><FavStar prop={p} /></td>

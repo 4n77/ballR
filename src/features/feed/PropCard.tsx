@@ -1,4 +1,6 @@
 import { leagueTeams } from "@/components/ui";
+import { GradeWhy } from "@/components/GradeWhy";
+import { gradeOf } from "@/stats/grade";
 import { memo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronDown } from "lucide-react";
@@ -114,7 +116,7 @@ export const PropCard = memo(function PropCard({ prop, slate, market }: { prop: 
             <span className={rateTone(main.r)}><Num>{main.n ? `${Math.round(main.r * 100)}%` : "-"}</Num></span>
             {main.n > 0 && <span className="text-ink-3"><Num>{`${main.hits}/${main.n}`}</Num></span>}
           </span>
-          <GradeBadge grade={prop.grade} className="h-6" />
+          <GradeBadge grade={gradeOf(prop, side)} className="h-6" />
           <span className="ml-auto flex items-center gap-2 tabular-nums">
             <span className={side === "over" ? "text-pos" : "text-ink-3"}><span className="text-ink-3">{yes ? "Y" : "O"}</span> <Num>{formatOdds(price.over, fmt)}</Num></span>
             <span className={side === "under" ? "text-neg" : "text-ink-3"}><span className="text-ink-3">{yes ? "N" : "U"}</span> <Num>{formatOdds(price.under, fmt)}</Num></span>
@@ -166,6 +168,7 @@ export const PropCard = memo(function PropCard({ prop, slate, market }: { prop: 
             </span>
             <HitStrip values={prop.l10.map((x) => x.value)} line={price.line} className="ml-auto w-[84px]" height={18} />
           </div>
+          {prop.grades && <GradeWhy result={prop.grades[side]} side={side} className="mt-2.5" />}
           <div className="mt-2.5" onClick={stop}>
             <OddsButtons prop={prop} price={price} market={market} size="sm" />
           </div>
