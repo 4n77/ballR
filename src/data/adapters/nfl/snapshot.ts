@@ -371,7 +371,7 @@ function buildProps(w: World): Prop[] {
             pOver = 0.65 * pPois + 0.35 * emp;
             projection = pOver;
           } else {
-            line = modelLine(vals);
+            line = modelLine(vals, log.map((g) => g.stats.min ?? 0), 1 + (matchup - 1) / 2);
             projection = (0.45 * l10 + 0.35 * szn + 0.2 * l5) * matchup * scr * (home ? 1.01 : 0.99);
             const probs = lineProbs(vals, projection, spreadSd, line);
             pOver = probs.over; push = probs.push;

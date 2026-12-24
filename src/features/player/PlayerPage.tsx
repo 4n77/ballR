@@ -139,7 +139,8 @@ function Report({ data }: { data: PlayerDetail }) {
   const defaultLine = useMemo(() => {
     if (market.kind === "yesno") return 0.5;
     if (prop) return prop.line;
-    return modelLine(data.games.filter((g) => g.season === "current").map((g) => market.value(g.stats)));
+    const cur = data.games.filter((g) => g.season === "current");
+    return modelLine(cur.map((g) => market.value(g.stats)), cur.map((g) => g.minutes));
   }, [market, prop, data.games]);
   const urlLine = Number.parseFloat(params.get("line") ?? "");
   // While the line is being dragged it lives in state; the URL catches up once it settles.

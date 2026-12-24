@@ -221,16 +221,48 @@ export function activeChips(f: GameFilter, names: { team: (id: string) => string
  * Model line for a value series: the half point near recent form that splits the last 20 games
  * most evenly between overs and unders.
  */
-export function modelLine(valuesNewestFirst: number[]) {
-  const l10 = valuesNewestFirst.slice(0, 10);
+/**
+ * The line a bookmaker would post: the half-point where over and under are as close to even as it gets,
+ * so neither side is easy, but set on form rather than our matchup read, which is where value shows up.
+ *
+ * 1. Form: 40% last 10, 30% last 5, 30% season. Books move lines on a hot or cold run, but one game doesn't do it.
+ * 2. Minutes: his rate per minute times the minutes he's playing now. Bench players' output follows their
+ *    minutes, so this counts for more when he averages under 24 a game.
+ * 3. Matchup: `adj` carries the part of the matchup a book would price in (callers pass half of ours).
+ * 4. History: blended with the median of his last 10, since counting stats skew and a few big nights lift the average.
+ * 5. The line: the half-point where the chance of the over is closest to 48%, judged 65% on that estimate and
+ *    35% on how often he cleared it in his last 15. Books shade a touch high because the public leans over.
+ */
+export function modelLine(valuesNewestFirst: number[], minsNewestFirst?: number[], adj = 1) {
+  const vals = valuesNewestFirst;
+  if (!vals.length) return 0.5;
   const avg = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
-  const form = 0.6 * avg(l10) + 0.4 * avg(valuesNewestFirst);
-  const recent = valuesNewestFirst.slice(0, 20);
-  if (!recent.length) return 0.5;
-  const base = Math.floor(form) + 0.5;
-  const candidates = [base - 2, base - 1, base, base + 1, base + 2].filter((l) => l >= 0.5);
-  const score = (l: number) => Math.abs(recent.filter((v) => v > l).length / recent.length - 0.5) + Math.abs(l - form) * 0.01;
-  return candidates.sort((x, y) => score(x) - score(y))[0];
+  const form = 0.4 * avg(vals.slice(0, 10)) + 0.3 * avg(vals.slice(0, 5)) + 0.3 * avg(vals);
+  let est = form;
+  const mins = minsNewestFirst && minsNewestFirst.length === vals.length ? minsNewestFirst : null;
+  if (mins && mins.some((m) => m > 0)) {
+    const rate = (k: number) => {
+      const m = mins.slice(0, k).reduce((a, x) => a + x, 0);
+      return m > 0 ? vals.slice(0, k).reduce((a, x) => a + x, 0) / m : 0;
+    };
+    const n = vals.length;
+    const perMin = 0.25 * rate(5) + 0.4 * rate(10) + 0.35 * rate(n);
+    const minsNow = 0.5 * avg(mins.slice(0, 5)) + 0.3 * avg(mins.slice(0, 10)) + 0.2 * avg(mins);
+    const w = avg(mins) < 24 ? 0.55 : 0.35;
+    est = (1 - w) * form + w * perMin * minsNow;
+  }
+  const last10 = [...vals.slice(0, 10)].sort((a, b) => a - b);
+  const median = last10.length % 2 ? last10[(last10.length - 1) / 2] : (last10[last10.length / 2 - 1] + last10[last10.length / 2]) / 2;
+  const target = (0.7 * est + 0.3 * median) * adj;
+  const recent = vals.slice(0, 15);
+  const spread = Math.max(0.8, stdDev(recent));
+  const pOver = (l: number) => 0.65 * (1 - phi((l - target) / spread)) + 0.35 * (recent.filter((v) => v > l).length + 1) / (recent.length + 2);
+  let best = 0.5, gap = Infinity;
+  for (let l = Math.max(0.5, Math.floor(target) - 2.5); l <= Math.floor(target) + 3.5; l += 1) {
+    const g = Math.abs(pOver(l) - 0.48) + Math.abs(l - target) * 0.005;
+    if (g < gap) { gap = g; best = l; }
+  }
+  return best;
 }
 
 /* ---------------------------------------------------------------- model prices at any line */

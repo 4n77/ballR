@@ -431,10 +431,11 @@ function buildProps(w: World): Prop[] {
             probs = yesProbs(vals);
             projection = probs.over;
           } else {
-            line = modelLine(vals);
             const lg = leagueAllowed(w, "pos", pl.position, m.primaryStat, "szn");
             const vsLeague = lg ? allowedAvg(w, "pos", opp, pl.position, m.primaryStat, "szn") / lg - 1 : 0;
             const matchup = 1 + Math.max(-0.12, Math.min(0.12, vsLeague * 0.5));
+            // The line a book would post: his form and minutes, with half the matchup priced in.
+            line = modelLine(vals, mlog.map((g) => g.stats.min ?? 0), 1 + (matchup - 1) / 2);
             allowedNow = allowedAvg(w, "pos", opp, pl.position, m.primaryStat, "szn"); vsLg = vsLeague;
             projection = (0.5 * l10 + 0.3 * szn + 0.2 * l5) * matchup * (home ? 1.015 : 0.985);
             probs = lineProbs(vals, projection, spread, line);
