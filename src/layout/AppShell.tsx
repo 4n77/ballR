@@ -3,7 +3,7 @@ import type { SportId } from "@/data/types";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { GlobalSearch } from "@/features/players/GlobalSearch";
 import { Bookmark, Users, ChevronDown, House, Radio, Shield, LayoutList, Moon, Settings, Timer, Trophy, UserSearch, Star, Sun } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { Logo } from "./Logo";
 import { SportPicker } from "./SportPicker";
 import { useSettings } from "@/store/settings";
@@ -92,6 +92,15 @@ function SavedCount({ className }: { className?: string }) {
 }
 
 export function AppShell() {
+  // Boot splash: tell it where the header logo sits, so the mark lands exactly on it.
+  useLayoutEffect(() => {
+    const splash = document.getElementById("splash");
+    const logo = document.querySelector('header a[aria-label="runthestats home"] svg');
+    if (!splash || !logo) return;
+    const r = logo.getBoundingClientRect();
+    splash.style.setProperty("--sp-x", `${r.left + r.width / 2 - window.innerWidth / 2}px`);
+    splash.style.setProperty("--sp-y", `${r.top + r.height / 2}px`);
+  }, []);
   const theme = useSettings((s) => s.theme);
   const sport = useSettings((s) => s.sport);
   const toast = useUi((s) => s.toast);
