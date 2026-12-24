@@ -12,15 +12,17 @@ if (__LOCAL_FONT__) {
   document.head.appendChild(style);
 }
 
-// Boot splash (index.html): once the app is up, let the logo finish painting, then fade into the page.
+// Boot splash (index.html): wait for its last step (the wordmark) to finish, hold a beat, then fade into the app.
+// Timed off the animation itself, so a slow connection never cuts it short.
 const splash = document.getElementById("splash");
 if (splash) {
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const wait = Math.max(0, (reduced ? 700 : 2000) - performance.now());
-  window.setTimeout(() => {
+  const out = () => {
     splash.classList.add("sp-out");
-    window.setTimeout(() => splash.remove(), 600);
-  }, wait);
+    window.setTimeout(() => splash.remove(), 650);
+  };
+  const last = splash.querySelector<HTMLElement>(".sp-word")?.getAnimations?.()[0];
+  if (last) last.finished.then(() => window.setTimeout(out, 300), out);
+  else window.setTimeout(out, 2700);
 }
 
 createRoot(document.getElementById("root")!).render(
