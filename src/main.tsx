@@ -17,7 +17,11 @@ if (__LOCAL_FONT__) {
 const splash = document.getElementById("splash");
 if (splash) {
   if (getComputedStyle(splash).display === "none") splash.remove();
-  else splash.addEventListener("animationend", (e) => { if (e.target === splash) splash.remove(); });
+  else {
+    // Normally started by the inline script in index.html after its first frame; this is only a backstop.
+    window.setTimeout(() => splash.classList.add("sp-go"), 400);
+    splash.addEventListener("animationend", (e) => { if (e.target === splash) splash.remove(); });
+  }
 }
 
 createRoot(document.getElementById("root")!).render(
