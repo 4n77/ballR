@@ -10,7 +10,8 @@ import { NHL_STATS, type NhlProp } from "@/data/nhl/model";
 import { dvpTable, posKey } from "@/data/nhl/analysis";
 import type { NhlStat } from "@/data/nhl/types";
 import type { Grade } from "@/data/types";
-import { gradeFromRank } from "@/data/adapters/nba/snapshot";
+import { gradeProp } from "@/stats/grade";
+import { StreakFlame, sideStreak } from "@/components/StreakFlame";
 import { SideToggle } from "@/features/player/BarChart";
 import { useOdds } from "@/features/soccer/common";
 import { Crest, Face, abbrOf, propsFor, useNhl } from "./common";
@@ -73,20 +74,22 @@ export function NhlProps() {
       const pk = posKey(pl?.pos ?? "C") as "C" | "W" | "D";
       const opp = p.team === f.h ? f.a : f.h;
       const r = ranks.get(pk)?.get(opp);
-      const grade: Grade = r ? gradeFromRank(Math.round(((side === "over" ? r.rank : r.n + 1 - r.rank) / r.n) * 30)) : "C";
       const line = mainLine(p);
       const pOver = over(p.pmf, line);
       const pick = side === "over" ? pOver : 1 - pOver;
       const recent = p.recent.slice(0, 10);
       const hits = recent.filter((v) => (side === "over" ? v > line : v < line)).length;
-      return { f, p, pl, pk, opp, rank: r?.rank ?? 0, n: r?.n ?? 32, grade, line, pick, recent, hits };
+      // Same grading as the other sports: model chance, form and matchup (no minutes or h2h in this feed).
+      const graded = gradeProp({ side, line, vals: p.recent, pSide: pick, projection: p.mean, oppRank: r?.rank ?? 16, nTeams: r?.n ?? 32 });
+      const grade: Grade = r ? graded.grade : "C";
+      const streak = sideStreak(p.recent, line, side);
+      return { f, p, pl, pk, opp, rank: r?.rank ?? 0, n: r?.n ?? 32, grade, score: graded.score, line, pick, recent, hits, streak };
     })).filter((x) => pos === "all" || x.pk === pos);
   }, [w, chosen, stat, ranks, side, pos]);
 
   const sorted = useMemo(() => {
     const s = rows.slice();
-    const g = (x: (typeof rows)[number]) => (side === "over" ? x.rank : x.n + 1 - x.rank);
-    if (sort === "grade") s.sort((a, b) => g(b) - g(a) || b.pick - a.pick);
+    if (sort === "grade") s.sort((a, b) => b.score - a.score || b.pick - a.pick);
     if (sort === "chance") s.sort((a, b) => b.pick - a.pick);
     if (sort === "hits") s.sort((a, b) => b.hits / (b.recent.length || 1) - a.hits / (a.recent.length || 1) || b.pick - a.pick);
     if (sort === "proj") s.sort((a, b) => b.p.mean - a.p.mean);
@@ -152,7 +155,7 @@ export function NhlProps() {
 
       {sorted.length ? (
         <div className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
-          {sorted.map(({ f, p, pl, pk, opp, grade, rank, n, line, pick, recent, hits }) => (
+          {sorted.map(({ f, p, pl, pk, opp, grade, rank, n, line, pick, recent, hits, streak }) => (
             <Link key={`${f.id}-${p.player}`} to={`/nhl/player/${p.player}?stat=${stat}&line=${line}&f=${f.id}`} className={cn(PANEL, "block p-3 hover:border-line-2")}>
               <div className="flex items-center gap-2.5">
                 <Face w={w} id={p.player} team={p.team} size={40} />
@@ -167,6 +170,7 @@ export function NhlProps() {
                   outcome: `${side}@${line}`, label: `${pl?.name ?? "Player"} ${side} ${line} ${def.short}`,
                   price: Math.round((1 / Math.max(0.01, pick)) * 100) / 100, book: "Fair", p: pick, href: `/nhl/player/${p.player}?stat=${stat}&line=${line}&f=${f.id}`,
                 }} />
+                <StreakFlame n={streak} side={side} />
                 <div className="text-right">
                   <GradeBadge grade={grade} />
                   <div className="mt-0.5 text-[9px] text-ink-3">{rank ? <>D <Num>{`#${rank}/${n}`}</Num></> : "no rank"}</div>

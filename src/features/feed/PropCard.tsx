@@ -1,4 +1,5 @@
 import { leagueTeams } from "@/components/ui";
+import { StreakFlame } from "@/components/StreakFlame";
 import { GradeWhy } from "@/components/GradeWhy";
 import { gradeOf } from "@/stats/grade";
 import { memo, useState } from "react";
@@ -117,6 +118,7 @@ export const PropCard = memo(function PropCard({ prop, slate, market }: { prop: 
             {main.n > 0 && <span className="text-ink-3"><Num>{`${main.hits}/${main.n}`}</Num></span>}
           </span>
           <GradeBadge grade={gradeOf(prop, side)} className="h-6" />
+          <StreakFlame n={side === "over" ? Math.max(0, prop.streak) : Math.max(0, -prop.streak)} side={side} />
           <span className="ml-auto flex items-center gap-2 tabular-nums">
             <span className={side === "over" ? "text-pos" : "text-ink-3"}><span className="text-ink-3">{yes ? "Y" : "O"}</span> <Num>{formatOdds(price.over, fmt)}</Num></span>
             <span className={side === "under" ? "text-neg" : "text-ink-3"}><span className="text-ink-3">{yes ? "N" : "U"}</span> <Num>{formatOdds(price.under, fmt)}</Num></span>

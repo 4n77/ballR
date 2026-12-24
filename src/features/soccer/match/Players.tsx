@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { StreakFlame, sideStreak } from "@/components/StreakFlame";
 import { Link } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
 import { Num, PANEL } from "@/components/ui";
@@ -31,7 +32,7 @@ export function Players({ w, f, stat, line, sel, onPick, onSel }: {
   const def = PLAYER_STATS.find((s) => s.key === stat) ?? PLAYER_STATS[0];
   const ln = line ?? firstLine(def.key, def.lines);
   const rows = useMemo(() => props.filter((p) => p.stat === def.key)
-    .map((p) => { const o = over(p.pmf, ln); const pr = side === "over" ? o : 1 - o; return { p, pr, fair: pr > 0 ? 1 / pr : Infinity }; })
+    .map((p) => { const o = over(p.pmf, ln); const pr = side === "over" ? o : 1 - o; return { p, pr, fair: pr > 0 ? 1 / pr : Infinity, streak: sideStreak(p.recent.map((r) => r.value), ln, side) }; })
     .sort((a, b) => b.pr - a.pr).slice(0, 40), [props, def.key, ln, side]);
   const pid = sel != null && rows.some((r) => r.p.player === sel) ? sel : rows[0]?.p.player ?? null;
   const cur = rows.find((r) => r.p.player === pid);
@@ -69,19 +70,20 @@ export function Players({ w, f, stat, line, sel, onPick, onSel }: {
               <span className="shrink-0 text-[10px] text-ink-3">{lineup}</span>
             </header>
             <ul className="no-scrollbar flex gap-1 overflow-x-auto p-1.5 lg:block lg:min-h-0 lg:flex-1 lg:space-y-0.5 lg:overflow-y-auto lg:p-1">
-              {rows.map(({ p, pr, fair }) => {
+              {rows.map(({ p, pr, fair, streak }) => {
                 const pl = w.players.get(p.player);
                 const on = p.player === pid;
                 return (
                   <li key={p.player} className="shrink-0">
                     <button onClick={() => onSel(p.player)} aria-pressed={on}
-                      className={cn("flex w-[72px] flex-col items-center gap-1 rounded-md px-1 py-1.5 text-center lg:w-full lg:flex-row lg:gap-2 lg:px-2 lg:text-left",
+                      className={cn("relative flex w-[72px] flex-col items-center gap-1 rounded-md px-1 py-1.5 text-center lg:w-full lg:flex-row lg:gap-2 lg:px-2 lg:text-left",
                         on ? "bg-accent-soft ring-1 ring-accent" : "hover:bg-card-2")}>
                       <Face w={w} id={p.player} team={p.team} size={28} />
                       <span className="w-full min-w-0 lg:flex-1">
                         <span className={cn("block truncate text-[11px] lg:text-[13px]", on ? "text-accent" : "text-ink")}>{pl?.short ?? pl?.name}</span>
                         <span className="hidden text-[10px] text-ink-3 lg:block"><Num>{`~${Math.round(p.expMin)}'`}</Num> · fair <Num>{odds(fair)}</Num></span>
                       </span>
+                      {streak >= 3 && <span className="absolute top-0.5 right-0.5 scale-[.85] lg:static lg:scale-100"><StreakFlame n={streak} side={side} /></span>}
                       <Num className={cn("text-xs lg:text-sm", pr >= 0.6 ? "text-pos" : pr <= 0.25 ? "text-ink-3" : "text-ink")}>{`${Math.round(pr * 100)}%`}</Num>
                     </button>
                   </li>
