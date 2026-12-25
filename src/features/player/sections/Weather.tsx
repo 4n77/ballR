@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { Card, Num } from "@/components/ui";
 import { TeamLogo } from "@/components/media";
 import { cn } from "@/lib/cn";
-import { formatLine, shortDate } from "@/lib/format";
+import { formatLine, shortDate, tipOff } from "@/lib/format";
 import { useTimeZone } from "@/store/settings";
 import { HEAVY_MM, exposed, skyOf, weatherKinds, weatherLine, weatherWarning, type GameWeather, type Sky } from "@/lib/weather";
 import type { GameRecord } from "@/stats/engine";
@@ -99,7 +99,9 @@ export function WeatherSection() {
                 </div>
               ))}
             </div>
-            <p className="mt-2 text-[11px] text-ink-3">Kick-off to full time. Wind and gusts in km/h.</p>
+            <p className="mt-2 text-[11px] text-ink-3">
+              Forecast for kick-off, {tipOff(v.data.game.startsAt, tz)}, not the weather now. Temp is at the start; rain, wind and gusts (km/h) cover kick-off to full time. Updates hourly.
+            </p>
           </>
         )}
       </Card>

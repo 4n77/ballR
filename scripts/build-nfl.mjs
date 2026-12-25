@@ -268,13 +268,17 @@ const placeOf = (g) => {
   return NEUTRAL.find(([k]) => name.includes(k))?.[1] ?? STADIUM[g[5]];
 };
 const indoor = (g) => g[13] === "dome" || g[13] === "closed";
-/** [temp C at kick-off, rain mm over the game, top rain chance % (null for past games), top wind km/h, top gust km/h, worst code] */
+/** [temp C at the kick-off minute, rain mm over the game, top rain chance % (null for past games), top wind km/h, top gust km/h, worst code] */
 function summarise(h, ts, g) {
-  const ks = ts.map((t, i) => [t, i]).filter(([t]) => t >= g[4] - H + 1 && t < g[4] + 3 * H).map(([, i]) => i);
+  // Every hour the game is on: from the hour kick-off falls in to about 3 h 15 min later.
+  const ks = ts.map((t, i) => [t, i]).filter(([t]) => t + H > g[4] && t < g[4] + 3.25 * H).map(([, i]) => i);
   if (!ks.length || h.temperature_2m[ks[0]] == null) return null;
   const pick = (a) => ks.map((i) => a?.[i] ?? 0);
   const rain = pick(h.precipitation).reduce((x, y) => x + y, 0);
-  return [Math.round(h.temperature_2m[ks[0]]), Math.round(rain * 10) / 10, h.precipitation_probability ? Math.max(...pick(h.precipitation_probability)) : null,
+  // Temperature at the kick-off minute, between the hours either side (an 8:15pm start is a quarter of the way to 9pm).
+  const k0 = ks[0], f = (g[4] - ts[k0]) / H, t1 = h.temperature_2m[k0 + 1];
+  const temp = t1 == null ? h.temperature_2m[k0] : h.temperature_2m[k0] + (t1 - h.temperature_2m[k0]) * f;
+  return [Math.round(temp), Math.round(rain * 10) / 10, h.precipitation_probability ? Math.max(...pick(h.precipitation_probability)) : null,
     Math.round(Math.max(...pick(h.wind_speed_10m))), Math.round(Math.max(...pick(h.wind_gusts_10m))), Math.max(...pick(h.weather_code))];
 }
 async function hourly(host, params) {

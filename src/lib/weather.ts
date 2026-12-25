@@ -86,8 +86,8 @@ export function weatherWarning(w: GameWeather | undefined): { icon: string; shor
 export function weatherLine(w: GameWeather | undefined) {
   if (!w) return null;
   if (w.roof === "dome") return "Indoors";
-  if (w.roof === "retractable") return `Retractable roof, likely closed if it's wet · ${w.temp}°C outside`;
+  if (w.roof === "retractable") return `Retractable roof, likely closed if it's wet · ${w.temp}°C outside at kick-off`;
   const warn = weatherWarning(w);
   if (warn) return `${warn.icon} ${warn.text}`;
-  return `${w.temp}°C, ${w.chance}% chance of rain, wind ${w.wind} km/h`;
+  return `${w.temp}°C at kick-off, ${w.chance}% chance of rain, wind ${w.wind} km/h`;
 }
