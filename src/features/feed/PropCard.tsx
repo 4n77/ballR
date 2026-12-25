@@ -100,10 +100,10 @@ export const PropCard = memo(function PropCard({ prop, slate, market }: { prop: 
             <div className="flex min-w-0 items-center gap-1.5">
               <span className="truncate text-[15px] leading-5 text-ink">{player.name}</span>
               <InjuryTag injury={injuries?.players[player.id]} tiny />
+              <WeatherChip weather={game.weather} />
             </div>
-            <div className="flex min-w-0 items-center gap-1.5 text-xs text-ink-3">
-              <span className="truncate">{team.abbr} {home ? "v" : "@"} {opp.abbr} · {player.position} · {tipOff(game.startsAt, tz)}</span>
-              <WeatherChip weather={game.weather} label={false} />
+            <div className="truncate text-xs text-ink-3">
+              {team.abbr} {home ? "v" : "@"} {opp.abbr} · {player.position} · {tipOff(game.startsAt, tz)}
             </div>
           </div>
           <div className="shrink-0 text-right">
