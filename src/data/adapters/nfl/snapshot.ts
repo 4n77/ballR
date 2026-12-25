@@ -384,9 +384,17 @@ function buildProps(w: World): Prop[] {
             pOver = 0.65 * pPois + 0.35 * emp;
             projection = pOver;
           } else {
-            line = modelLine(vals, log.map((g) => g.stats.min ?? 0), 1 + (matchup - 1) / 2);
+            line = modelLine(vals, log.map((g) => g.stats.min ?? 0), 1 + (matchup - 1) * 0.6);
             projection = (0.45 * l10 + 0.35 * szn + 0.2 * l5) * matchup * scr * (home ? 1.01 : 0.99);
-            const probs = lineProbs(vals, projection, spreadSd, line);
+            let probs = lineProbs(vals, projection, spreadSd, line);
+            // Sanity: a book's line can't sit far off a sound projection. If either side is under about 36%, step it closer.
+            const step = line >= 30 ? 5 : line >= 10 ? 2 : 1;
+            for (let k = 0; k < 4 && (probs.over < 0.36 || probs.under < 0.36); k++) {
+              const next = probs.over < 0.36 ? line - step : line + step;
+              if (next < 0.5) break;
+              line = next;
+              probs = lineProbs(vals, projection, spreadSd, line);
+            }
             pOver = probs.over; push = probs.push;
             base = (vals.filter((v) => v > line).length + 1) / (vals.length + 2);
           }

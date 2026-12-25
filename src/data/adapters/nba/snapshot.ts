@@ -405,8 +405,22 @@ function activeRoster(w: World, team: string) {
   });
 }
 
+/** Each team's spread for a game: the market's where there is one, else an estimate from points margin and home court. */
+function gameSpreads(w: World) {
+  const out = new Map<string, number>();
+  const net = (t: string) => { const st = w.standings[t]; return st && st[0] + st[1] ? (st[2] - st[3]) / (st[0] + st[1]) : 0; };
+  for (const g of w.games) {
+    const market = w.odds[g.id]?.odds?.spread?.line ?? null;
+    const home = market ?? Math.round(-(net(g.homeId) - net(g.awayId) + 2.5) * 2) / 2;
+    out.set(`${g.id}|${g.homeId}`, home);
+    out.set(`${g.id}|${g.awayId}`, -home);
+  }
+  return out;
+}
+
 function buildProps(w: World): Prop[] {
   const props: Prop[] = [];
+  const spreads = gameSpreads(w);
   for (const game of w.games) {
     for (const [team, opp, home] of [[game.homeId, game.awayId, true], [game.awayId, game.homeId, false]] as const) {
       for (const pl of activeRoster(w, team)) {
@@ -425,6 +439,9 @@ function buildProps(w: World): Prop[] {
           const oppRank = dvpRank(w, opp, pl.position, m.primaryStat);
 
           let line = 0.5, projection: number, base = 0.5, allowedNow: number | undefined, vsLg: number | undefined;
+          // Game script: starters lose fourth-quarter minutes when a big spread points to a blowout.
+          const spr = spreads.get(`${game.id}|${team}`) ?? null;
+          const script = pl.role === "starter" && spr !== null && Math.abs(spr) >= 9 ? 1 - Math.min(0.08, (Math.abs(spr) - 8) * 0.012) : 1;
           const spread = Math.max(0.8, sd(vals));
           let probs;
           if (yes) {
@@ -434,11 +451,18 @@ function buildProps(w: World): Prop[] {
             const lg = leagueAllowed(w, "pos", pl.position, m.primaryStat, "szn");
             const vsLeague = lg ? allowedAvg(w, "pos", opp, pl.position, m.primaryStat, "szn") / lg - 1 : 0;
             const matchup = 1 + Math.max(-0.12, Math.min(0.12, vsLeague * 0.5));
-            // The line a book would post: his form and minutes, with half the matchup priced in.
-            line = modelLine(vals, mlog.map((g) => g.stats.min ?? 0), 1 + (matchup - 1) / 2);
+            // The line a book would post: his form and minutes, half the matchup, and the blowout risk.
+            line = modelLine(vals, mlog.map((g) => g.stats.min ?? 0), (1 + (matchup - 1) * 0.6) * script);
             allowedNow = allowedAvg(w, "pos", opp, pl.position, m.primaryStat, "szn"); vsLg = vsLeague;
-            projection = (0.5 * l10 + 0.3 * szn + 0.2 * l5) * matchup * (home ? 1.015 : 0.985);
+            projection = (0.5 * l10 + 0.3 * szn + 0.2 * l5) * matchup * script * (home ? 1.015 : 0.985);
             probs = lineProbs(vals, projection, spread, line);
+            // Sanity: a book's line can't sit far off a sound projection. If either side is under about 36%, step it closer.
+            for (let k = 0; k < 3 && (probs.over < 0.36 || probs.under < 0.36); k++) {
+              const next = probs.over < 0.36 ? line - 1 : line + 1;
+              if (next < 0.5) break;
+              line = next;
+              probs = lineProbs(vals, projection, spread, line);
+            }
             base = (vals.filter((v) => v > line).length + 1) / (vals.length + 2);
           }
           const pOver = probs.over;
