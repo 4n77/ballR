@@ -128,7 +128,7 @@ export function WeatherSection() {
                   <span className="w-12 shrink-0 text-ink-3">{shortDate(g.date, tz)}</span>
                   <span className="w-12 shrink-0 text-ink-2">{g.home ? "v" : "@"} {v.teams[g.opp]?.abbr ?? g.opp}</span>
                   <span className="min-w-0 flex-1 truncate text-ink-3">
-                    {[x.rain >= 0.5 && `⛈️ ${x.rain} mm`, (x.wind >= 25 || x.gust >= 45) && `💨 ${x.gust} km/h gusts`, x.temp <= 5 && `${x.temp}°C`].filter(Boolean).join(" · ")}
+                    {[x.rain >= 0.5 && `⛈️ ${x.rain} mm`, (x.wind >= 25 || x.gust >= 45) && `💨 ${x.gust} km/h`, x.temp <= 5 && `${x.temp}°C`].filter(Boolean).join(" · ")}
                   </span>
                   <Num className={cn("w-10 shrink-0 text-right", hit(g) ? "text-pos" : "text-neg")}>{String(val)}</Num>
                 </li>
