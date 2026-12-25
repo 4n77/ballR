@@ -1023,9 +1023,10 @@ export async function getDefenders(playerId: string, oppId: string): Promise<Def
   return Object.values(w.players)
     .filter((p) => p.teamId === oppId && grpOf(p.position) === grpOf(me?.position) && (w.logs[p.id]?.length ?? 0) >= 3)
     .map((p) => ({ p, mpg: avg((w.logs[p.id] ?? []).slice(0, 10).map((g) => g.minutes)) }))
-    .filter((x) => x.mpg >= 12)
+    // Regular rotation players only: 14+ minutes a game lately.
+    .filter((x) => x.mpg >= 14)
     .sort((a, b) => Number(starters.has(b.p.id)) - Number(starters.has(a.p.id)) || b.mpg - a.mpg)
-    .slice(0, 3)
+    .slice(0, 4)
     .map(({ p, mpg }) => ({
       playerId: p.id, minutes: round1(mpg),
       reason: starters.has(p.id) ? `Started ${w.teams[oppId].abbr}'s last game` : `Bench ${({ G: "guard", F: "forward", C: "centre" })[grpOf(p.position)]}`,

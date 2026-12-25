@@ -37,7 +37,7 @@ export function TierChip({ tier }: { tier: DefenderProfile["tier"] }) {
 }
 
 /** The numbers for one defender: his own position first, then the other two, then his recent matchups. */
-export function DefenderBody({ d, focus }: { d: DefenderProfile; focus?: "G" | "F" | "C" }) {
+export function DefenderBody({ d, focus, compact }: { d: DefenderProfile; focus?: "G" | "F" | "C"; compact?: boolean }) {
   const v = useView();
   const tz = useTimeZone();
   const [all, setAll] = useState(false);
@@ -45,15 +45,15 @@ export function DefenderBody({ d, focus }: { d: DefenderProfile; focus?: "G" | "
   const lead = focus ? d.groups.find((g) => g.group === focus) ?? own : own;
   const diff = (lead.fgPct - lead.expPct) * 100;
   const offDiff = (lead.offPct - lead.offExp) * 100;
-  const log = all ? d.log : d.log.slice(0, 4);
+  const log = all ? d.log : d.log.slice(0, compact ? 3 : 4);
   const tally = d.log.reduce((a, l) => ({ ...a, [l.verdict]: (a[l.verdict] ?? 0) + 1 }), {} as Record<string, number>);
   return (
     <div className="space-y-2.5">
-      <p className="text-xs leading-snug text-ink-2">
+      {!compact && <p className="text-xs leading-snug text-ink-2">
         {GROUP[lead.group]} shoot <Num className={diff <= -1 ? "text-pos" : diff >= 1 ? "text-neg" : "text-ink"}>{`${pc(lead.fgPct)}%`}</Num> with him on them, <Num>{`${pc(lead.expPct)}%`}</Num> expected
         {" "}(<Num>{signed1(diff)}</Num>). With him off, his team is <Num>{signed1(offDiff)}</Num>.
         {lead.rank != null && <> He ranks <Num className="text-ink">{ordinal(lead.rank)}</Num> of <Num>{String(lead.of)}</Num> {GROUP_ONE[d.group]}s guarding {GROUP[lead.group].toLowerCase()}.</>}
-      </p>
+      </p>}
       <div className="grid grid-cols-3 gap-px overflow-hidden rounded-md border border-line bg-line text-center">
         {d.groups.map((g) => {
           const dd = (g.fgPct - g.expPct) * 100;
@@ -85,7 +85,7 @@ export function DefenderBody({ d, focus }: { d: DefenderProfile; focus?: "G" | "
               );
             })}
           </ul>
-          {d.log.length > 4 && (
+          {d.log.length > (compact ? 3 : 4) && (
             <button type="button" onClick={() => setAll(!all)} className="mt-1 text-[11px] text-ink-3 hover:text-ink">{all ? "Show fewer" : `Show all ${d.log.length}`}</button>
           )}
         </div>
@@ -107,9 +107,9 @@ export function OwnDefenceSection() {
       <div className="px-4 pb-4">
         {d.loading || !d.data ? <Skeleton className="h-28" /> : (
           <>
-            <p className="mb-2 text-[11px] text-ink-3"><Num>{String(d.data.games)}</Num> games · <Num>{d.data.mpg.toFixed(1)}</Num> min · <Num>{d.data.stocks.toFixed(1)}</Num> steals + blocks a 36</p>
-            <DefenderBody d={d.data} />
-            <p className="mt-2.5 text-[11px] leading-snug text-ink-3">{DEF_NOTE}</p>
+            <p className="mb-2 text-[11px] text-ink-3"><Num>{d.data.mpg.toFixed(0)}</Num> min · <Num>{d.data.stocks.toFixed(1)}</Num> stl+blk a 36</p>
+            <DefenderBody d={d.data} compact />
+            <p className="mt-2 text-[10px] text-ink-3" title={DEF_NOTE}>Estimated from box scores and minutes.</p>
           </>
         )}
       </div>
