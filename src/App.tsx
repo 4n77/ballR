@@ -26,15 +26,20 @@ import { NhlDvp } from "./features/nhl/NhlDvp";
 import { Saved } from "./features/saved/Saved";
 import { NhlProps } from "./features/nhl/NhlProps";
 import { useSettings } from "./store/settings";
+import { DartsHome } from "./features/darts/DartsHome";
+import { DartsMatch } from "./features/darts/DartsMatch";
+import { DartsPlayer } from "./features/darts/DartsPlayer";
+import { DartsProps } from "./features/darts/DartsProps";
+import { DartsEdges } from "./features/darts/DartsEdges";
 
 /** Home and Props follow the sport picked in the header. */
 function SportHome() {
   const sport = useSettings((s) => s.sport);
-  return sport === "soccer" ? <SoccerHome /> : sport === "nhl" ? <NhlHome /> : sport === "racing" ? <RacingHome /> : <Home />;
+  return sport === "soccer" ? <SoccerHome /> : sport === "nhl" ? <NhlHome /> : sport === "darts" ? <DartsHome /> : sport === "racing" ? <RacingHome /> : <Home />;
 }
 function SportProps() {
   const sport = useSettings((s) => s.sport);
-  return sport === "soccer" ? <SoccerEdges /> : sport === "nhl" ? <NhlEdges /> : sport === "racing" ? <RacingNext /> : <PropsFeed />;
+  return sport === "soccer" ? <SoccerEdges /> : sport === "nhl" ? <NhlEdges /> : sport === "darts" ? <DartsEdges /> : sport === "racing" ? <RacingNext /> : <PropsFeed />;
 }
 
 // Embedded hosts (such as a sandboxed preview frame) use in-memory routing; the web build uses the URL hash.
@@ -52,6 +57,9 @@ export default function App() {
           <Route path="nhl/match/:id" element={<NhlMatch />} />
           <Route path="nhl/player/:id" element={<NhlPlayer />} />
           <Route path="nhl/dvp" element={<NhlDvp />} />
+          <Route path="darts/match/:id" element={<DartsMatch />} />
+          <Route path="darts/player/:id" element={<DartsPlayer />} />
+          <Route path="darts/props" element={<DartsProps />} />
           <Route path="saved" element={<Saved />} />
           <Route path="racing/race/:id" element={<RacePage />} />
           <Route path="racing/form" element={<RacingForm />} />

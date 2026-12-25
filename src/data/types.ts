@@ -3,7 +3,7 @@ import type { GradeResult } from "@/stats/grade";
 import type { GameRecord } from "@/stats/engine";
 /* Sport-agnostic domain types. Every sport adapter maps its source data onto these. */
 
-export type SportId = "nba" | "euroleague" | "wnba" | "racing" | "nfl" | "tennis" | "soccer" | "afl" | "nhl" | "mlb" | "cricket";
+export type SportId = "nba" | "euroleague" | "wnba" | "racing" | "nfl" | "tennis" | "soccer" | "afl" | "nhl" | "darts" | "mlb" | "cricket";
 
 export interface SportMeta {
   id: SportId;

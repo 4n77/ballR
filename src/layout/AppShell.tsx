@@ -52,7 +52,13 @@ const RACING_NAV: NavItem[] = [
   { to: "/racing/form", label: "In form", icon: Star },
   BOOKMARKS,
 ];
-const OWN_NAV: Partial<Record<string, NavItem[]>> = { soccer: SOCCER_NAV, nhl: NHL_NAV, racing: RACING_NAV };
+const DARTS_NAV: NavItem[] = [
+  { to: "/", label: "Matches", icon: House, end: true },
+  { to: "/darts/props", label: "Props", icon: Users },
+  { to: "/props", label: "Edges", icon: LayoutList },
+  BOOKMARKS,
+];
+const OWN_NAV: Partial<Record<string, NavItem[]>> = { soccer: SOCCER_NAV, nhl: NHL_NAV, racing: RACING_NAV, darts: DARTS_NAV };
 
 export function ThemeToggle({ className }: { className?: string }) {
   const theme = useSettings((s) => s.theme);
@@ -118,7 +124,7 @@ export function AppShell() {
   // A shared link to a sport's page switches the header to that sport. Runs only when the address
   // changes: picking a sport while still on another sport's page must not be undone before the move home.
   useEffect(() => {
-    const m = /^\/(soccer|nba|nhl|nfl|euroleague|wnba|racing)\//.exec(pathname);
+    const m = /^\/(soccer|nba|nhl|nfl|euroleague|wnba|racing|darts)\//.exec(pathname);
     const st = useSettings.getState();
     if (m && m[1] !== st.sport) st.setSport(m[1] as SportId);
   }, [pathname]);

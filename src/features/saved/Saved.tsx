@@ -17,12 +17,14 @@ import type { SoccerWorld } from "@/data/soccer/world";
 import { reg, type NhlWorld } from "@/data/nhl/world";
 import { Crest as SCrest, clubName, modelFor as sModel, useOdds, useSoccer } from "@/features/soccer/common";
 import { Crest as NCrest, modelFor as nModel, nick, useNhl } from "@/features/nhl/common";
+import { modelFor as dModel, useDarts } from "@/features/darts/common";
+import type { DartsWorld } from "@/data/darts/world";
 
 type Result = "won" | "lost" | "void" | null;
 interface Now { price: number | null; book: string | null; p: number | null; result: Result; score: string | null; started: boolean }
 
-const SPORT_NAME: Record<string, string> = { nba: "NBA", euroleague: "EuroLeague", wnba: "WNBA", nfl: "NFL", soccer: "Soccer", nhl: "NHL", racing: "Racing" };
-const ORDER = ["nba", "euroleague", "wnba", "nfl", "soccer", "nhl", "racing"];
+const SPORT_NAME: Record<string, string> = { nba: "NBA", euroleague: "EuroLeague", wnba: "WNBA", nfl: "NFL", soccer: "Soccer", nhl: "NHL", darts: "Darts", racing: "Racing" };
+const ORDER = ["nba", "euroleague", "wnba", "nfl", "soccer", "nhl", "darts", "racing"];
 
 /**
  * Every bookmark from every sport in one place: player props, game prices and racing runners.
@@ -96,10 +98,11 @@ function BetList({ bets }: { bets: SavedBet[] }) {
   const need = new Set(bets.map((b) => b.sport));
   const { data: sw } = useSoccer(need.has("soccer"));
   const { data: nw } = useNhl(need.has("nhl"));
+  const { data: dw } = useDarts(need.has("darts"));
   const { data: rw } = useAsync(() => (need.has("racing") ? racingWorld() : Promise.resolve(null)), [need.has("racing")]);
   const odds = useOdds();
   const tz = useTimeZone();
-  const rows = bets.map((b) => ({ b, now: lookup(b, sw ?? null, nw ?? null, rw ?? null) }));
+  const rows = bets.map((b) => ({ b, now: lookup(b, sw ?? null, nw ?? null, rw ?? null, dw ?? null) }));
   const settled = rows.filter((r) => r.now.result === "won" || r.now.result === "lost");
   const profit = settled.reduce((a, r) => a + (r.now.result === "won" ? r.b.price - 1 : -1), 0);
   const clv = rows.filter((r) => r.now.price && !r.now.started);
@@ -124,7 +127,7 @@ function BetList({ bets }: { bets: SavedBet[] }) {
                   <span className="flex shrink-0 -space-x-1.5 pt-0.5">
                     {b.sport === "soccer" && sw ? <><SCrest w={sw} id={b.h} size={22} /><SCrest w={sw} id={b.a} size={22} /></>
                       : b.sport === "nhl" && nw ? <><NCrest w={nw} id={b.a} size={22} /><NCrest w={nw} id={b.h} size={22} /></>
-                      : b.sport === "racing" ? <span className="text-xl leading-none">🏇</span> : <Bookmark size={18} className="text-accent" />}
+                      : b.sport === "racing" ? <span className="text-xl leading-none">🏇</span> : b.sport === "darts" ? <span className="text-xl leading-none">🎯</span> : <Bookmark size={18} className="text-accent" />}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm text-ink">{b.label}</span>
@@ -180,7 +183,7 @@ function teams(b: SavedBet, sw: SoccerWorld | null, nw: NhlWorld | null) {
 }
 
 /** The outcome's price and chance now, and its result if the game is in the results. */
-function lookup(b: SavedBet, sw: SoccerWorld | null, nw: NhlWorld | null, rw: RacingWorld | null): Now {
+function lookup(b: SavedBet, sw: SoccerWorld | null, nw: NhlWorld | null, rw: RacingWorld | null, dw: DartsWorld | null = null): Now {
   const started = b.t * 1000 < Date.now();
   const none: Now = { price: null, book: null, p: null, result: null, score: null, started };
   if (b.sport === "racing") {
@@ -207,6 +210,20 @@ function lookup(b: SavedBet, sw: SoccerWorld | null, nw: NhlWorld | null, rw: Ra
     if (!m) return none;
     const [h, a] = m.s;
     return { ...none, score: `${h}-${a}`, result: settleSoccer(b, h, a) };
+  }
+  if (b.sport === "darts" && dw) {
+    const f = dw.fixture.get(b.game);
+    if (!f) return none;
+    if (f.st === "finished" && f.sc) {
+      // Only the match winner settles here; other darts markets show the score.
+      const res: Result = b.market === "ml" && f.win ? ((b.outcome === "p1") === (f.win === f.p[0]) ? "won" : "lost") : null;
+      return { ...none, started: true, score: `${f.sc[0]}-${f.sc[1]}`, result: res };
+    }
+    if (!started) {
+      const o = dModel(dw, f).markets.find((m) => m.id === b.market)?.outcomes.find((x) => x.key === b.outcome);
+      return { ...none, price: o?.book?.best ?? null, book: o?.book?.by ?? null, p: o?.p ?? null };
+    }
+    return { ...none, score: f.sc ? `${f.sc[0]}-${f.sc[1]}` : null };
   }
   if (b.sport === "nhl" && nw) {
     const f = nw.fixture.get(b.game);

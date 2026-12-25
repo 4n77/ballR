@@ -11,7 +11,7 @@ import { cn } from "@/lib/cn";
 type Meta = (typeof SPORTS)[number];
 
 /** House order. Sports in season come first in this order, then the ones between seasons, in the same order. */
-const PREFERRED = ["nba", "afl", "nfl", "soccer", "nhl", "wnba", "euroleague", "racing", "tennis"];
+const PREFERRED = ["nba", "afl", "nfl", "soccer", "nhl", "darts", "wnba", "euroleague", "racing", "tennis"];
 const BY_ID = new Map(SPORTS.map((s) => [s.id as string, s]));
 const pref = (id: string) => { const i = PREFERRED.indexOf(id); return i < 0 ? PREFERRED.length + SPORTS.findIndex((s) => s.id === id) : i; };
 const active = (s: Meta) => s.status === "live" || s.status === "external";

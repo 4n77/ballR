@@ -7,7 +7,7 @@ import { persist } from "zustand/middleware";
  */
 export interface SavedBet {
   key: string;
-  sport: "soccer" | "nhl" | "racing";
+  sport: "soccer" | "nhl" | "racing" | "darts";
   game: number;
   /** Kick-off or puck drop, unix seconds. */
   t: number;

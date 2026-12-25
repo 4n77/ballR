@@ -42,6 +42,8 @@ export interface GradeInput {
   statName?: string;
   allowed?: number;
   vsLeague?: number;
+  /** Replaces the written matchup reason, for sports without team defences (darts). */
+  matchupText?: string;
 }
 
 export interface GradeFactor {
@@ -109,7 +111,7 @@ export function gradeProp(i: GradeInput): GradeResult {
     ? ` Over their last 10 they rank ${i.oppRankL10 > i.nTeams / 2 ? `${ordinal(i.nTeams + 1 - i.oppRankL10)} softest` : `${ordinal(i.oppRankL10)} toughest`}.` : "";
   factors.push({
     key: "matchup", label: "Matchup", score: matchup,
-    text: `${i.oppAbbr ?? "They"} ${allowed}${vs} (${where} of ${i.nTeams}).${trend}`,
+    text: i.matchupText ?? `${i.oppAbbr ?? "They"} ${allowed}${vs} (${where} of ${i.nTeams}).${trend}`,
   });
 
   // Minutes trend and steadiness.
