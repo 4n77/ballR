@@ -9,7 +9,7 @@ import { TeamLogo } from "@/components/media";
 import { Sheet } from "@/components/Sheet";
 import { cn } from "@/lib/cn";
 import { SKY_FILTERS, skyKinds } from "@/lib/weather";
-import { formatLine, shortDate, signed } from "@/lib/format";
+import { formatLine, shortDate } from "@/lib/format";
 import { useTimeZone } from "@/store/settings";
 import { useChartPrefs, type ChartType, type Overlay } from "@/store/player";
 import { foulText, foulTrouble, sportUi } from "@/data/sportUi";
@@ -23,6 +23,7 @@ import { BarChart, SideToggle, STEP_PX } from "./BarChart";
 import { gradeProp } from "@/stats/grade";
 import { GradeWhy } from "@/components/GradeWhy";
 import { useView } from "./view";
+import { GameSwitch } from "./GameSwitch";
 import { PlayerGameSheet } from "./GameSheet";
 import { NextGameCard } from "./NextGameCard";
 import { ChoiceButton, MinutesButton, OpponentButton, type OppTeam } from "./FilterBar";
@@ -73,10 +74,6 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
   const [sel, setSel] = useState<number | null>(null);
   const [options, setOptions] = useState(false);
   const label = (s: "over" | "under") => (s === "over" ? (yes ? "Yes" : "Over") : yes ? "No" : "Under");
-  const good = (x: number) => (side === "over" ? x > 0 : x < 0);
-  const streak = sum.streak && sum.streak.count > 0
-    ? `${sum.streak.count} ${sum.streak.side === "push" ? (sum.streak.count === 1 ? "push" : "pushes") : label(sum.streak.side).toLowerCase() + (sum.streak.count === 1 ? "" : "s")}`
-    : "-";
 
   // Hit rate for every range under the other filters, at this line and side. Tap to switch.
   const tiles = useMemo(() => RANGES.map((r) => {
@@ -405,12 +402,7 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
           {selected && <PlayerGameSheet g={selected} onClose={() => setSel(null)} />}
         </div>
         <div className="px-3.5 pb-3.5">
-  <dl className="mt-2 grid grid-cols-4 gap-px overflow-hidden rounded-md border border-line bg-line text-center">
-          <Stat k="Average" v={sum.n ? sum.avg.toFixed(1) : "-"} />
-          <Stat k="Median" v={sum.n ? formatLine(sum.median) : "-"} />
-          <Stat k="Avg v line" v={sum.n && !yes ? signed(sum.diff) : "-"} tone={!sum.n || yes || !sum.diff ? "" : good(sum.diff) ? "text-pos" : "text-neg"} />
-          <Stat k="Streak" v={streak} tone={sum.streak?.side === "push" || !sum.streak ? "" : sum.streak.side === side ? "text-pos" : "text-neg"} />
-        </dl>
+          <GameSwitch />
         </div>
         <PresetSheet open={savingPreset} onClose={() => setSavingPreset(false)} />
       </section>
@@ -571,15 +563,6 @@ function SaveButton() {
     >
       {saved ? <BookmarkCheck size={16} /> : <Bookmark size={16} />} {saved ? "Saved" : "Save"}
     </button>
-  );
-}
-
-function Stat({ k, v, tone }: { k: string; v: string; tone?: string }) {
-  return (
-    <div className="bg-card px-1 py-2">
-      <dt className="text-[10px] text-ink-3">{k}</dt>
-      <dd className={cn("mt-0.5 text-sm", tone || "text-ink")}><Num>{v}</Num></dd>
-    </div>
   );
 }
 

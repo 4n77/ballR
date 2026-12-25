@@ -2,7 +2,8 @@ import { BookmarkButton } from "@/features/common/BookmarkButton";
 import { useMemo, useState } from "react";
 import { CardCell, NextCard, type DefRow } from "@/features/common/NextCard";
 import { dvpTable } from "@/data/soccer/analysis";
-import { modelFor } from "../common";
+import { Face, modelFor, propsFor } from "../common";
+import { PlayerSwitch, type SwitchPlayer } from "@/features/common/PlayerSwitch";
 import { Link } from "react-router-dom";
 import { ChevronDown, BarChart3, BedDouble, Layers, MapPin, Shirt, Swords, Timer, Trophy, LineChart, Minus, Plus, RotateCcw, Shield, SlidersHorizontal, Sigma, X } from "lucide-react";
 import { Num, PANEL, Segmented } from "@/components/ui";
@@ -84,9 +85,6 @@ export function Hero({ onOpenFilters }: { onOpenFilters: () => void }) {
   const posName = POSITIONS.find((p) => p.key === v.pos)?.plural ?? "players";
   const nextDef = v.next && v.nextOpp != null ? v.def(v.nextOpp, v.next.l) : null;
   const label = (s: "over" | "under") => (s === "over" ? "Over" : "Under");
-  const good = (x: number) => (side === "over" ? x > 0 : x < 0);
-  const mins = games.reduce((a, g) => a + g.min, 0);
-  const per90 = mins ? (values.reduce((a, b) => a + b, 0) / mins) * 90 : 0;
 
   return (
     <div className="space-y-3">
@@ -314,12 +312,7 @@ export function Hero({ onOpenFilters }: { onOpenFilters: () => void }) {
           {selected && <GameDetail g={selected} onClose={() => setSel(null)} />}
         </div>
         <div className="px-3.5 pb-3.5">
-          <dl className="grid grid-cols-4 gap-px overflow-hidden rounded-md border border-line bg-line text-center">
-            <Stat k="Average" v={sum.n ? sum.avg.toFixed(2) : "-"} />
-            <Stat k="Per 90" v={sum.n ? per90.toFixed(2) : "-"} />
-            <Stat k="Avg v line" v={sum.n ? signed(sum.avg - line, 2) : "-"} tone={!sum.n ? "" : good(sum.avg - line) ? "text-pos" : "text-neg"} />
-            <Stat k="Streak" v={sum.streak ? `${sum.streak.count} ${sum.streak.side === "over" ? "over" : "under"}${sum.streak.count === 1 ? "" : "s"}` : "-"} tone={!sum.streak ? "" : sum.streak.side === side ? "text-pos" : "text-neg"} />
-          </dl>
+          <SoccerSwitch />
         </div>
       </section>
     </div>
@@ -435,14 +428,6 @@ function GameDetail({ g, onClose }: { g: Game; onClose: () => void }) {
   );
 }
 
-function Stat({ k, v, tone }: { k: string; v: string; tone?: string }) {
-  return (
-    <div className="bg-card px-1 py-2">
-      <dt className="text-[10px] text-ink-3">{k}</dt>
-      <dd className={cn("mt-0.5 text-sm", tone || "text-ink")}><Num>{v}</Num></dd>
-    </div>
-  );
-}
 
 function Cell({ k, val, tone }: { k: string; val: string; tone?: string }) {
   return (
@@ -537,4 +522,28 @@ function ModelStrip() {
     { k: "Minutes", v: `${Math.round(v.prop.expMin)}'` },
   ];
   return <ModelCells cells={cells} className="flex-1" />;
+}
+
+/** Everyone in his next match with a line on this stat (the model only prices players who get it: keepers for saves only). */
+function SoccerSwitch() {
+  const v = useSv();
+  const fmt = useSettings((x) => x.oddsFormat);
+  const f = v.next;
+  const players = useMemo<SwitchPlayer[]>(() => {
+    if (!f) return [];
+    return propsFor(v.w, f).filter((p) => p.stat === v.stat.key && p.lines.length).map((p) => {
+      // His main line: the one nearest even money.
+      const main = p.lines.reduce((b, l) => (Math.abs(l.p - 0.5) < Math.abs(b.p - 0.5) ? l : b));
+      const ch = v.side === "over" ? main.p : 1 - main.p;
+      return {
+        id: String(p.player), name: v.w.players.get(p.player)?.name ?? v.name(p.player), team: String(p.team), line: main.line, rank: p.mean,
+        price: ch > 0.01 ? formatOdds(1 / ch, fmt) : undefined,
+        href: `/soccer/player/${p.player}?stat=${v.stat.key}&line=${main.line}&f=${f.id}`,
+        face: <Face w={v.w} id={p.player} size={40} team={p.team} />,
+      };
+    });
+  }, [v.w, f, v.stat.key, v.side, fmt, v]);
+  if (!f) return null;
+  const teams = [f.h, f.a].map((id) => { const t = v.asTeam(id); return { key: String(id), label: t.abbr, logo: <><TeamLogo team={t} size={16} /><span>{t.abbr}</span></> }; });
+  return <PlayerSwitch players={players} teams={teams} current={String(v.pid)} stat={v.stat.label} />;
 }
