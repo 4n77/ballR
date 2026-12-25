@@ -1,0 +1,37 @@
+name: probe
+on:
+  push:
+    branches: [claude/epic-brahmagupta-mzyfw6]
+    paths: [.github/workflows/probe.yml]
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          B=https://sports.bzzoiro.com/darts/api/v2
+          H="Authorization: Token $K"
+          g(){ echo "=== $1"; curl -s -H "$H" "$B/$1" | head -c ${2:-3000}; echo; }
+          curl -s "https://sports.bzzoiro.com/api/v2/coverage/?sport=darts"; echo
+          g "matches/?limit=5" 4000
+          g "matches/live/" 2000
+          g "predictions/?limit=2" 3000
+          g "rankings/?limit=3" 1500
+          g "tournaments/?limit=5" 1500
+          ID=$(curl -s -H "$H" "$B/matches/?limit=1" | python3 -c 'import json,sys;print(json.load(sys.stdin)["results"][0]["id"])')
+          g "matches/$ID/" 5000
+          g "matches/$ID/odds/" 12000
+          g "matches/$ID/h2h/" 3000
+          g "matches/?status=finished&limit=3" 4000
+          FID=$(curl -s -H "$H" "$B/matches/?status=finished&limit=1" | python3 -c 'import json,sys;print(json.load(sys.stdin)["results"][0]["id"])')
+          g "matches/$FID/" 6000
+          g "matches/$FID/odds/" 3000
+          g "players/?search=littler" 1500
+          curl -s -H "$H" "$B/odds/" | head -c 300; echo
+          echo "=== schema paths"; curl -s "https://sports.bzzoiro.com/darts/api/schema/" | grep -oE '^  /[^:]+|"/darts/api/v2/[^"]+"' | sort -u | head -40
+          curl -s "https://sports.bzzoiro.com/darts/api/schema/?format=json" | python3 -c '
+          import json,sys
+          s=json.load(sys.stdin)
+          for k,v in s.get("components",{}).get("schemas",{}).items():
+            print(k, list(v.get("properties",{}).keys()))' | head -60
+        env:
+          K: ${{ secrets.BZZ_API_KEY }}
