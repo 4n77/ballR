@@ -54,7 +54,10 @@ export function PlayerSwitch({ players, teams, current, stat }: { players: Switc
           return (
             <Link key={p.id} to={p.href} replace aria-current={me ? "page" : undefined}
               className={cn("flex w-[68px] shrink-0 flex-col items-center gap-1 rounded-md px-1 py-1.5 text-center", me ? "bg-card-3" : "hover:bg-card-2")}>
-              <span className={cn("rounded-full", me && "ring-2 ring-accent ring-offset-2 ring-offset-card")}>{p.face}</span>
+              <span className="relative flex size-10 shrink-0 items-center justify-center leading-none">
+                {p.face}
+                {me && <span aria-hidden className="pointer-events-none absolute -inset-[3px] rounded-full border-2 border-accent" />}
+              </span>
               <span className={cn("w-full truncate text-[11px] leading-tight", me ? "text-ink" : "text-ink-2")}>{surname(p.name)}</span>
               <span className="text-[10px] leading-none whitespace-nowrap">
                 <Num className="text-ink">{p.line == null ? "-" : String(p.line)}</Num>
