@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { WeatherNote } from "@/components/WeatherChip";
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Columns2, GitCompareArrows, HeartPulse, ListOrdered, Percent, Shield, Star, Swords, Target, Trophy, Users } from "lucide-react";
 import { ThemeToggle } from "@/layout/AppShell";
@@ -262,6 +263,7 @@ function Report({ data }: { data: PlayerDetail }) {
               <span className="text-ink-3">·</span>
               {home ? "v" : "@"} <TeamLogo team={opponent} size={16} /> {opponent.abbr} · {tipOff(game.startsAt, tz)}
             </p>
+            <WeatherNote weather={game.weather} className="mt-0.5" />
           </div>
         </header>
         <TraitPills playerId={player.id} />

@@ -1,3 +1,4 @@
+import type { GameWeather } from "@/lib/weather";
 /*
  * NFL data from public/data/nfl.json, built every hour by scripts/build-nfl.mjs from nflverse:
  * weekly box scores for skill players (QB, RB, WR, TE), snap shares, the schedule with its
@@ -30,6 +31,8 @@ type RawGame = [
 interface Raw {
   /** Per game index and player: [Q1 rec, rec yds, rush yds, pass yds, then the same for the first half]. */
   periods?: Record<string, Record<string, number[]>>;
+  /** game id -> [temp C, rain mm, top rain chance %, top wind km/h, top gust km/h, worst WMO code] */
+  weather?: Record<string, [number, number, number, number, number, number]>;
   v: number;
   generatedAt: string;
   source: string;
@@ -101,6 +104,14 @@ const dec = (a: number | null) => (a == null || a === 0 ? null : Math.round((a >
 const STATUS: Record<string, InjuryStatus> = { Out: "Out", Doubtful: "Doubtful", Questionable: "Questionable" };
 /** Off the active roster: injured reserve, practice squad, cut, retired and so on. */
 const INACTIVE = new Set(["RES", "INA", "CUT", "RET", "DEV", "EXE", "TRC", "TRT"]);
+
+/** Fixed domes are indoors whatever the forecast; a blank roof on an upcoming game is a retractable one. */
+function gameWeather(raw: Raw, g: Raw["games"][number]): GameWeather | undefined {
+  const roof: GameWeather["roof"] = g[13] === "dome" || g[13] === "closed" ? "dome" : g[13] === "outdoors" ? "open" : "retractable";
+  const x = raw.weather?.[g[0]];
+  if (!x) return roof === "dome" ? { temp: 0, rain: 0, chance: 0, wind: 0, gust: 0, code: 0, roof } : undefined;
+  return { temp: x[0], rain: x[1], chance: x[2], wind: x[3], gust: x[4], code: x[5], roof };
+}
 
 function build(raw: Raw): World {
   const now = Date.now();
@@ -260,6 +271,7 @@ function build(raw: Raw): World {
   const week = ahead.length ? Math.min(...ahead.map((g) => g[2])) : null;
   const games: Game[] = ahead.filter((g) => g[2] === week).sort((a, b) => a[4] - b[4]).map((g) => ({
     id: g[0], sport: "nfl", startsAt: new Date(g[4] * 1000).toISOString(), homeId: g[5], awayId: g[6], venue: g[17] ?? "",
+    weather: gameWeather(raw, g),
   }));
 
   // The official report, when it is this week's.
@@ -452,7 +464,7 @@ export async function getPlayerDetail(playerId: string, gameId?: string): Promis
     const next = w.raw.games.filter((g) => (g[5] === player.teamId || g[6] === player.teamId) && g[7] == null).sort((a, b) => a[4] - b[4])[0]
       ?? w.raw.games.filter((g) => g[5] === player.teamId || g[6] === player.teamId).sort((a, b) => b[4] - a[4])[0];
     if (!next) return null;
-    game = { id: next[0], sport: "nfl", startsAt: new Date(next[4] * 1000).toISOString(), homeId: next[5], awayId: next[6], venue: next[17] ?? "" };
+    game = { id: next[0], sport: "nfl", startsAt: new Date(next[4] * 1000).toISOString(), homeId: next[5], awayId: next[6], venue: next[17] ?? "", weather: gameWeather(w.raw, next) };
   }
   const oppId = game.homeId === player.teamId ? game.awayId : game.homeId;
   const log = w.logs[playerId] ?? [];

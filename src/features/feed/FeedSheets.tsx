@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { weatherKinds, type WeatherKind } from "@/lib/weather";
+import { WeatherChip } from "@/components/WeatherChip";
 import { gradeOf } from "@/stats/grade";
 import { useNavigate } from "react-router-dom";
 import { Check, X } from "lucide-react";
@@ -16,6 +18,9 @@ import { formatLine } from "@/lib/format";
 import { dayHeading, localDay, useSchedule } from "./useSchedule";
 import type { Slate } from "@/data/types";
 import { pickable } from "@/data/types";
+
+const WEATHER_OPTIONS: WeatherKind[] = ["rain", "snow", "wind", "cold", "dry", "indoors"];
+export const WEATHER_LABEL: Record<string, string> = { rain: "⛈️ Rain", storm: "Storms", snow: "❄️ Snow", wind: "💨 Windy", cold: "🥶 Freezing", dry: "Dry", indoors: "Indoors" };
 
 export function SortSheet() {
   const open = useUi((s) => s.sheet === "sort");
@@ -115,6 +120,23 @@ export function FilterSheet({ count, slate }: { count: number; slate: Slate }) {
             />
           </div>
         </section>
+
+        {adapter.sport === "nfl" && (
+          <section>
+            <h4 className="label mb-2">Weather</h4>
+            <div className="flex flex-wrap gap-1.5">
+              {WEATHER_OPTIONS.map((k) => {
+                const n = slate.games.filter((g) => weatherKinds(g.weather).includes(k)).length;
+                return (
+                  <ChipBtn key={k} on={(st.weather ?? []).includes(k)} onClick={() => set({ weather: flip(st.weather ?? [], k) })}>
+                    {WEATHER_LABEL[k]} <span className="text-ink-3">{n}</span>
+                  </ChipBtn>
+                );
+              })}
+            </div>
+            <p className="mt-1.5 text-xs text-ink-3">Forecast for kick-off to full time. Retractable roofs count as indoors.</p>
+          </section>
+        )}
 
         <section>
           <h4 className="label mb-2">Team</h4>
@@ -250,6 +272,7 @@ export function GamesSheet({ slate }: { slate: Slate }) {
                         <span className="block truncate">{away.city} {away.name}</span>
                         <span className="block truncate">{home.city} {home.name}</span>
                       </span>
+                      <WeatherChip weather={g.weather} />
                       <span className="shrink-0 text-sm text-ink-3">{time(g.startsAt)}</span>
                     </button>
                   </li>

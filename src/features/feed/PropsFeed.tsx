@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { WEATHER_LABEL } from "./FeedSheets";
 import { ArrowUpDown, Check, ChevronDown, ChevronRight, LayoutList, SlidersHorizontal, Table2, X, Zap } from "lucide-react";
 import { Button, Empty, IconButton, Num, PANEL, Pill, Skeleton } from "@/components/ui";
 import { useMarkets, useSlate } from "@/data/hooks";
@@ -249,6 +250,7 @@ function FilterChips({ slate }: { slate: Slate }) {
   if (f.grades.length) chips.push({ key: "g", label: `Grade ${f.grades.join(", ")}`, clear: () => set({ grades: [] }) });
   if (f.lean !== "any") chips.push({ key: "l", label: `Lean ${f.lean}`, clear: () => set({ lean: "any" }) });
   if (f.teammateOut) chips.push({ key: "m", label: "Teammate out", clear: () => set({ teammateOut: false }) });
+  if (f.weather?.length) chips.push({ key: "w", label: `Weather: ${f.weather.map((k) => WEATHER_LABEL[k] ?? k).join(", ")}`, clear: () => set({ weather: [] }) });
   if (!chips.length) return null;
   return (
     <div className="flex flex-wrap gap-1.5 px-4 pb-3">

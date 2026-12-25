@@ -14,10 +14,12 @@ export interface FeedFilters {
   grades: string[]; // A, B, C, D/F
   lean: "any" | "over" | "under";
   teammateOut: boolean;
+  /** NFL: rain, snow, wind, cold, dry or indoors. Any one matches. */
+  weather: string[];
 }
 
 export const EMPTY_FEED_FILTERS: FeedFilters = {
-  teams: [], positions: [], oddsMin: null, oddsMax: null, minRate: 0, rateWindow: "l10", grades: [], lean: "any", teammateOut: false,
+  teams: [], positions: [], oddsMin: null, oddsMax: null, minRate: 0, rateWindow: "l10", grades: [], lean: "any", teammateOut: false, weather: [],
 };
 
 export interface FeedPreset {
@@ -46,7 +48,7 @@ interface FeedState extends FeedFilters {
 
 export const filtersOf = (s: FeedFilters): FeedFilters => ({
   teams: s.teams, positions: s.positions, oddsMin: s.oddsMin, oddsMax: s.oddsMax, minRate: s.minRate,
-  rateWindow: s.rateWindow, grades: s.grades, lean: s.lean, teammateOut: s.teammateOut,
+  rateWindow: s.rateWindow, grades: s.grades, lean: s.lean, teammateOut: s.teammateOut, weather: s.weather ?? [],
 });
 
 export function filterCount(s: FeedFilters) {

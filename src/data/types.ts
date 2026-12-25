@@ -1,3 +1,4 @@
+import type { GameWeather } from "@/lib/weather";
 import type { GradeResult } from "@/stats/grade";
 import type { GameRecord } from "@/stats/engine";
 /* Sport-agnostic domain types. Every sport adapter maps its source data onto these. */
@@ -64,6 +65,8 @@ export interface Game {
   homeId: string;
   awayId: string;
   venue: string;
+  /** NFL: forecast for the game, once it's within ten days. */
+  weather?: GameWeather;
 }
 
 export type StatLine = Record<string, number>;

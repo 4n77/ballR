@@ -12,6 +12,7 @@
 //   rows     [game index, player gsis id, team, starter 1/0, ...stats]
 //   injuries gsis id -> [status, injury, practice status, week], the latest week's report
 //   injWeeks week -> gsis id -> [status, injury], every week this season
+//   weather  game id -> [temp C, rain mm over the game, top rain chance %, top wind km/h, top gust km/h, worst WMO code]
 import { mkdirSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 
@@ -241,7 +242,61 @@ for (const r of pbp) {
 }
 console.log("targets", targets.length, "carries", carries.length, "charted", ftn.length);
 
-const out = { v: 1, generatedAt: new Date().toISOString(), source: "nflverse", season: SEASON, teams, players, games, rowKeys: KEYS, rows, injuries: inj, injWeeks, targets, carries, periods };
+/* ------------------------------------------------------------ weather (Open-Meteo, no key) */
+// Kick-off to full time for each game in the next ten days that isn't under a fixed dome.
+// Retractable roofs are fetched too: the page says the roof will likely close rather than warning.
+const STADIUM = {
+  ARI: [33.5276, -112.2626], ATL: [33.7554, -84.4008], BAL: [39.278, -76.6227], BUF: [42.7738, -78.787], CAR: [35.2258, -80.8528],
+  CHI: [41.8623, -87.6167], CIN: [39.0955, -84.5161], CLE: [41.5061, -81.6995], DAL: [32.7473, -97.0945], DEN: [39.7439, -105.0201],
+  DET: [42.34, -83.0456], GB: [44.5013, -88.0622], HOU: [29.6847, -95.4107], IND: [39.7601, -86.1639], JAX: [30.3239, -81.6373],
+  KC: [39.0489, -94.4839], LV: [36.0909, -115.1833], LAC: [33.9535, -118.3392], LA: [33.9535, -118.3392], MIA: [25.958, -80.2389],
+  MIN: [44.9737, -93.2581], NE: [42.0909, -71.2643], NO: [29.9511, -90.0812], NYG: [40.8135, -74.0745], NYJ: [40.8135, -74.0745],
+  PHI: [39.9008, -75.1675], PIT: [40.4468, -80.0158], SF: [37.403, -121.97], SEA: [47.5952, -122.3316], TB: [27.9759, -82.5033],
+  TEN: [36.1665, -86.7713], WAS: [38.9078, -76.8645],
+};
+// Games abroad and other neutral sites, matched on the stadium name.
+const NEUTRAL = [
+  ["tottenham", [51.6043, -0.0664]], ["wembley", [51.556, -0.2796]], ["allianz", [48.2188, 11.6247]], ["deutsche bank", [50.0686, 8.6455]],
+  ["frankfurt", [50.0686, 8.6455]], ["olympiastadion", [52.5147, 13.2395]], ["azteca", [19.3029, -99.1505]], ["banorte", [19.3029, -99.1505]],
+  ["corinthians", [-23.5453, -46.4742]], ["neo qu", [-23.5453, -46.4742]], ["bernab", [40.4531, -3.6883]], ["croke", [53.3607, -6.2512]],
+  ["melbourne", [-37.82, 144.9834]], ["mcg", [-37.82, 144.9834]], ["maracan", [-22.9122, -43.2302]],
+];
+const H = 3600;
+const soon = games.filter((g) => g[7] == null && g[4] > now / 1000 - 4 * H && g[4] < now / 1000 + 10 * 24 * H && g[13] !== "dome");
+const byPlace = new Map();
+for (const g of soon) {
+  const name = (g[17] ?? "").toLowerCase();
+  const at = NEUTRAL.find(([k]) => name.includes(k))?.[1] ?? STADIUM[g[5]];
+  if (!at) continue;
+  const k = at.join(",");
+  if (!byPlace.has(k)) byPlace.set(k, { at, list: [] });
+  byPlace.get(k).list.push(g);
+}
+const weather = {};
+for (const { at, list } of byPlace.values()) {
+  try {
+    const q = new URLSearchParams({ latitude: at[0], longitude: at[1], hourly: "temperature_2m,precipitation,precipitation_probability,wind_speed_10m,wind_gusts_10m,weather_code", forecast_days: "11", timezone: "UTC" });
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?${q}`).then((x) => x.json());
+    const h = r.hourly;
+    if (!h) continue;
+    const ts = h.time.map((t) => Date.parse(`${t}Z`) / 1000);
+    for (const g of list) {
+      // The hour of kick-off through the next three: a game runs about three and a quarter hours.
+      const ks = ts.map((t, i) => [t, i]).filter(([t]) => t >= g[4] - H + 1 && t < g[4] + 3 * H).map(([, i]) => i);
+      if (!ks.length) continue;
+      const pick = (a) => ks.map((i) => a[i] ?? 0);
+      const rain = pick(h.precipitation).reduce((x, y) => x + y, 0);
+      // [temp C at kick-off, rain mm over the game, top chance of rain %, top wind km/h, top gust km/h, worst weather code]
+      weather[g[0]] = [Math.round(h.temperature_2m[ks[0]]), Math.round(rain * 10) / 10, Math.max(...pick(h.precipitation_probability)),
+        Math.round(Math.max(...pick(h.wind_speed_10m))), Math.round(Math.max(...pick(h.wind_gusts_10m))), Math.max(...pick(h.weather_code))];
+    }
+  } catch (e) {
+    console.log("weather failed", at.join(","), e.message);
+  }
+}
+console.log("weather", Object.keys(weather).length, "of", soon.length, "upcoming outdoor or retractable games");
+
+const out = { v: 1, generatedAt: new Date().toISOString(), source: "nflverse", season: SEASON, teams, players, games, rowKeys: KEYS, rows, injuries: inj, injWeeks, targets, carries, periods, weather };
 mkdirSync("public/data", { recursive: true });
 const json = JSON.stringify(out);
 writeFileSync("public/data/nfl.json", json);

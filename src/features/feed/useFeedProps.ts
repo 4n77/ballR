@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { weatherKinds, type WeatherKind } from "@/lib/weather";
 import { gradeOf, gradeScore } from "@/stats/grade";
 import { useFeed, type FeedFilters, type SortKey } from "@/store/feed";
 import { useAdapter, useAsync, useInjuries, useMarkets } from "@/data/hooks";
@@ -70,6 +71,10 @@ export function matchesFeed(p: Prop, f: FeedFilters, slate: Slate, out: Record<s
   if (f.grades.length && !f.grades.includes(gradeGroup(gradeOf(p, side)))) return false;
   if (f.lean !== "any" && p.lean !== f.lean) return false;
   if (f.teammateOut && !(out[pl.teamId] ?? []).some((id) => id !== pl.id)) return false;
+  if (f.weather?.length) {
+    const kinds = weatherKinds(slate.games.find((g) => g.id === p.gameId)?.weather);
+    if (!f.weather.some((k) => kinds.includes(k as WeatherKind))) return false;
+  }
   return true;
 }
 
@@ -84,8 +89,8 @@ export function useFeedProps(slate: Slate | null) {
   // Players ruled out or doubtful drop off the board until the report clears them.
   const injuries = useInjuries();
   const f: FeedFilters = useMemo(
-    () => ({ teams: state.teams, positions: state.positions, oddsMin: state.oddsMin, oddsMax: state.oddsMax, minRate: state.minRate, rateWindow: state.rateWindow, grades: state.grades, lean: state.lean, teammateOut: state.teammateOut }),
-    [state.teams, state.positions, state.oddsMin, state.oddsMax, state.minRate, state.rateWindow, state.grades, state.lean, state.teammateOut],
+    () => ({ teams: state.teams, positions: state.positions, oddsMin: state.oddsMin, oddsMax: state.oddsMax, minRate: state.minRate, rateWindow: state.rateWindow, grades: state.grades, lean: state.lean, teammateOut: state.teammateOut, weather: state.weather ?? [] }),
+    [state.teams, state.positions, state.oddsMin, state.oddsMax, state.minRate, state.rateWindow, state.grades, state.lean, state.teammateOut, state.weather],
   );
   return useMemo(() => {
     if (!slate) return [];

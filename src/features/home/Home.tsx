@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { WeatherChip } from "@/components/WeatherChip";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, ArrowUpRight, ChevronDown, Flame, Shield, X, Zap } from "lucide-react";
 import { Empty, InjuryCross, InjuryTag, Num, PANEL, Skeleton, leagueTeams } from "@/components/ui";
@@ -295,7 +296,7 @@ function Games({ slate, games }: { slate: Slate; games: Slate["games"] }) {
               <span className="text-xs text-ink-3">@</span>
               <Side id={g.homeId} />
             </span>
-            <span className="border-t border-line pt-2 text-center text-xs text-ink-2">{tipOff(g.startsAt, tz)}</span>
+            <span className="flex items-center justify-center gap-1.5 border-t border-line pt-2 text-center text-xs text-ink-2">{tipOff(g.startsAt, tz)}<WeatherChip weather={g.weather} /></span>
           </button>
         </li>
       ))}
