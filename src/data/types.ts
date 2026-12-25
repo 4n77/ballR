@@ -355,6 +355,41 @@ export interface Defender {
   reason: string;
 }
 
+/** How one position group shot against a defender, estimated from box scores (no tracking data). */
+export interface DefVsGroup {
+  group: "G" | "F" | "C";
+  /** True for his own group: weighted by his share of his team's minutes there. Others: while he is on the floor. */
+  primary: boolean;
+  /** Shots weighted to him, FG% they made, and what those shooters make on the season. */
+  fga: number; fgPct: number; expPct: number;
+  /** The same for his team with him off the floor (and games he missed). */
+  offPct: number; offExp: number;
+  /** Points a game against what those players usually score, on his share. Negative is good defence. */
+  ptsVs: number;
+  /** Rank among defenders of his own group (1 = holds them lowest), and how many. */
+  rank: number | null; of: number;
+}
+export interface DefMatchup {
+  gameId: string; date: string; opp: string;
+  /** The opponent he most likely guarded: the starter (or bench player) at his position with the most shots. */
+  playerId: string;
+  fgm: number; fga: number; pts: number;
+  /** That player's season averages. */
+  avgPts: number; avgPct: number;
+  verdict: "Locked up" | "Held" | "Even" | "Got cooked";
+}
+export interface DefenderProfile {
+  playerId: string;
+  group: "G" | "F" | "C";
+  games: number; mpg: number;
+  /** Steals plus blocks a 36 minutes. */
+  stocks: number;
+  groups: DefVsGroup[];
+  /** Plain-words tier for his own group, from rank. */
+  tier: "Lockdown" | "Strong" | "Average" | "Weak" | "Target" | null;
+  log: DefMatchup[];
+}
+
 /* Shots: locations and types of field goals, from NBA play-by-play. */
 
 /** [made, attempted] */

@@ -1,7 +1,7 @@
 import type { Impact } from "@/stats/impact";
 import type {
   GameBox, StatWebData,
-  Absence, Bookmaker, ShotData, InjuryReport, InjuryHistory, Defender, DepthChart, DvpGameRow, DvpGroupBy, DvpRow, DvpTeamRow, MatchupMetric, MatchupStat, GameOdds, MarketDef, PlayerDetail, RankingRow, SimilarRow, Slate, SportId, TeamContext, Trait,
+  Absence, Bookmaker, ShotData, InjuryReport, InjuryHistory, Defender, DefenderProfile, DepthChart, DvpGameRow, DvpGroupBy, DvpRow, DvpTeamRow, MatchupMetric, MatchupStat, GameOdds, MarketDef, PlayerDetail, RankingRow, SimilarRow, Slate, SportId, TeamContext, Trait,
 } from "../types";
 
 /**
@@ -49,6 +49,8 @@ export interface SportAdapter {
   /** The same numbers for every team, for drawing the defence line. */
   getMatchupTable?(pos: string, marketId: string, playerId?: string): Promise<MatchupMetric[]>;
   getDefenders(playerId: string, opponentId: string): Promise<Defender[]>;
+  /** Basketball: how positions shoot against a defender, estimated from box scores and minutes. */
+  getDefenderProfile?(playerId: string): Promise<DefenderProfile | null>;
   /** Game ids in which a player took the floor. */
   getPlayedGameIds(playerId: string): Promise<Set<string>>;
   getSimilar(playerId: string, opponentId: string, position: string, marketId: string): Promise<SimilarRow[]>;

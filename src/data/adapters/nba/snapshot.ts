@@ -10,7 +10,7 @@ import { bySeason, side, verdict, type Impact, type ImpactGame, type MateShift }
  * - Shot locations, play types, tracking data and quarter splits: not shown.
  * - Positions come as G, F or C only.
  */
-import type { StatWebData, WebAxis, DvpGameRow,
+import type { StatWebData, WebAxis, DvpGameRow, DefenderProfile, DefVsGroup, DefMatchup,
   Absence, BoxLine, BoxMissing, Defender, GameBox, InjuryHistory, InjuryStint, DepthChart, DepthPlayer, DepthPos, DvpGroupBy, DvpRow, DvpTeamRow, Game, GameLogEntry, MatchupMetric, MatchupStat, GameOdds, Grade, Movement, Player,
   PlayerDetail, Prop, RankingRow, SimilarRow, Slate, StatLine, Team, TeamContext, Trait,
 } from "../../types";
@@ -1021,14 +1021,175 @@ export async function getDefenders(playerId: string, oppId: string): Promise<Def
   const last = (w.teamGamesNow[oppId] ?? [])[0];
   const starters = new Set((last ? w.rowsByGame.get(last.gi) ?? [] : []).filter((r) => r.team === oppId && r.starter).map((r) => r.pid));
   return Object.values(w.players)
-    .filter((p) => p.teamId === oppId && p.position === me?.position && (w.logs[p.id]?.length ?? 0) >= 3)
-    .map((p) => ({ p, mpg: avg((w.logs[p.id] ?? []).map((g) => g.minutes)) }))
+    .filter((p) => p.teamId === oppId && grpOf(p.position) === grpOf(me?.position) && (w.logs[p.id]?.length ?? 0) >= 3)
+    .map((p) => ({ p, mpg: avg((w.logs[p.id] ?? []).slice(0, 10).map((g) => g.minutes)) }))
+    .filter((x) => x.mpg >= 12)
     .sort((a, b) => Number(starters.has(b.p.id)) - Number(starters.has(a.p.id)) || b.mpg - a.mpg)
-    .slice(0, 2)
+    .slice(0, 3)
     .map(({ p, mpg }) => ({
       playerId: p.id, minutes: round1(mpg),
-      reason: starters.has(p.id) ? `Started ${w.teams[oppId].abbr}'s last game` : `Most minutes at ${p.position} for ${w.teams[oppId].abbr}`,
+      reason: starters.has(p.id) ? `Started ${w.teams[oppId].abbr}'s last game` : `Bench ${({ G: "guard", F: "forward", C: "centre" })[grpOf(p.position)]}`,
     }));
+}
+
+type Grp = "G" | "F" | "C";
+const grpOf = (pos: string | undefined): Grp => (pos?.[0] === "C" ? "C" : pos?.[0] === "F" ? "F" : "G");
+interface DefAcc { w: number; fga: number; fgm: number; efgm: number; pts: number; epts: number }
+interface DefModel {
+  /** On: weighted to him. Off: the same team's games weighted to the rest (and games he missed). */
+  on: Map<string, Record<Grp, DefAcc>>;
+  off: Map<string, Record<Grp, DefAcc>>;
+  games: Map<string, { n: number; min: number; stl: number; blk: number }>;
+  /** Season FG% and points a minute per player, shrunk towards his group. */
+  base: Map<string, { pct: number; ppm: number; pts: number }>;
+  /** Composite rank in his own group, and the same score against each group. */
+  score: Map<string, Record<Grp, number>>;
+  ranks: Map<string, { rank: number; of: number }>;
+}
+const defCache = new WeakMap<World, DefModel>();
+const diffOf = (x: DefAcc) => (x.fga ? (x.fgm - x.efgm) / x.fga : 0);
+
+/**
+ * Who guards whom isn't in a box score, so this estimates it. In each game, the shots and points of the
+ * opponent's guards (forwards, centres) are compared with what those players make and score on the season.
+ * A defender takes a share of his own group's: his minutes over his team's minutes at that position, so a
+ * 36-minute starter carries most of it. For the other groups he gets the floor share (minutes / 48).
+ * The rest of each game (and games he missed) is his team without him, so on minus off takes out the
+ * team's scheme. Ranks blend that (shrunk for small samples) with steals and blocks a 36 minutes.
+ */
+function defModel(w: World): DefModel {
+  const hit = defCache.get(w);
+  if (hit) return hit;
+  const grpTot: Record<Grp, [number, number]> = { G: [0, 0], F: [0, 0], C: [0, 0] };
+  const tot = new Map<string, { fgm: number; fga: number; pts: number; min: number }>();
+  for (const [pid, log] of Object.entries(w.logs)) {
+    const t = { fgm: 0, fga: 0, pts: 0, min: 0 };
+    for (const g of log) { t.fgm += g.stats.fgm ?? 0; t.fga += g.stats.fga ?? 0; t.pts += g.stats.pts ?? 0; t.min += g.minutes; }
+    tot.set(pid, t);
+    const gp = grpTot[grpOf(w.players[pid]?.position)]; gp[0] += t.fgm; gp[1] += t.fga;
+  }
+  const base = new Map<string, { pct: number; ppm: number; pts: number }>();
+  for (const [pid, t] of tot) {
+    const gp = grpTot[grpOf(w.players[pid]?.position)];
+    const lg = gp[1] ? gp[0] / gp[1] : 0.46;
+    base.set(pid, { pct: (t.fgm + lg * 25) / (t.fga + 25), ppm: t.min ? t.pts / t.min : 0, pts: w.logs[pid]?.length ? t.pts / w.logs[pid].length : 0 });
+  }
+  const zero = (): DefAcc => ({ w: 0, fga: 0, fgm: 0, efgm: 0, pts: 0, epts: 0 });
+  const trio = (): Record<Grp, DefAcc> => ({ G: zero(), F: zero(), C: zero() });
+  const add = (x: DefAcc, o: DefAcc, wt: number) => { x.w += wt; x.fga += wt * o.fga; x.fgm += wt * o.fgm; x.efgm += wt * o.efgm; x.pts += wt * o.pts; x.epts += wt * o.epts; };
+  const on = new Map<string, Record<Grp, DefAcc>>(), off = new Map<string, Record<Grp, DefAcc>>();
+  const games = new Map<string, { n: number; min: number; stl: number; blk: number }>();
+  // Per team, each game's opponent output by group, and who played how long.
+  const teamGames = new Map<string, { off: Record<Grp, DefAcc>; share: Map<string, Record<Grp, number>> }[]>();
+  const seen = new Set<number>();
+  for (const list of Object.values(w.teamGamesNow)) {
+    for (const tg of list) {
+      if (!tg.current || tg.post || seen.has(tg.gi)) continue;
+      seen.add(tg.gi);
+      const rows = (w.rowsByGame.get(tg.gi) ?? []).filter((r) => r.stats.min > 0);
+      for (const team of [...new Set(rows.map((r) => r.team))]) {
+        const mine = rows.filter((r) => r.team === team), theirs = rows.filter((r) => r.team !== team);
+        const o3 = trio();
+        for (const r of theirs) {
+          const b = base.get(r.pid); if (!b) continue;
+          const o = o3[grpOf(w.players[r.pid]?.position)];
+          o.fga += r.stats.fga ?? 0; o.fgm += r.stats.fgm ?? 0; o.efgm += (r.stats.fga ?? 0) * b.pct; o.pts += r.stats.pts ?? 0; o.epts += r.stats.min * b.ppm;
+        }
+        const minAt: Record<Grp, number> = { G: 0, F: 0, C: 0 };
+        for (const r of mine) minAt[grpOf(w.players[r.pid]?.position)] += r.stats.min;
+        const share = new Map<string, Record<Grp, number>>();
+        for (const r of mine) {
+          const g = grpOf(w.players[r.pid]?.position);
+          const sh = { G: 0, F: 0, C: 0 } as Record<Grp, number>;
+          for (const P of ["G", "F", "C"] as Grp[]) sh[P] = P === g ? (minAt[g] ? r.stats.min / minAt[g] : 0) : Math.min(1, r.stats.min / 48);
+          share.set(r.pid, sh);
+          const gm = games.get(r.pid) ?? { n: 0, min: 0, stl: 0, blk: 0 };
+          gm.n++; gm.min += r.stats.min; gm.stl += r.stats.stl ?? 0; gm.blk += r.stats.blk ?? 0; games.set(r.pid, gm);
+        }
+        const tl = teamGames.get(team) ?? []; tl.push({ off: o3, share }); teamGames.set(team, tl);
+      }
+    }
+  }
+  for (const [pid, p] of Object.entries(w.players)) {
+    const tl = teamGames.get(p.teamId);
+    if (!tl || !games.has(pid)) continue;
+    const a = trio(), b = trio();
+    for (const g of tl) {
+      const sh = g.share.get(pid);
+      for (const P of ["G", "F", "C"] as Grp[]) { const x = sh?.[P] ?? 0; add(a[P], g.off[P], x); add(b[P], g.off[P], 1 - x); }
+    }
+    on.set(pid, a); off.set(pid, b);
+  }
+  // Score: on minus off FG% v expected, shrunk, against his group's regulars; blended with steals and blocks.
+  const regular = (pid: string) => { const g = games.get(pid); return !!g && g.n >= 10 && g.min / g.n >= 18; };
+  const score = new Map<string, Record<Grp, number>>();
+  const ranks = new Map<string, { rank: number; of: number }>();
+  for (const G of ["G", "F", "C"] as Grp[]) {
+    const pool = [...on.keys()].filter((pid) => grpOf(w.players[pid]?.position) === G && regular(pid));
+    const rel = (pid: string, P: Grp) => { const x = on.get(pid)![P], y = off.get(pid)![P]; return (diffOf(x) - diffOf(y)) * (x.fga / (x.fga + 150)) * (y.fga / (y.fga + 150)); };
+    const act = (pid: string) => { const g = games.get(pid)!; return ((g.stl + (G === "G" ? 0.6 : 1) * g.blk) / g.min) * 36; };
+    const z = (vals: number[]) => { const m = avg(vals), d = sd(vals) || 1; return vals.map((v) => (v - m) / d); };
+    const zAct = z(pool.map(act));
+    for (const P of ["G", "F", "C"] as Grp[]) {
+      const zRel = z(pool.map((pid) => rel(pid, P)));
+      pool.forEach((pid, i) => {
+        const cur = score.get(pid) ?? { G: 0, F: 0, C: 0 };
+        cur[P] = 0.65 * -zRel[i] + 0.35 * zAct[i];
+        score.set(pid, cur);
+      });
+    }
+    [...pool].sort((x, y) => score.get(y)![G] - score.get(x)![G]).forEach((pid, i) => ranks.set(pid, { rank: i + 1, of: pool.length }));
+  }
+  const m = { on, off, games, base, score, ranks };
+  defCache.set(w, m);
+  return m;
+}
+
+export async function getDefenderProfile(playerId: string): Promise<DefenderProfile | null> {
+  const w = await world();
+  const m = defModel(w);
+  const a = m.on.get(playerId), b0 = m.off.get(playerId), gm = m.games.get(playerId);
+  const me = w.players[playerId];
+  if (!a || !gm || !me) return null;
+  const g = grpOf(me.position);
+  const rk = m.ranks.get(playerId);
+  const groups: DefVsGroup[] = (["G", "F", "C"] as Grp[]).map((P) => {
+    const x = a[P], y = b0![P];
+    const own = P === g;
+    // Every group is ranked among his own group's regulars, so "how he does v centres" compares like with like.
+    let rank: number | null = null, of = 0;
+    const mine = m.score.get(playerId)?.[P];
+    if (rk && mine != null) {
+      const pool = [...m.ranks.keys()].filter((pid) => grpOf(w.players[pid]?.position) === g).map((pid) => m.score.get(pid)![P]);
+      rank = own ? rk.rank : pool.filter((v) => v > mine).length + 1; of = own ? rk.of : pool.length;
+    }
+    return {
+      group: P, primary: own, fga: Math.round(x.fga), fgPct: x.fga ? x.fgm / x.fga : 0, expPct: x.fga ? x.efgm / x.fga : 0,
+      offPct: y.fga ? y.fgm / y.fga : 0, offExp: y.fga ? y.efgm / y.fga : 0, ptsVs: gm.n ? (x.pts - x.epts) / gm.n : 0, rank, of,
+    };
+  });
+  const r = rk ? rk.rank / rk.of : null;
+  const tier = r == null ? null : r <= 0.1 ? "Lockdown" : r <= 0.3 ? "Strong" : r <= 0.7 ? "Average" : r <= 0.9 ? "Weak" : "Target";
+
+  // His likely matchup in each of his last 10 games.
+  const log: DefMatchup[] = [];
+  for (const rec of (w.records[playerId] ?? []).filter((x) => x.season === "current" && !x.postseason && x.minutes >= 12).slice(0, 10)) {
+    const gi = w.gameIx.get(rec.id)?.[0]?.gi;
+    if (gi == null) continue;
+    const opp = (w.rowsByGame.get(gi) ?? []).filter((x) => x.team === rec.opp && x.stats.min >= 10 && grpOf(w.players[x.pid]?.position) === g);
+    const pool = opp.filter((x) => x.starter === rec.starter);
+    const pickFrom = pool.length ? pool : opp;
+    const t = pickFrom.sort((x, y) => (y.stats.fga ?? 0) - (x.stats.fga ?? 0))[0];
+    if (!t) continue;
+    const b = m.base.get(t.pid);
+    const fgm = t.stats.fgm ?? 0, fga = t.stats.fga ?? 0, pts = t.stats.pts ?? 0;
+    const avgPts = b?.pts ?? 0, avgPct = b?.pct ?? 0;
+    const pct = fga ? fgm / fga : avgPct;
+    const ratio = avgPts ? pts / avgPts : 1;
+    const verdict = ratio <= 0.7 && pct <= avgPct - 0.06 ? "Locked up" : ratio <= 0.9 && pct <= avgPct ? "Held" : ratio >= 1.25 && pct >= avgPct + 0.04 ? "Got cooked" : "Even";
+    log.push({ gameId: rec.id, date: rec.date, opp: rec.opp, playerId: t.pid, fgm, fga, pts, avgPts: round1(avgPts), avgPct, verdict });
+  }
+  return { playerId, group: g, games: gm.n, mpg: round1(gm.min / gm.n), stocks: round1(((gm.stl + gm.blk) / gm.min) * 36), groups, tier, log };
 }
 
 /** Every player with this season's per-game averages (last season's when he hasn't played yet), for the players list. */

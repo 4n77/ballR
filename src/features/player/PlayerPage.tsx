@@ -32,6 +32,7 @@ import { DefenseSection } from "./sections/Defense";
 import { ShootingSection } from "./sections/Shooting";
 import { SimilarSection } from "./sections/Similar";
 import { InjuriesSection } from "./sections/Injuries";
+import { OwnDefenceSection } from "./sections/Defenders";
 import { RankingsSection } from "./sections/Rankings";
 import { SplitsSection } from "./sections/Splits";
 import { GameLogSection } from "./sections/GameLog";
@@ -326,7 +327,7 @@ function Report({ data }: { data: PlayerDetail }) {
               {t.value === "log" && <Card><GameLogSection /></Card>}
               {t.value === "teammates" && <Card><TeammatesSection /></Card>}
               {t.value === "shooting" && <ShootingSection data={data} />}
-              {t.value === "defense" && <>{adapter.sport !== "nfl" && <LikelyDefendersSection />}<DefenseSection data={data} market={market} />{adapter.sport === "nfl" && rushMap && <NflRushMapSection />}{adapter.sport === "nfl" && passMaps && !["DL", "LB"].includes(player.position) && <NflZonesSection />}</>}
+              {t.value === "defense" && <>{adapter.sport !== "nfl" && <LikelyDefendersSection />}{adapter.getDefenderProfile && <OwnDefenceSection />}<DefenseSection data={data} market={market} />{adapter.sport === "nfl" && rushMap && <NflRushMapSection />}{adapter.sport === "nfl" && passMaps && !["DL", "LB"].includes(player.position) && <NflZonesSection />}</>}
               {t.value === "similar" && <SimilarSection data={data} market={market} />}
               {t.value === "injuries" && <InjuriesSection data={data} />}
               {t.value === "odds" && <OddsSection data={data} prop={prop} market={market} />}

@@ -46,6 +46,7 @@ function basketball(league: BasketLeague): SportAdapter {
     getMatchupStats: async (opp, pos, marketId, pid) => statsFromTable(opp, await table(pos, marketId, pid)),
     getMatchupTable: table,
     getDefenders: L(data.getDefenders),
+    getDefenderProfile: L(data.getDefenderProfile),
     getPlayedGameIds: L(data.getPlayedGameIds),
     getSimilar: L(data.getSimilar),
     getRankings: L(data.getRankings),
