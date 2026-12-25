@@ -864,8 +864,6 @@ export async function getTraits(playerId: string): Promise<Trait[]> {
   if (!p || games.length < 4) return [];
   const a = averages(games);
   const f1 = (x: number) => x.toFixed(1), f0 = (x: number) => x.toFixed(0);
-  const vals = games.map((g) => g.stats.fpts);
-  const cv = a.fpts ? sd(vals) / a.fpts : 0;
   const snap3 = avg(games.slice(0, 3).map((g) => g.minutes));
   const cmpPct = a.att ? (a.cmp / a.att) * 100 : 0;
   const ypc = a.car ? a.ryd / a.car : 0;
@@ -878,7 +876,6 @@ export async function getTraits(playerId: string): Promise<Trait[]> {
   const pos = p.position;
   // Rank in his position (4+ games, regular snaps) and form: last 3 against the rest, per snap so a role change isn't form.
   const peers = Object.keys(w.logs).filter((id) => w.players[id]?.position === pos && (w.logs[id]?.length ?? 0) >= 4 && avg(w.logs[id].map((g) => g.minutes)) >= 35).map((id) => averages(w.logs[id]));
-  const top = (key: string, share = 0.1) => { const r = peers.filter((x) => x[key] > a[key]).length + 1; return peers.length >= 20 && r <= Math.ceil(peers.length * share); };
   const rk = (key: string) => { const r = peers.filter((x) => x[key] > a[key]).length + 1; return peers.length >= 20 ? `, ${r}${r % 100 >= 11 && r % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][r % 10] ?? "th"} of ${peers.length} at ${pos}` : ""; };
   const yds = (g: { stats: StatLine }) => (pos === "QB" ? g.stats.pyd + g.stats.ryd : g.stats.ryd + g.stats.recyd);
   const l3 = games.slice(0, 3), before = games.slice(3);
@@ -887,39 +884,96 @@ export async function getTraits(playerId: string): Promise<Trait[]> {
   const tds = games.reduce((x, g) => x + (g.stats.rtd ?? 0) + (g.stats.rectd ?? 0), 0);
   const tdShare = a.fpts ? ((tds * 6) / games.length) / a.fpts : 0;
   const formText = () => `${f0(avg(l3.map(yds)))} yards a game over his last 3, ${f0(avg(before.map(yds)))} before, snaps held level`;
+  const ord = (r: number) => `${r}${r % 100 >= 11 && r % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][r % 10] ?? "th"}`;
+  const rank = (key: string) => peers.filter((x) => x[key] > a[key]).length + 1;
+  // One volume tag per stat at most, worded by where he ranks, so tags never repeat the same number.
+  const tier = (key: string, min: number) => peers.length >= 20 && a[key] >= min ? rank(key) / peers.length : 1;
+
+  // Context: his main stat in splits that bear on tonight (venue, game script, cold, strong defences).
+  const main = pos === "QB" ? "pyd" : pos === "RB" ? "scrim" : "recyd";
+  const mainName = pos === "QB" ? "passing yards" : pos === "RB" ? "scrimmage yards" : "receiving yards";
+  const mv = (g: { stats: StatLine }) => (main === "scrim" ? (g.stats.ryd ?? 0) + (g.stats.recyd ?? 0) : g.stats[main] ?? 0);
+  const both = (w.records[playerId] ?? []).filter((g) => !g.postseason && g.minutes >= 35);
+  const mAvg = avg(both.map(mv));
+  const split = (fa: (g: (typeof both)[number]) => boolean, fb: (g: (typeof both)[number]) => boolean, n = 3) => {
+    const A = both.filter(fa), B = both.filter(fb);
+    if (A.length < n || B.length < n || mAvg < 25) return null;
+    const x = avg(A.map(mv)), y = avg(B.map(mv));
+    return { x, y, na: A.length, nb: B.length, d: y ? x / y - 1 : 0 };
+  };
+  const tonight = w.games.find((g) => g.homeId === p.teamId || g.awayId === p.teamId);
+  const rawT = tonight ? w.raw.games.find((g) => g[0] === tonight.id) : undefined;
+  const homeT = tonight ? tonight.homeId === p.teamId : null;
+  const lineT = rawT && rawT[9] != null ? (homeT ? rawT[9] : -rawT[9]) : null;
+  const oppT = tonight ? (homeT ? tonight.awayId : tonight.homeId) : null;
+  const tempT = tonight?.weather && tonight.weather.roof !== "dome" ? tonight.weather.temp : null;
+
+  const venue = homeT === null ? null : split((g) => g.home === homeT, (g) => g.home !== homeT);
+  const script = lineT === null || Math.abs(lineT) < 3 ? null : split((g) => (g.spread ?? 0) * Math.sign(lineT) >= 3, (g) => (g.spread ?? 0) * Math.sign(lineT) < 3);
+  const cold = tempT !== null && tempT <= 4 ? split((g) => !!g.weather && g.weather.roof !== "dome" && g.weather.temp <= 4, (g) => !g.weather || g.weather.roof === "dome" || g.weather.temp > 10, 2) : null;
+  const dRank = oppT ? dvpRank(w, oppT, pos, pos === "RB" ? "ryd" : main) : 0;
+  const nT = Math.max(1, Object.keys(w.allowed.pos).length);
+  const toughT = dRank > 0 && dRank <= 10;
+  const vsTough = toughT ? split((g) => g.season === "current" && dvpRank(w, g.opp, pos, pos === "RB" ? "ryd" : main) <= 10, (g) => g.season === "current" && dvpRank(w, g.opp, pos, pos === "RB" ? "ryd" : main) > 10, 2) : null;
+  const cur = games.map(mv);
+  const hiBar = pos === "QB" ? 300 : pos === "RB" ? 120 : 100, loBar = pos === "QB" ? 200 : pos === "RB" ? 50 : 40;
+  const hiN = cur.filter((x) => x >= hiBar).length, loN = cur.filter((x) => x < loBar).length;
+  const mainCv = avg(cur) ? sd(cur) / avg(cur) : 0;
+  const ctx: Rule[] = [
+    venue && { key: "venue", kind: venue.d > 0 ? "strength" : "weakness", label: venue.d > 0 ? (homeT ? "Better at home" : "Travels well") : (homeT ? "Flat at home" : "Worse on the road"),
+      on: Math.abs(venue.d) >= 0.2, score: Math.abs(venue.d) + 0.4,
+      detail: () => `${f0(venue.x)} ${mainName} ${homeT ? "at home" : "away"} (${venue.na} games), ${f0(venue.y)} ${homeT ? "away" : "at home"}. He's ${homeT ? "home" : "away"} tonight` },
+    script && lineT !== null && { key: "script", kind: script.d > 0 ? "strength" : "weakness", label: script.d > 0 ? "Game script suits him" : "Game script works against him",
+      on: Math.abs(script.d) >= 0.18, score: Math.abs(script.d) + 0.5,
+      detail: () => `${f0(script.x)} ${mainName} when his team is ${lineT < 0 ? "favoured" : "the underdog"} by 3+ (${script.na} games), ${f0(script.y)} otherwise. ${lineT < 0 ? "Favoured" : "Underdog"} by ${Math.abs(lineT)} tonight` },
+    cold && tempT !== null && { key: "cold", kind: cold.d > 0 ? "strength" : "weakness", label: cold.d > 0 ? "Handles the cold" : "Cold drops his output",
+      on: Math.abs(cold.d) >= 0.15, score: Math.abs(cold.d) + 0.7,
+      detail: () => `${f0(cold.x)} ${mainName} in ${cold.na} games at 4°C or colder, ${f0(cold.y)} in mild or indoor games. ${tempT}°C at kick-off tonight` },
+    vsTough && { key: "tough", kind: vsTough.d > -0.1 ? "strength" : "weakness", label: vsTough.d > -0.1 ? "Beats good defences" : "Struggles v good defences",
+      on: vsTough.d > -0.03 || vsTough.d <= -0.2, score: Math.abs(vsTough.d) + 0.4,
+      detail: () => `${f0(vsTough.x)} ${mainName} v top-10 defences at ${pos} (${vsTough.na} games), ${f0(vsTough.y)} v the rest. Tonight's opponent ranks ${ord(dRank)} of ${nT}` },
+    { key: "ceil", kind: "strength", label: "Big-game ceiling", on: games.length >= 6 && hiN / games.length >= 0.3, score: hiN / games.length,
+      detail: () => `${hiBar}+ ${mainName} in ${hiN} of ${games.length} games this season` },
+    { key: "floor", kind: "strength", label: "Safe floor", on: games.length >= 6 && loN === 0 && mainCv <= 0.3, score: 0.5 - mainCv,
+      detail: () => `Never under ${loBar} ${mainName} in ${games.length} games; he moves about ${f0(sd(cur))} either side of ${f0(avg(cur))}` },
+    { key: "dud", kind: "weakness", label: "Dud risk", on: games.length >= 6 && avg(cur) >= loBar * 1.2 && loN / games.length >= 0.25, score: loN / games.length + 0.2,
+      detail: () => `Under ${loBar} ${mainName} in ${loN} of ${games.length} games despite a ${f0(avg(cur))} average` },
+  ].filter(Boolean) as Rule[];
+
+  const qbT = tier("pyd", 220), rbT = tier("car", 12), wrT = tier("tgt", 5), ydT = tier("recyd", 50);
   const rules: Rule[] = pos === "QB" ? [
-    { key: "elite", kind: "strength", label: "Elite passer", on: top("pyd") && a.pyd >= 250, score: over(a.pyd, 250) + 0.8, detail: () => `${f0(a.pyd)} passing yards a game${rk("pyd")}` },
-    { key: "arm", kind: "strength", label: "Gunslinger", on: a.pyd >= 260, score: over(a.pyd, 260) + 0.3, detail: () => `${f0(a.pyd)} passing yards a game` },
-    { key: "acc", kind: "strength", label: "Accurate", on: a.att >= 20 && cmpPct >= 68, score: over(cmpPct, 68) * 3, detail: () => `${f0(cmpPct)}% of passes completed` },
-    { key: "dual", kind: "strength", label: "Dual threat", on: a.ryd >= 30, score: over(a.ryd, 30) + 0.2, detail: () => `${f1(a.ryd)} rushing yards a game on ${f1(a.car)} carries` },
-    { key: "td", kind: "strength", label: "Red-zone passer", on: a.ptd >= 1.9, score: over(a.ptd, 1.9), detail: () => `${f1(a.ptd)} passing touchdowns a game` },
+    { key: "vol", kind: "strength", label: qbT <= 0.1 ? "Elite passer" : "High-volume passer", on: qbT <= 0.3, score: 1 - qbT, detail: () => `${f0(a.pyd)} passing yards a game, ${ord(rank("pyd"))} of ${peers.length} QBs` },
+    { key: "acc", kind: "strength", label: "Accurate", on: a.att >= 20 && cmpPct >= 68, score: over(cmpPct, 68) * 3, detail: () => `${f0(cmpPct)}% of passes completed${rk("cmp")}` },
+    { key: "dual", kind: "strength", label: "Dual threat", on: a.ryd >= 30, score: over(a.ryd, 30) + 0.3, detail: () => `${f1(a.ryd)} rushing yards a game on ${f1(a.car)} carries: yards that don't depend on his receivers` },
+    { key: "td", kind: "strength", label: "Red-zone passer", on: a.ptd >= 1.9, score: over(a.ptd, 1.9), detail: () => `${f1(a.ptd)} passing touchdowns a game${rk("ptd")}` },
+    { key: "deep", kind: "strength", label: "Pushes it deep", on: a.att >= 25 && a.pyd / a.att >= 8, score: over(a.pyd / a.att, 8) * 2, detail: () => `${f1(a.pyd / a.att)} yards an attempt` },
     { key: "int", kind: "weakness", label: "Interception prone", on: a.int >= 0.9, score: over(a.int, 0.9) + 0.2, detail: () => `${f1(a.int)} interceptions a game` },
-    { key: "sack", kind: "weakness", label: "Sacked often", on: a.sk >= 3, score: over(a.sk, 3), detail: () => `Sacked ${f1(a.sk)} times a game` },
+    { key: "sack", kind: "weakness", label: "Sacked often", on: a.sk >= 3, score: over(a.sk, 3), detail: () => `Sacked ${f1(a.sk)} times a game, which kills drives and yards` },
     { key: "short", kind: "weakness", label: "Low volume", on: a.att > 0 && a.att < 27, score: under(a.att, 27), detail: () => `${f1(a.att)} passes a game` },
-    { key: "ypa-", kind: "weakness", label: "Checkdown merchant", on: a.att >= 25 && a.pyd / a.att < 6.4, score: underBy(a.pyd / a.att, 6.4) * 2, detail: () => `${f1(a.pyd / a.att)} yards an attempt` },
+    { key: "ypa-", kind: "weakness", label: "Checkdown merchant", on: a.att >= 25 && a.pyd / a.att < 6.4, score: underBy(a.pyd / a.att, 6.4) * 2, detail: () => `${f1(a.pyd / a.att)} yards an attempt: yards come from volume, not big plays` },
   ] : pos === "RB" ? [
-    { key: "bell", kind: "strength", label: "Bell cow", on: a.min >= 72 && a.car >= 15, score: over(a.min, 72) + 0.6, detail: () => `${f0(a.min)}% of snaps and ${f1(a.car)} carries a game${rk("car")}` },
-    { key: "work", kind: "strength", label: "Workhorse", on: a.car >= 16, score: over(a.car, 16) + 0.3, detail: () => `${f1(a.car)} carries a game on ${f0(a.min)}% of snaps` },
-    { key: "catch", kind: "strength", label: "Pass-catching back", on: a.tgt >= 4.5, score: over(a.tgt, 4.5), detail: () => `${f1(a.tgt)} targets and ${f1(a.rec)} catches a game` },
-    { key: "gl", kind: "strength", label: "Goal-line back", on: a.rtd >= 0.55, score: over(a.rtd, 0.55), detail: () => `${f1(a.rtd)} rushing touchdowns a game` },
+    { key: "vol", kind: "strength", label: rbT <= 0.1 && a.min >= 65 ? "Bell cow" : "Workhorse", on: rbT <= 0.3, score: 1 - rbT, detail: () => `${f1(a.car)} carries a game on ${f0(a.min)}% of snaps, ${ord(rank("car"))} of ${peers.length} RBs` },
+    { key: "catch", kind: "strength", label: "Pass-catching back", on: a.tgt >= 4.5, score: over(a.tgt, 4.5), detail: () => `${f1(a.tgt)} targets and ${f1(a.rec)} catches a game, so he still gets the ball when trailing` },
+    { key: "gl", kind: "strength", label: "Goal-line back", on: a.rtd >= 0.55, score: over(a.rtd, 0.55), detail: () => `${f1(a.rtd)} rushing touchdowns a game${rk("rtd")}` },
     { key: "eff", kind: "strength", label: "Explosive runner", on: a.car >= 8 && ypc >= 5, score: over(ypc, 5) * 2, detail: () => `${f1(ypc)} yards a carry` },
-    { key: "split", kind: "weakness", label: "Committee back", on: a.min < 55, score: under(a.min, 55), detail: () => `${f0(a.min)}% of snaps a game` },
+    { key: "split", kind: "weakness", label: "Committee back", on: a.min < 55, score: under(a.min, 55), detail: () => `${f0(a.min)}% of snaps a game: the work is shared` },
     { key: "slow", kind: "weakness", label: "Grinds for yards", on: a.car >= 8 && ypc < 3.8, score: under(ypc, 3.8) * 2, detail: () => `${f1(ypc)} yards a carry` },
     { key: "fum", kind: "weakness", label: "Fumble issues", on: a.fuml >= 0.2, score: over(a.fuml, 0.2), detail: () => `${f1(a.fuml * games.length)} fumbles lost in ${games.length} games` },
     { key: "tdd", kind: "weakness", label: "Touchdown dependent", on: games.length >= 6 && tdShare >= 0.4 && a.car + a.tgt < 16, score: tdShare, detail: () => `${f0(tdShare * 100)}% of his fantasy points come from touchdowns` },
   ] : [
-    { key: "elite", kind: "strength", label: "Elite target earner", on: top("tgt") && a.tgt >= 7, score: over(a.tgt, 7) + 0.8, detail: () => `${f1(a.tgt)} targets a game${rk("tgt")}` },
-    { key: "alpha", kind: "strength", label: "Alpha receiver", on: top("recyd") && a.recyd >= 70, score: over(a.recyd, 70) + 0.5, detail: () => `${f0(a.recyd)} receiving yards a game${rk("recyd")}` },
+    { key: "vol", kind: "strength", label: wrT <= 0.1 ? "Alpha target" : "Target hog", on: wrT <= 0.3 || a.tshare >= 24, score: 1 - Math.min(wrT, 0.7), detail: () => `${f1(a.tgt)} targets a game (${f0(a.tshare)}% share), ${ord(rank("tgt"))} of ${peers.length} at ${pos}` },
+    { key: "yds", kind: "strength", label: "Yardage machine", on: ydT <= 0.1 && wrT > 0.1, score: 1 - ydT, detail: () => `${f0(a.recyd)} receiving yards a game, ${ord(rank("recyd"))} of ${peers.length} at ${pos}` },
+    { key: "deep", kind: "strength", label: "Deep threat", on: a.tgt >= 4 && adot >= 13, score: over(adot, 13), detail: () => `${f1(adot)} air yards a target: fewer catches, bigger plays` },
+    { key: "rz", kind: "strength", label: "Red-zone threat", on: a.rectd >= 0.5, score: over(a.rectd, 0.5), detail: () => `${f1(a.rectd)} receiving touchdowns a game` },
+    { key: "eff", kind: "strength", label: "Efficient", on: a.tgt >= 4 && ypt >= 9.5, score: over(ypt, 9.5), detail: () => `${f1(ypt)} yards a target` },
     { key: "tdd", kind: "weakness", label: "Touchdown dependent", on: games.length >= 6 && tdShare >= 0.4 && a.tgt < 6, score: tdShare, detail: () => `${f0(tdShare * 100)}% of his fantasy points come from touchdowns` },
     { key: "ghost", kind: "weakness", label: "No red-zone role", on: games.length >= 6 && a.tgt >= 5 && tds === 0, score: 0.5, detail: () => `No touchdowns in ${games.length} games on ${f1(a.tgt)} targets a game` },
     { key: "ypt-", kind: "weakness", label: "Inefficient", on: a.tgt >= 4 && ypt < 6.5, score: underBy(ypt, 6.5), detail: () => `${f1(ypt)} yards a target` },
-    { key: "hog", kind: "strength", label: "Target hog", on: a.tshare >= 24 && !(top("tgt") && a.tgt >= 7), score: over(a.tshare, 24) + 0.3, detail: () => `${f0(a.tshare)}% of the team's targets, ${f1(a.tgt)} a game` },
-    { key: "deep", kind: "strength", label: "Deep threat", on: a.tgt >= 4 && adot >= 13, score: over(adot, 13), detail: () => `${f1(adot)} air yards a target` },
-    { key: "rz", kind: "strength", label: "Red-zone threat", on: a.rectd >= 0.5, score: over(a.rectd, 0.5), detail: () => `${f1(a.rectd)} receiving touchdowns a game` },
-    { key: "eff", kind: "strength", label: "Efficient", on: a.tgt >= 4 && ypt >= 9.5, score: over(ypt, 9.5), detail: () => `${f1(ypt)} yards a target` },
     { key: "low", kind: "weakness", label: "Low target share", on: a.tshare > 0 && a.tshare < (pos === "TE" ? 12 : 15), score: under(a.tshare, pos === "TE" ? 12 : 15), detail: () => `${f0(a.tshare)}% of the team's targets` },
-    { key: "snap", kind: "weakness", label: "Part-time role", on: a.min < 60, score: under(a.min, 60), detail: () => `${f0(a.min)}% of snaps a game` },
+    { key: "snap", kind: "weakness", label: "Part-time role", on: a.min < 50, score: under(a.min, 60), detail: () => `${f0(a.min)}% of snaps a game` },
   ];
+  // Tonight's context first: it says more about this bet than a season average does.
+  rules.push(...ctx.map((r) => ({ ...r, score: r.score + 0.5 })));
   // Cleared after an injury and missed the team's last game: first game back.
   const bk = w.back.get(playerId);
   const lastTeam = (w.teamGamesNow[p.teamId] ?? []).find((g) => g.current);
@@ -928,11 +982,10 @@ export async function getTraits(playerId: string): Promise<Trait[]> {
     { key: "hot", kind: "strength", label: "Heating up", on: form >= 0.3 && avg(l3.map(yds)) >= 40, score: form + 0.3, detail: formText },
     { key: "form-", kind: "weakness", label: "Form dropping", on: form <= -0.3 && avg(before.map(yds)) >= 35, score: -form + 0.3, detail: formText },
     { key: "back", kind: "weakness", label: "Back from injury", on: !!bk && missedLast, score: 2, detail: () => `Cleared${bk?.injury ? ` after a ${bk.injury.toLowerCase()} injury` : ""} and missed the last game. Snaps can be eased in on return` },
-    { key: "steady", kind: "strength", label: "Steady", on: games.length >= 6 && a.fpts >= 10 && cv <= 0.3, score: under(cv, 0.3), detail: () => `His fantasy score moves about ${f1(sd(vals))} either side of his ${f1(a.fpts)} average` },
-    { key: "boom", kind: "weakness", label: "Boom or bust", on: games.length >= 6 && a.fpts >= 6 && cv >= 0.6, score: over(cv, 0.6), detail: () => `His fantasy score swings about ${f1(sd(vals))} either side of his ${f1(a.fpts)} average` },
+    { key: "boom", kind: "weakness", label: "Boom or bust", on: games.length >= 6 && mainCv >= 0.6 && avg(cur) >= loBar && !(avg(cur) >= loBar * 1.2 && loN / games.length >= 0.25), score: mainCv - 0.3, detail: () => `His ${mainName} swing about ${f0(sd(cur))} either side of his ${f0(avg(cur))} average` },
     { key: "slip", kind: "weakness", label: "Snaps slipping", on: a.min >= 40 && snap3 <= a.min - 12, score: (a.min - snap3) / a.min, detail: () => `${f0(snap3)}% of snaps over his last 3, ${f0(a.min)}% on the season` },
   );
-  const pick = (kind: Trait["kind"]) => rules.filter((r) => r.kind === kind && r.on).sort((x, y) => y.score - x.score).slice(0, 4)
+  const pick = (kind: Trait["kind"]) => rules.filter((r) => r.kind === kind && r.on).sort((x, y) => y.score - x.score).slice(0, 3)
     .map((r) => ({ key: r.key, label: r.label, kind: r.kind, detail: r.detail() }));
   return [...pick("strength"), ...pick("weakness")];
 }

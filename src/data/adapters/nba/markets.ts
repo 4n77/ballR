@@ -45,6 +45,9 @@ export const NBA_MARKETS: MarketDef[] = [
   { id: "fud", label: "Fantasy Score (Underdog)", short: "FS UD", kind: "ou", minLine: 10.5, primaryStat: "pts", max: 80, value: (s) => Math.round(fantasy(s) * 10) / 10 },
 ];
 
+// The feed skips 0.5 and 1.5 lines (a 0.5 steals or 1.5 threes says little); player pages still show them.
+for (const m of NBA_MARKETS) if (m.kind === "ou" && !m.parent) m.minLine = Math.max(m.minLine ?? 0, 2.5);
+
 export const NBA_MARKET_MAP = Object.fromEntries(NBA_MARKETS.map((m) => [m.id, m]));
 
 /** Stats shown in the season averages carousel and rankings. */
