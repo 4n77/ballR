@@ -1,5 +1,4 @@
 import { leagueTeams, r30 } from "@/components/ui";
-import type { ReactNode } from "react";
 import { useMemo, useRef, useState } from "react";
 import { ChevronDown, BarChart3, BedDouble, CloudSun, MapPin, Swords, Timer, Trophy, Bookmark, BookmarkCheck, Layers, LineChart, Minus, Plus, RotateCcw, Shield, SlidersHorizontal, Sigma, X } from "lucide-react";
 import { GradeBadge, Num, PANEL, Segmented } from "@/components/ui";
@@ -37,7 +36,7 @@ const FILL = { over: "bg-pos", under: "bg-neg", push: "bg-ink-3" } as const;
  * The page's main picture: each game in the filtered set against a line you can drag.
  * Hit rates, fair odds and every chip are recomputed from the filtered games as the line moves.
  */
-export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void; aside?: ReactNode }) {
+export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
   const v = useView();
   const tz = useTimeZone();
   const prefs = useChartPrefs();
@@ -145,12 +144,9 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
   return (
     <div className="space-y-3">
       {/* Pick: line, price, the model's numbers and the matchup. Side and hit rate live on the chart. */}
-      <section className={PANEL + " p-3"}>
-        <div className="flex items-stretch gap-2">
-          <div className="min-w-0 flex-1">{aside}</div>
-          <SaveButton />
-        </div>
+      <section className="flex items-start gap-2">
         <MatchupStrip />
+        <SaveButton />
       </section>
 
       {/* Chart */}
@@ -486,7 +482,7 @@ function MatchupStrip() {
   }, [season, v.market, v.side, v.line, v.probs, v.prop, v.sport, v.data.games, rank, row, opp, posName, statName]);
   const style = useMemo(() => playStyle(v, season), [v, season]);
   return (
-    <div className="mt-2 rounded-lg bg-card-2 px-3 py-2">
+    <div className="min-w-0 flex-1 rounded-lg border border-line bg-card px-3 py-[7px]">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-2 text-left">
         <TeamLogo team={opp} size={18} />
         <span className="min-w-0 flex-1 truncate text-sm text-ink"><span className="hidden min-[420px]:inline">{opp.abbr} </span>v {posName}</span>
@@ -557,11 +553,11 @@ function SaveButton() {
       aria-pressed={saved}
       aria-label={saved ? "Remove pick" : "Save pick"}
       className={cn(
-        "inline-flex shrink-0 flex-col items-center justify-center gap-0.5 rounded-md border px-2.5 text-[10px] transition-colors",
+        "inline-flex size-[38px] shrink-0 items-center justify-center rounded-lg border transition-colors",
         saved ? "border-accent bg-accent text-accent-ink" : "border-line-2 text-ink-2 hover:border-accent hover:text-ink",
       )}
     >
-      {saved ? <BookmarkCheck size={16} /> : <Bookmark size={16} />} {saved ? "Saved" : "Save"}
+      {saved ? <BookmarkCheck size={17} /> : <Bookmark size={17} />}
     </button>
   );
 }

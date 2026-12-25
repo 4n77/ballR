@@ -3,16 +3,15 @@ import { WeatherNote } from "@/components/WeatherChip";
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Columns2, GitCompareArrows, HeartPulse, ListOrdered, Percent, Shield, Star, Swords, Target, Trophy, Users, CloudSun } from "lucide-react";
 import { ThemeToggle } from "@/layout/AppShell";
-import { Card, Empty, IconButton, InjuryTag, Num, Skeleton } from "@/components/ui";
-import { ModelCells, chanceTone, type ModelCell } from "@/features/common/ModelCells";
+import { Card, Empty, IconButton, InjuryTag, Skeleton } from "@/components/ui";
 import { PlayerFace, TeamLogo } from "@/components/media";
 import { IconTabs } from "@/components/Tabs";
 import { useAdapter, useAsync, useInjuries, useMarkets, useSlate } from "@/data/hooks";
 import { useFavourites } from "@/store/favourites";
-import { useSettings, useTimeZone } from "@/store/settings";
+import { useTimeZone } from "@/store/settings";
 import { useUi } from "@/store/ui";
 import { useGameFilter } from "@/store/player";
-import { formatLine, formatOdds, signed, tipOff } from "@/lib/format";
+import { formatLine, tipOff } from "@/lib/format";
 import { playerHref } from "@/lib/links";
 import { cn } from "@/lib/cn";
 import { EMPTY_FILTER, applyFilter, modelLine, type GameFilter, clampLine } from "@/stats/engine";
@@ -21,7 +20,7 @@ import { useSide } from "@/store/side";
 import { HeroChart } from "./HeroChart";
 import { TraitPills } from "./Traits";
 import { FilterSheet } from "./FilterSheet";
-import { ViewContext, useView, type PlayerView } from "./view";
+import { ViewContext, type PlayerView } from "./view";
 import { MatchupSection } from "./sections/Matchup";
 import { NflUsageSection } from "./sections/NflUsage";
 import { StatWebSection } from "./sections/StatWebSection";
@@ -250,7 +249,6 @@ function Report({ data }: { data: PlayerDetail }) {
     [adapter.markets, adapter.sport, player.position, propsByMarket, order, data.games],
   );
 
-  const summary = prop ? <Summary prop={prop} market={market} /> : <NoProp market={market} />;
 
   return (
     <ViewContext.Provider value={view}>
@@ -305,7 +303,7 @@ function Report({ data }: { data: PlayerDetail }) {
         </div>
 
         {/* Wide screens put the model beside the pick, with the chart full width under both; phones get it on Match. */}
-        <div ref={chartRef} className="min-w-0 scroll-mt-16 px-3 pt-2 pb-4"><HeroChart onOpenFilters={() => setFiltersOpen(true)} aside={summary} /></div>
+        <div ref={chartRef} className="min-w-0 scroll-mt-16 px-3 pt-2 pb-4"><HeroChart onOpenFilters={() => setFiltersOpen(true)} /></div>
         <FilterSheet open={filtersOpen} onClose={() => setFiltersOpen(false)} />
 
         <div ref={tabsRef}>
@@ -335,32 +333,3 @@ function Report({ data }: { data: PlayerDetail }) {
   );
 }
 
-function NoProp({ market }: { market: MarketDef }) {
-  const v = useView();
-  const fmt = useSettings((st) => st.oddsFormat);
-  return (
-    <div className="flex items-center gap-2">
-      <ModelCells className="w-24 shrink-0" cells={[{ k: `Fair · ${Math.round(v.probs[v.side] * 100)}%`, v: formatOdds(v.price[v.side], fmt), tone: chanceTone(v.probs[v.side]) }]} />
-      <p className="min-w-0 text-[11px] leading-snug text-ink-3">No model line for {market.label.toLowerCase()}, so the price uses his form only.</p>
-    </div>
-  );
-}
-
-/** Fair prices and the model's numbers, at the line and side on screen. */
-function Summary({ prop, market }: { prop: Prop; market: MarketDef }) {
-  const v = useView();
-  const yes = market.kind === "yesno";
-  const { line, side } = v;
-  const diff = prop.projection - line;
-  const fmt = useSettings((st) => st.oddsFormat);
-  // The opponent's rank and the head-to-head record are already on the chart and the Match tab.
-  const cells: ModelCell[] = [
-    { k: "Projection", v: yes ? `${Math.round(prop.projection * 100)}%` : prop.projection.toFixed(1) },
-    ...(yes ? [] : [{ k: "Proj v line", v: signed(diff), tone: diff === 0 ? "" : (diff > 0) === (side === "over") ? "text-pos" : "text-neg" }]),
-    { k: `Fair · ${Math.round(v.probs[side] * 100)}%`, v: formatOdds(v.price[side], fmt), tone: chanceTone(v.probs[side]) },
-    { k: "Lean", v: prop.lean === "none" ? "None" : prop.lean === "over" ? "Over" : "Under", tone: prop.lean === "over" ? "text-pos" : prop.lean === "under" ? "text-neg" : "text-ink-3" },
-  ];
-  // Always one line, so the card keeps its height as the line moves.
-  const note = <>Model line <Num>{formatLine(prop.line)}</Num>{v.probs.push > 0.005 ? <Num>{` · push ${Math.round(v.probs.push * 100)}%`}</Num> : null}</>;
-  return <ModelCells cells={cells} note={note} />;
-}
