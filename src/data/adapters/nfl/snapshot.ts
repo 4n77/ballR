@@ -44,11 +44,20 @@ interface Raw {
   rows: (string | number | null)[][];
   injuries: Record<string, [string, string, string, number]>;
   injWeeks?: Record<string, Record<string, [string, string]>>;
+  /** The live report (scripts/build-nfl-injuries.mjs), joined in by world(). */
+  live?: LiveReport | null;
   /** [game index, receiver, offence, defence, air yards, direction 0 left 1 middle 2 right, caught, yards, td, yards to goal, first read 1/0/null] */
   targets?: [number, string, string, string, number | null, number | null, number, number, number, number | null, number | null, (number | null)?][];
   /** [game index, rusher, offence, defence, yards, yards to goal, td] */
   /** [game, rusher, offence, defence, yards, yards to goal, td, lane 0-4 (left end to right end) | null, flags: 1 scramble, 2 first down, 4 box 7+, 8 charted]. */
   carries?: [number, string, string, string, number, number | null, number, (number | null)?, number?][];
+}
+
+/** status: Out, Doubtful, Questionable, IR or Suspended. `back`: cleared after an injury. */
+interface LiveReport {
+  v: number; generatedAt: string; season: number;
+  players: Record<string, [string, string, string, string, string | null]>;
+  back: Record<string, [string, string]>;
 }
 
 /* ---------------------------------------------------------------- world */
@@ -87,6 +96,8 @@ interface World {
   games: Game[];
   week: number | null;
   report: InjuryReport | null;
+  /** Cleared to play after time on the report: back in the props even without a recent game. */
+  back: Map<string, { injury: string; date: string }>;
   allowed: Record<DvpGroupBy, Record<string, Record<string, StatLine[]>>>;
   /** Role within his team: rb1, wr1, te1 and so on. */
   style: Record<string, string>;
@@ -275,24 +286,52 @@ function build(raw: Raw): World {
     weather: gameWeather(raw, g),
   }));
 
-  // The official report, when it is this week's.
-  const repWeek = Math.max(0, ...Object.values(raw.injuries).map((x) => x[3]));
+  // The live report when there is a fresh one; otherwise the weekly report, when it is this week's.
   let report: InjuryReport | null = null;
-  if (week != null && repWeek === week) {
+  const back = new Map<string, { injury: string; date: string }>();
+  const live = raw.live && raw.live.season === raw.season && now - Date.parse(raw.live.generatedAt) < 9 * DAY ? raw.live : null;
+  if (live) {
     const list: InjuryReport["players"] = {};
     const filed = new Set<string>();
-    for (const [pid, [st, inj]] of Object.entries(raw.injuries)) {
-      const s = STATUS[st];
-      if (!s || !players[pid]) continue;
-      list[pid] = { status: s, reason: inj || "Not listed", short: inj || s };
+    for (const [pid, [st, inj, note]] of Object.entries(live.players)) {
+      if (!players[pid]) continue;
+      const long = st === "IR" || st === "Suspended";
+      // IR and suspensions mean he is off the active roster too.
+      if (long) status[pid] = "RES";
+      else if (INACTIVE.has(status[pid] ?? "")) status[pid] = "ACT"; // listed for the game: back on the roster
+      const tag = st === "IR" ? `IR${inj ? `: ${inj}` : ""}` : st === "Suspended" ? "Suspended" : inj;
+      list[pid] = { status: long ? "Out" : (st as InjuryStatus), reason: [tag || st, note && note.length > 25 ? note : ""].filter(Boolean).join(". "), short: tag || st };
       filed.add(players[pid].teamId);
     }
-    report = { report: `Week ${week}`, players: list, teams: [...filed] };
+    // Back: cleared lately after being out (on a reserve list, or ruled out on one of the last four weekly reports).
+    const weeksNow = Object.keys(raw.injWeeks ?? {}).map(Number).sort((x, y) => y - x).slice(0, 4);
+    const wasOut = (pid: string) => INACTIVE.has(status[pid] ?? "") || weeksNow.some((wk) => ["Out", "Doubtful"].includes(raw.injWeeks?.[String(wk)]?.[pid]?.[0] ?? ""));
+    for (const [pid, [inj, date]] of Object.entries(live.back)) {
+      if (!players[pid] || list[pid] || now - Date.parse(date) > 10 * DAY || !wasOut(pid)) continue;
+      back.set(pid, { injury: inj, date });
+      // Activated: the weekly roster file can still say reserve list.
+      if (INACTIVE.has(status[pid] ?? "")) status[pid] = "ACT";
+    }
+    const d = new Date(live.generatedAt);
+    report = { report: `Updated ${d.toLocaleDateString("en-AU", { day: "numeric", month: "short" })}`, players: list, teams: [...filed] };
+  } else {
+    const repWeek = Math.max(0, ...Object.values(raw.injuries).map((x) => x[3]));
+    if (week != null && repWeek === week) {
+      const list: InjuryReport["players"] = {};
+      const filed = new Set<string>();
+      for (const [pid, [st, inj]] of Object.entries(raw.injuries)) {
+        const s = STATUS[st];
+        if (!s || !players[pid]) continue;
+        list[pid] = { status: s, reason: inj || "Not listed", short: inj || s };
+        filed.add(players[pid].teamId);
+      }
+      report = { report: `Week ${week}`, players: list, teams: [...filed] };
+    }
   }
 
   const w: World = {
     now, generatedAt: raw.generatedAt, season: raw.season, teams, venues, players, status, bySlug, raw, records, logs, teamGamesNow, playedIn, rowsByGame, gameIx,
-    standings, games, week, report, allowed, style, props: [],
+    standings, games, week, report, back, allowed, style, props: [],
   };
   w.props = buildProps(w);
   return w;
@@ -332,16 +371,17 @@ function averages(list: { stats: StatLine }[]): StatLine {
 }
 const pts = (w: World, t: string) => { const s = w.standings[t]; return s?.gp ? s.pf / s.gp : 22; };
 
-/** Who can play this week: on the active roster, not ruled out, and part of the team lately. */
+/** Who can play this week: on the active roster, not ruled out, and part of the team lately (or just back from injury).
+ * Questionable and doubtful players keep their props; out, IR and suspended players lose them. */
 function activeRoster(w: World, team: string) {
   const recent = (w.teamGamesNow[team] ?? []).slice(0, 3).map((g) => w.playedIn.get(g.gi) ?? new Set<string>());
   return Object.values(w.players).filter((p) => {
     if (p.teamId !== team || INACTIVE.has(w.status[p.id] ?? "")) return false;
     const inj = w.report?.players[p.id];
-    if (inj && (inj.status === "Out" || inj.status === "Doubtful")) return false;
+    if (inj?.status === "Out") return false;
     const mine = (w.records[p.id] ?? []).filter((g) => g.season === "current" && g.teamId === team);
     if (mine.length < 2) return false;
-    return recent.length === 0 || recent.some((s) => s.has(p.id)) || !!inj;
+    return recent.length === 0 || recent.some((s) => s.has(p.id)) || !!inj || w.back.has(p.id);
   });
 }
 
@@ -440,11 +480,14 @@ function buildProps(w: World): Prop[] {
 export const nflVenues: Record<string, string> = {};
 let worldP: Promise<World> | null = null;
 function world(): Promise<World> {
+  const live = fetch(`${import.meta.env.BASE_URL}data/nfl-injuries.json`, { cache: "no-cache" })
+    .then((r) => (r.ok ? (r.json() as Promise<LiveReport>) : null)).catch(() => null);
   worldP ??= fetch(`${import.meta.env.BASE_URL}data/nfl.json`, { cache: "no-cache" })
     .then((res) => {
       if (!res.ok) throw new Error("No NFL data yet. It refreshes every hour.");
       return res.json() as Promise<Raw>;
     })
+    .then(async (raw) => { raw.live = await live; return raw; })
     .then((raw) => { const w = build(raw); Object.assign(nflVenues, w.venues); return w; });
   worldP.catch(() => { worldP = null; });
   return worldP;
@@ -523,7 +566,7 @@ export async function getDepthChart(teamId: string, gameId?: string): Promise<De
     c.snap /= Math.max(1, c.played);
     for (const g of tg) { if (w.playedIn.get(g.gi)?.has(c.id)) break; c.missed++; }
   }
-  const isOut = (c: Cand) => INACTIVE.has(w.status[c.id] ?? "") || w.report?.players[c.id]?.status === "Out" || (c.missed >= 2 && !w.report?.players[c.id]);
+  const isOut = (c: Cand) => INACTIVE.has(w.status[c.id] ?? "") || w.report?.players[c.id]?.status === "Out" || (c.missed >= 2 && !w.report?.players[c.id] && !w.back.has(c.id));
   const all = [...cands.values()];
   const out = all.filter((c) => isOut(c) && c.snap >= 25);
   const view = (c: Cand): DepthPlayer => ({ id: c.id, min: Math.round(c.snap), starts: c.starts, played: c.played, missed: c.missed });
@@ -736,7 +779,29 @@ export async function getInjuryWeeks(playerId: string): Promise<{ season: number
   const w = await world();
   const weeks = new Map<number, [string, string]>();
   for (const [wk, list] of Object.entries(w.raw.injWeeks ?? {})) if (list[playerId]) weeks.set(Number(wk), list[playerId]);
+  // Fill weeks the weekly file has not caught up on from the daily history: each day counts for the team's next game.
+  const hist = await dailyHistory();
+  const team = w.players[playerId]?.teamId;
+  if (hist && hist.season === w.season && team) {
+    const sched = w.raw.games.filter((g) => g[1] === w.season && (g[5] === team || g[6] === team)).sort((a, b) => a[4] - b[4]);
+    for (const [day, list] of Object.entries(hist.days).sort().reverse()) { // the last report before each game wins
+      const e = list[playerId];
+      if (!e) continue;
+      const t = Date.parse(`${day}T12:00:00-05:00`) / 1000;
+      const g = sched.find((x) => x[4] > t - 6 * 3600);
+      if (!g || weeks.has(g[2])) continue;
+      const st = e[0] === "IR" ? "Out" : e[0] === "Suspended" ? "Out" : e[0];
+      weeks.set(g[2], [st, e[0] === "IR" ? `IR${e[1] ? `: ${e[1]}` : ""}` : e[1]]);
+    }
+  }
   return { season: w.season, weeks };
+}
+
+let histP: Promise<{ season: number; days: Record<string, Record<string, [string, string]>> } | null> | null = null;
+function dailyHistory() {
+  histP ??= fetch(`${import.meta.env.BASE_URL}data/nfl-injury-history.json`, { cache: "no-cache" })
+    .then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  return histP;
 }
 
 export async function getPlayedGameIds(playerId: string): Promise<Set<string>> {
@@ -809,8 +874,21 @@ export async function getTraits(playerId: string): Promise<Trait[]> {
   type Rule = { key: string; label: string; kind: Trait["kind"]; on: boolean; score: number; detail: () => string };
   const over = (v: number, t: number) => (v - t) / t;
   const under = (v: number, t: number) => (t - v) / t;
+  const underBy = under;
   const pos = p.position;
+  // Rank in his position (4+ games, regular snaps) and form: last 3 against the rest, per snap so a role change isn't form.
+  const peers = Object.keys(w.logs).filter((id) => w.players[id]?.position === pos && (w.logs[id]?.length ?? 0) >= 4 && avg(w.logs[id].map((g) => g.minutes)) >= 35).map((id) => averages(w.logs[id]));
+  const top = (key: string, share = 0.1) => { const r = peers.filter((x) => x[key] > a[key]).length + 1; return peers.length >= 20 && r <= Math.ceil(peers.length * share); };
+  const rk = (key: string) => { const r = peers.filter((x) => x[key] > a[key]).length + 1; return peers.length >= 20 ? `, ${r}${r % 100 >= 11 && r % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][r % 10] ?? "th"} of ${peers.length} at ${pos}` : ""; };
+  const yds = (g: { stats: StatLine }) => (pos === "QB" ? g.stats.pyd + g.stats.ryd : g.stats.ryd + g.stats.recyd);
+  const l3 = games.slice(0, 3), before = games.slice(3);
+  const perSnap = (l: typeof games) => { const m = l.reduce((x, g) => x + g.minutes, 0); return m ? l.reduce((x, g) => x + yds(g), 0) / m : 0; };
+  const form = games.length >= 7 && perSnap(before) > 0 ? perSnap(l3) / perSnap(before) - 1 : 0;
+  const tds = games.reduce((x, g) => x + (g.stats.rtd ?? 0) + (g.stats.rectd ?? 0), 0);
+  const tdShare = a.fpts ? ((tds * 6) / games.length) / a.fpts : 0;
+  const formText = () => `${f0(avg(l3.map(yds)))} yards a game over his last 3, ${f0(avg(before.map(yds)))} before, snaps held level`;
   const rules: Rule[] = pos === "QB" ? [
+    { key: "elite", kind: "strength", label: "Elite passer", on: top("pyd") && a.pyd >= 250, score: over(a.pyd, 250) + 0.8, detail: () => `${f0(a.pyd)} passing yards a game${rk("pyd")}` },
     { key: "arm", kind: "strength", label: "Gunslinger", on: a.pyd >= 260, score: over(a.pyd, 260) + 0.3, detail: () => `${f0(a.pyd)} passing yards a game` },
     { key: "acc", kind: "strength", label: "Accurate", on: a.att >= 20 && cmpPct >= 68, score: over(cmpPct, 68) * 3, detail: () => `${f0(cmpPct)}% of passes completed` },
     { key: "dual", kind: "strength", label: "Dual threat", on: a.ryd >= 30, score: over(a.ryd, 30) + 0.2, detail: () => `${f1(a.ryd)} rushing yards a game on ${f1(a.car)} carries` },
@@ -818,7 +896,9 @@ export async function getTraits(playerId: string): Promise<Trait[]> {
     { key: "int", kind: "weakness", label: "Interception prone", on: a.int >= 0.9, score: over(a.int, 0.9) + 0.2, detail: () => `${f1(a.int)} interceptions a game` },
     { key: "sack", kind: "weakness", label: "Sacked often", on: a.sk >= 3, score: over(a.sk, 3), detail: () => `Sacked ${f1(a.sk)} times a game` },
     { key: "short", kind: "weakness", label: "Low volume", on: a.att > 0 && a.att < 27, score: under(a.att, 27), detail: () => `${f1(a.att)} passes a game` },
+    { key: "ypa-", kind: "weakness", label: "Checkdown merchant", on: a.att >= 25 && a.pyd / a.att < 6.4, score: underBy(a.pyd / a.att, 6.4) * 2, detail: () => `${f1(a.pyd / a.att)} yards an attempt` },
   ] : pos === "RB" ? [
+    { key: "bell", kind: "strength", label: "Bell cow", on: a.min >= 72 && a.car >= 15, score: over(a.min, 72) + 0.6, detail: () => `${f0(a.min)}% of snaps and ${f1(a.car)} carries a game${rk("car")}` },
     { key: "work", kind: "strength", label: "Workhorse", on: a.car >= 16, score: over(a.car, 16) + 0.3, detail: () => `${f1(a.car)} carries a game on ${f0(a.min)}% of snaps` },
     { key: "catch", kind: "strength", label: "Pass-catching back", on: a.tgt >= 4.5, score: over(a.tgt, 4.5), detail: () => `${f1(a.tgt)} targets and ${f1(a.rec)} catches a game` },
     { key: "gl", kind: "strength", label: "Goal-line back", on: a.rtd >= 0.55, score: over(a.rtd, 0.55), detail: () => `${f1(a.rtd)} rushing touchdowns a game` },
@@ -826,20 +906,33 @@ export async function getTraits(playerId: string): Promise<Trait[]> {
     { key: "split", kind: "weakness", label: "Committee back", on: a.min < 55, score: under(a.min, 55), detail: () => `${f0(a.min)}% of snaps a game` },
     { key: "slow", kind: "weakness", label: "Grinds for yards", on: a.car >= 8 && ypc < 3.8, score: under(ypc, 3.8) * 2, detail: () => `${f1(ypc)} yards a carry` },
     { key: "fum", kind: "weakness", label: "Fumble issues", on: a.fuml >= 0.2, score: over(a.fuml, 0.2), detail: () => `${f1(a.fuml * games.length)} fumbles lost in ${games.length} games` },
+    { key: "tdd", kind: "weakness", label: "Touchdown dependent", on: games.length >= 6 && tdShare >= 0.4 && a.car + a.tgt < 16, score: tdShare, detail: () => `${f0(tdShare * 100)}% of his fantasy points come from touchdowns` },
   ] : [
-    { key: "hog", kind: "strength", label: "Target hog", on: a.tshare >= 24, score: over(a.tshare, 24) + 0.3, detail: () => `${f0(a.tshare)}% of the team's targets, ${f1(a.tgt)} a game` },
+    { key: "elite", kind: "strength", label: "Elite target earner", on: top("tgt") && a.tgt >= 7, score: over(a.tgt, 7) + 0.8, detail: () => `${f1(a.tgt)} targets a game${rk("tgt")}` },
+    { key: "alpha", kind: "strength", label: "Alpha receiver", on: top("recyd") && a.recyd >= 70, score: over(a.recyd, 70) + 0.5, detail: () => `${f0(a.recyd)} receiving yards a game${rk("recyd")}` },
+    { key: "tdd", kind: "weakness", label: "Touchdown dependent", on: games.length >= 6 && tdShare >= 0.4 && a.tgt < 6, score: tdShare, detail: () => `${f0(tdShare * 100)}% of his fantasy points come from touchdowns` },
+    { key: "ghost", kind: "weakness", label: "No red-zone role", on: games.length >= 6 && a.tgt >= 5 && tds === 0, score: 0.5, detail: () => `No touchdowns in ${games.length} games on ${f1(a.tgt)} targets a game` },
+    { key: "ypt-", kind: "weakness", label: "Inefficient", on: a.tgt >= 4 && ypt < 6.5, score: underBy(ypt, 6.5), detail: () => `${f1(ypt)} yards a target` },
+    { key: "hog", kind: "strength", label: "Target hog", on: a.tshare >= 24 && !(top("tgt") && a.tgt >= 7), score: over(a.tshare, 24) + 0.3, detail: () => `${f0(a.tshare)}% of the team's targets, ${f1(a.tgt)} a game` },
     { key: "deep", kind: "strength", label: "Deep threat", on: a.tgt >= 4 && adot >= 13, score: over(adot, 13), detail: () => `${f1(adot)} air yards a target` },
     { key: "rz", kind: "strength", label: "Red-zone threat", on: a.rectd >= 0.5, score: over(a.rectd, 0.5), detail: () => `${f1(a.rectd)} receiving touchdowns a game` },
     { key: "eff", kind: "strength", label: "Efficient", on: a.tgt >= 4 && ypt >= 9.5, score: over(ypt, 9.5), detail: () => `${f1(ypt)} yards a target` },
     { key: "low", kind: "weakness", label: "Low target share", on: a.tshare > 0 && a.tshare < (pos === "TE" ? 12 : 15), score: under(a.tshare, pos === "TE" ? 12 : 15), detail: () => `${f0(a.tshare)}% of the team's targets` },
     { key: "snap", kind: "weakness", label: "Part-time role", on: a.min < 60, score: under(a.min, 60), detail: () => `${f0(a.min)}% of snaps a game` },
   ];
+  // Cleared after an injury and missed the team's last game: first game back.
+  const bk = w.back.get(playerId);
+  const lastTeam = (w.teamGamesNow[p.teamId] ?? []).find((g) => g.current);
+  const missedLast = !!lastTeam && !w.playedIn.get(lastTeam.gi)?.has(playerId);
   rules.push(
+    { key: "hot", kind: "strength", label: "Heating up", on: form >= 0.3 && avg(l3.map(yds)) >= 40, score: form + 0.3, detail: formText },
+    { key: "form-", kind: "weakness", label: "Form dropping", on: form <= -0.3 && avg(before.map(yds)) >= 35, score: -form + 0.3, detail: formText },
+    { key: "back", kind: "weakness", label: "Back from injury", on: !!bk && missedLast, score: 2, detail: () => `Cleared${bk?.injury ? ` after a ${bk.injury.toLowerCase()} injury` : ""} and missed the last game. Snaps can be eased in on return` },
     { key: "steady", kind: "strength", label: "Steady", on: games.length >= 6 && a.fpts >= 10 && cv <= 0.3, score: under(cv, 0.3), detail: () => `His fantasy score moves about ${f1(sd(vals))} either side of his ${f1(a.fpts)} average` },
     { key: "boom", kind: "weakness", label: "Boom or bust", on: games.length >= 6 && a.fpts >= 6 && cv >= 0.6, score: over(cv, 0.6), detail: () => `His fantasy score swings about ${f1(sd(vals))} either side of his ${f1(a.fpts)} average` },
     { key: "slip", kind: "weakness", label: "Snaps slipping", on: a.min >= 40 && snap3 <= a.min - 12, score: (a.min - snap3) / a.min, detail: () => `${f0(snap3)}% of snaps over his last 3, ${f0(a.min)}% on the season` },
   );
-  const pick = (kind: Trait["kind"]) => rules.filter((r) => r.kind === kind && r.on).sort((x, y) => y.score - x.score).slice(0, 3)
+  const pick = (kind: Trait["kind"]) => rules.filter((r) => r.kind === kind && r.on).sort((x, y) => y.score - x.score).slice(0, 4)
     .map((r) => ({ key: r.key, label: r.label, kind: r.kind, detail: r.detail() }));
   return [...pick("strength"), ...pick("weakness")];
 }

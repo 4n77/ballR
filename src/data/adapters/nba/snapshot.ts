@@ -1091,15 +1091,16 @@ export async function getRankings(playerId: string): Promise<RankingRow[]> {
 }
 
 /**
- * Key strengths and weaknesses. Every label is a fixed threshold on this season's per-game box
- * scores, set per position group (guards, forwards, centres) so a big isn't judged as a guard.
- * Strongest signals first: at most three of each.
+ * Key strengths and weaknesses. Every label is a fixed threshold, or a rank in his position group
+ * (guards, forwards, centres), on this season's games, so a big isn't judged as a guard. "Elite" labels
+ * need the top tenth of the group. NBA labels also read his shot locations. Strongest first: at most four of each.
  */
 export async function getTraits(playerId: string): Promise<Trait[]> {
   const w = await world();
   const p = w.players[playerId];
   const games = (w.records[playerId] ?? []).filter((g) => g.season === "current" && !g.postseason && g.minutes > 0);
   if (!p || games.length < 8) return [];
+  const sd0 = w.league === "nba" ? await (await import("./shots")).getShotData().catch(() => null) : null;
   const pos = (["G", "F", "C"].includes(p.position[0]) ? p.position[0] : "G") as "G" | "F" | "C";
   const groupWord = { G: "guards", F: "forwards", C: "centres" }[pos];
   const by = <T,>(x: Record<"G" | "F" | "C", T>) => x[pos];
@@ -1125,10 +1126,9 @@ export async function getTraits(playerId: string): Promise<Trait[]> {
     const mine = a[key];
     return { rank: [...poolAvg.values()].filter((x) => x[key] > mine).length + 1, of: Math.max(poolAvg.size, 1) };
   };
-  const topOf = (key: string) => {
-    const r = rankIn(key);
-    return r.rank <= Math.ceil(r.of * 0.15) ? `, ${ordinalWord(r.rank)} among ${groupWord}` : "";
-  };
+  const top = (key: string, share: number) => { const r = rankIn(key); return poolAvg.size >= 20 && r.rank <= Math.ceil(r.of * share); };
+  const rankWord = (key: string) => { const r = rankIn(key); return `${ordinalWord(r.rank)} of ${r.of} ${groupWord}`; };
+  const topOf = (key: string) => (top(key, 0.15) ? `, ${rankWord(key)}` : "");
 
   // Production against top-10 teams (by win rate) versus everyone else.
   const winPct = (t: string) => { const s = w.standings[t]; return s && s[0] + s[1] ? s[0] / (s[0] + s[1]) : 0; };
@@ -1145,69 +1145,117 @@ export async function getTraits(playerId: string): Promise<Trait[]> {
   const cv = praAvg ? sd(praAll) / praAvg : 0;
   const min5 = avg(games.slice(0, 5).map((g) => g.minutes));
 
+  // Form: last five games against the rest of the season, with minutes held level so a role change isn't read as form.
+  const l5 = games.slice(0, 5), prior = games.slice(5);
+  const perMin = (list: typeof games) => { const m = list.reduce((x, g) => x + g.minutes, 0); return m ? list.reduce((x, g) => x + pra(g), 0) / m : 0; };
+  const formShift = n >= 12 && praAvg >= 12 && perMin(prior) ? perMin(l5) / perMin(prior) - 1 : 0;
+  const sum = (list: typeof games, k: string) => list.reduce((x, g) => x + (g.stats[k] ?? 0), 0);
+  const l5_3a = sum(l5, "fg3a"), l5_3 = pct(sum(l5, "fg3m"), l5_3a);
+
+  // Shot locations (NBA): restricted area, the rest of the paint, mid-range, corner and above-the-break threes.
+  const sh = sd0?.players[playerId];
+  const zone = (ix: number[]) => { const c = ix.reduce((x, i) => [x[0] + (sh?.z[i]?.[0] ?? 0), x[1] + (sh?.z[i]?.[1] ?? 0)], [0, 0]); return { m: c[0], a: c[1], pg: sh?.g ? c[1] / sh.g : 0, pct: pct(c[0], c[1]) }; };
+  const lgZone = (ix: number[]) => { const c = ix.reduce((x, i) => [x[0] + (sd0?.league.z[i]?.[0] ?? 0), x[1] + (sd0?.league.z[i]?.[1] ?? 0)], [0, 0]); return pct(c[0], c[1]); };
+  const rim = zone([0]), paint = zone([0, 1]), mid = zone([2, 3, 4]), corner = zone([5, 6]);
+  const lgRim = sd0 ? lgZone([0]) : 0, lgMid = sd0 ? lgZone([2, 3, 4]) : 0;
+  const type = (i: number) => (sh?.g ? (sh.t[i]?.[0] ?? 0) / sh.g : 0);
+  const lobs = type(2) + type(11); // dunks and alley-oops made a game
+  const astShare = sh && sh.ast[1] >= 40 ? Math.round((sh.ast[0] / sh.ast[1]) * 100) : null;
+  const paintPts = sh?.g ? (paint.m * 2) / sh.g : 0;
+
   type Rule = { key: string; label: string; kind: Trait["kind"]; on: boolean; score: number; detail: () => string };
   const over = (v: number, t: number) => (v - t) / t;
   const under = (v: number, t: number) => (t - v) / t;
+  const eliteShooter = a.fg3a >= 5 && fg3 >= 39;
+  const eliteReb = top("reb", 0.1) && a.reb >= by({ G: 5.5, F: 7.5, C: 10 });
   const rules: Rule[] = [
     // Strengths
-    { key: "flame", kind: "strength", label: "Flamethrower", on: a.fg3a >= 7 && fg3 >= 35, score: over(a.fg3a, 7) + 0.3,
+    { key: "elite3", kind: "strength", label: "Elite shooter", on: eliteShooter, score: over(fg3, 39) * 3 + over(a.fg3a, 5) + 0.6,
+      detail: () => `${f0(fg3)}% from three on ${f1(a.fg3a)} tries a game${topOf("fg3m")}` },
+    { key: "flame", kind: "strength", label: "Flamethrower", on: !eliteShooter && a.fg3a >= 8 && fg3 >= 36, score: over(a.fg3a, 8) + 0.3,
       detail: () => `${f1(a.fg3m)} threes a game on ${f1(a.fg3a)} tries (${f0(fg3)}%)${topOf("fg3m")}` },
-    { key: "sniper", kind: "strength", label: "Sharpshooter", on: a.fg3a >= 3.5 && fg3 >= 40 && a.fg3a < 7, score: over(fg3, 40) * 3,
+    { key: "sniper", kind: "strength", label: "Sharpshooter", on: !eliteShooter && a.fg3a >= 3 && a.fg3a < 5 && fg3 >= 41, score: over(fg3, 41) * 3,
       detail: () => `${f0(fg3)}% from three on ${f1(a.fg3a)} tries a game` },
-    { key: "scorer", kind: "strength", label: "Volume scorer", on: a.pts >= 24, score: over(a.pts, 24) + 0.4,
+    { key: "corner", kind: "strength", label: "Corner specialist", on: corner.pg >= 1.5 && corner.pct >= 43, score: over(corner.pct, 43) * 2,
+      detail: () => `${f0(corner.pct)}% on ${f1(corner.pg)} corner threes a game` },
+    { key: "scorer", kind: "strength", label: a.pts >= 28 ? "Elite scorer" : "Volume scorer", on: a.pts >= 24, score: over(a.pts, 24) + 0.4,
       detail: () => `${f1(a.pts)} points a game${topOf("pts")}` },
-    { key: "inside", kind: "strength", label: "Efficient inside", on: fg2a >= 6 && fg2 >= by({ G: 55, F: 57, C: 60 }), score: over(fg2, by({ G: 55, F: 57, C: 60 })) * 3,
+    { key: "beast", kind: "strength", label: "Paint beast", on: paint.pg >= by({ G: 7, F: 8, C: 9 }) && paint.pct >= by({ G: 56, F: 58, C: 62 }), score: over(paintPts, 10) + 0.5,
+      detail: () => `${f1(paintPts)} points in the paint a game, ${f0(paint.pct)}% on ${f1(paint.pg)} tries` },
+    { key: "rim", kind: "strength", label: "Elite finisher at the rim", on: rim.pg >= 3 && rim.a >= 40 && rim.pct >= lgRim + 7, score: over(rim.pct, lgRim + 7) * 3 + 0.2,
+      detail: () => `${f0(rim.pct)}% at the rim on ${f1(rim.pg)} tries a game, league ${f0(lgRim)}%` },
+    { key: "mid", kind: "strength", label: "Mid-range killer", on: mid.pg >= 2.5 && mid.a >= 30 && mid.pct >= 47, score: over(mid.pct, 47) * 3,
+      detail: () => `${f0(mid.pct)}% from mid-range on ${f1(mid.pg)} tries a game, league ${f0(lgMid)}%` },
+    { key: "lob", kind: "strength", label: "Lob threat", on: lobs >= 1.8, score: over(lobs, 1.8),
+      detail: () => `${f1(lobs)} dunks and alley-oops a game` },
+    { key: "self", kind: "strength", label: "Shot creator", on: astShare != null && a.fgm >= 7 && astShare <= 35, score: under(astShare ?? 100, 35) + 0.2,
+      detail: () => `Only ${astShare}% of his makes are assisted on ${f1(a.fgm)} makes a game` },
+    { key: "inside", kind: "strength", label: "Efficient inside", on: fg2a >= 6 && fg2 >= by({ G: 56, F: 58, C: 62 }) && !(paint.pg >= 7), score: over(fg2, by({ G: 56, F: 58, C: 62 })) * 3,
       detail: () => `${f0(fg2)}% on ${f1(fg2a)} twos a game` },
-    { key: "fta", kind: "strength", label: "Foul magnet", on: a.fta >= 6.5, score: over(a.fta, 6.5),
+    { key: "fta", kind: "strength", label: "Foul magnet", on: a.fta >= 7, score: over(a.fta, 7),
       detail: () => `${f1(a.fta)} free throws a game at ${f0(ft)}%` },
-    { key: "play", kind: "strength", label: "Playmaker", on: a.ast >= by({ G: 7, F: 5, C: 4.5 }), score: over(a.ast, by({ G: 7, F: 5, C: 4.5 })) + 0.2,
-      detail: () => `${f1(a.ast)} assists a game${topOf("ast")}` },
-    { key: "glass", kind: "strength", label: "Glass cleaner", on: a.reb >= by({ G: 6, F: 8, C: 10.5 }), score: over(a.reb, by({ G: 6, F: 8, C: 10.5 })) + 0.2,
-      detail: () => `${f1(a.reb)} rebounds a game${topOf("reb")}` },
-    { key: "oreb", kind: "strength", label: "Crashes the offensive glass", on: a.oreb >= by({ G: 1.5, F: 2.2, C: 3.2 }), score: over(a.oreb, by({ G: 1.5, F: 2.2, C: 3.2 })),
+    { key: "ftauto", kind: "strength", label: "Automatic at the line", on: a.fta >= 4 && ft >= 88, score: over(ft, 88) * 3,
+      detail: () => `${f0(ft)}% on ${f1(a.fta)} free throws a game` },
+    { key: "play", kind: "strength", label: top("ast", 0.1) && a.ast >= by({ G: 7, F: 5, C: 4.5 }) ? "Elite playmaker" : "Playmaker", on: a.ast >= by({ G: 7, F: 5, C: 4.5 }), score: over(a.ast, by({ G: 7, F: 5, C: 4.5 })) + 0.2,
+      detail: () => `${f1(a.ast)} assists a game, ${rankWord("ast")}` },
+    { key: "glass", kind: "strength", label: eliteReb ? "Elite rebounder" : "Glass cleaner", on: eliteReb || a.reb >= by({ G: 6, F: 8, C: 11 }), score: over(a.reb, by({ G: 6, F: 8, C: 11 })) + (eliteReb ? 0.5 : 0.1),
+      detail: () => `${f1(a.reb)} rebounds a game, ${rankWord("reb")}` },
+    { key: "oreb", kind: "strength", label: "Crashes the offensive glass", on: a.oreb >= by({ G: 1.5, F: 2.4, C: 3.4 }), score: over(a.oreb, by({ G: 1.5, F: 2.4, C: 3.4 })),
       detail: () => `${f1(a.oreb)} offensive rebounds a game${topOf("oreb")}` },
-    { key: "rim", kind: "strength", label: "Rim protector", on: a.blk >= by({ G: 0.8, F: 1.2, C: 1.8 }), score: over(a.blk, by({ G: 0.8, F: 1.2, C: 1.8 })),
+    { key: "blk", kind: "strength", label: "Rim protector", on: a.blk >= by({ G: 0.8, F: 1.3, C: 2 }), score: over(a.blk, by({ G: 0.8, F: 1.3, C: 2 })),
       detail: () => `${f1(a.blk)} blocks a game${topOf("blk")}` },
-    { key: "stl", kind: "strength", label: "Pickpocket", on: a.stl >= 1.5, score: over(a.stl, 1.5),
+    { key: "stl", kind: "strength", label: "Pickpocket", on: a.stl >= 1.6, score: over(a.stl, 1.6),
       detail: () => `${f1(a.stl)} steals a game${topOf("stl")}` },
     { key: "safe", kind: "strength", label: "Safe hands", on: a.ast >= 4 && a.tov > 0 && a.ast / a.tov >= 3.5, score: over(a.ast / Math.max(a.tov, 0.1), 3.5),
       detail: () => `${f1(a.ast / a.tov)} assists per turnover` },
-    { key: "work", kind: "strength", label: "Workhorse", on: a.min >= 34, score: over(a.min, 34),
+    { key: "work", kind: "strength", label: "Workhorse", on: a.min >= 35, score: over(a.min, 35),
       detail: () => `${f1(a.min)} minutes a game` },
+    { key: "hot", kind: "strength", label: "Heating up", on: formShift >= 0.18, score: formShift + 0.3,
+      detail: () => `${f1(avg(l5.map(pra)))} pts+reb+ast over his last 5, ${f1(avg(prior.map(pra)))} before, minutes held level` },
     { key: "big", kind: "strength", label: "Steps up v top teams", on: topShift >= 0.15, score: topShift,
       detail: () => `${f1(topAvg)} pts+reb+ast v top-10 teams (${vsTop.length} games), ${f1(restAvg)} v the rest` },
     { key: "steady", kind: "strength", label: "Steady", on: n >= 12 && praAvg >= 15 && cv <= 0.2, score: under(cv, 0.2),
       detail: () => `His pts+reb+ast moves about ${f1(sd(praAll))} either side of his ${f1(praAvg)} average` },
 
     // Weaknesses
-    { key: "cold3", kind: "weakness", label: "Cold from three", on: a.fg3a >= 3 && fg3 < 31, score: under(fg3, 31) * 3,
+    { key: "form-", kind: "weakness", label: "Form dropping", on: formShift <= -0.18, score: -formShift + 0.4,
+      detail: () => `${f1(avg(l5.map(pra)))} pts+reb+ast over his last 5, ${f1(avg(prior.map(pra)))} before, minutes held level` },
+    { key: "cold5", kind: "weakness", label: "Cold spell from three", on: !(a.fg3a >= 3 && fg3 < 32) && l5_3a >= 12 && l5_3 <= fg3 - 10, score: (fg3 - l5_3) / 20,
+      detail: () => `${f0(l5_3)}% from three over his last 5 (${sum(l5, "fg3m")}/${l5_3a}), ${f0(fg3)}% on the season` },
+    { key: "rim-", kind: "weakness", label: "Struggles at the rim", on: rim.pg >= 2.5 && rim.a >= 35 && rim.pct < lgRim - by({ G: 6, F: 5, C: 4 }), score: under(rim.pct, lgRim) * 3 + 0.3,
+      detail: () => `${f0(rim.pct)}% at the rim on ${f1(rim.pg)} tries a game, league ${f0(lgRim)}%` },
+    { key: "mid-", kind: "weakness", label: "Bricks the mid-range", on: mid.pg >= 2.5 && mid.a >= 30 && mid.pct < 37, score: under(mid.pct, 37) * 3,
+      detail: () => `${f0(mid.pct)}% from mid-range on ${f1(mid.pg)} tries a game, league ${f0(lgMid)}%` },
+    { key: "cold3", kind: "weakness", label: "Cold from three", on: a.fg3a >= 3 && fg3 < 32, score: under(fg3, 32) * 3,
       detail: () => `${f0(fg3)}% on ${f1(a.fg3a)} threes a game` },
     { key: "no3", kind: "weakness", label: "No outside shot", on: pos !== "C" && a.min >= 20 && a.fg3a < by({ G: 1.2, F: 0.8, C: 0 }), score: 0.4,
       detail: () => `${f1(a.fg3a)} three-point tries a game, rare for ${pos === "G" ? "a guard" : "a forward"}` },
-    { key: "inside-", kind: "weakness", label: "Struggles inside", on: fg2a >= 6 && fg2 < by({ G: 45, F: 47, C: 52 }), score: under(fg2, by({ G: 45, F: 47, C: 52 })) * 3,
+    { key: "inside-", kind: "weakness", label: "Struggles inside", on: fg2a >= 6 && fg2 < by({ G: 46, F: 48, C: 53 }) && !(rim.pg >= 2.5 && rim.pct < lgRim - 4), score: under(fg2, by({ G: 46, F: 48, C: 53 })) * 3,
       detail: () => `${f0(fg2)}% on ${f1(fg2a)} twos a game` },
-    { key: "ts", kind: "weakness", label: "Inefficient scorer", on: a.pts >= 15 && ts < 53, score: under(ts, 53) * 3,
+    { key: "ts", kind: "weakness", label: "Inefficient scorer", on: a.pts >= 14 && ts < 54, score: under(ts, 54) * 3,
       detail: () => `${f0(ts)}% true shooting on ${f1(a.pts)} points a game` },
+    { key: "setup", kind: "weakness", label: "Needs to be set up", on: astShare != null && a.fgm >= 4 && astShare >= 80 && pos !== "C", score: over(astShare ?? 0, 80),
+      detail: () => `${astShare}% of his makes are assisted: few shots of his own` },
     { key: "ft", kind: "weakness", label: "Free throw liability", on: a.fta >= 3 && ft < 70, score: under(ft, 70) * 2,
       detail: () => `${f0(ft)}% on ${f1(a.fta)} free throws a game` },
-    { key: "tov", kind: "weakness", label: "Turnover prone", on: a.tov >= 3.2 || (pos === "G" && a.tov >= 2 && a.ast / a.tov < 1.6), score: Math.max(over(a.tov, 3.2), pos === "G" && a.tov ? under(a.ast / a.tov, 1.6) : 0) + 0.2,
+    { key: "tov", kind: "weakness", label: "Turnover prone", on: a.tov >= 3 || (pos === "G" && a.tov >= 2 && a.ast / a.tov < 1.7), score: Math.max(over(a.tov, 3), pos === "G" && a.tov ? under(a.ast / a.tov, 1.7) : 0) + 0.2,
       detail: () => `${f1(a.tov)} turnovers a game, ${f1(a.ast / Math.max(a.tov, 0.1))} assists per turnover` },
-    { key: "pass", kind: "weakness", label: "Rarely creates", on: pos === "G" && a.min >= 25 && a.ast < 3, score: under(a.ast, 3),
+    { key: "pass", kind: "weakness", label: "Rarely creates", on: pos === "G" && a.min >= 25 && a.ast < 3.2, score: under(a.ast, 3.2),
       detail: () => `${f1(a.ast)} assists a game in ${f0(a.min)} minutes` },
-    { key: "reb-", kind: "weakness", label: "Soft on the glass", on: pos !== "G" && a.min >= 24 && a.reb < by({ G: 0, F: 4.5, C: 7 }), score: under(a.reb, by({ G: 1, F: 4.5, C: 7 })),
+    { key: "reb-", kind: "weakness", label: "Soft on the glass", on: pos !== "G" && a.min >= 22 && a.reb < by({ G: 0, F: 5, C: 7.5 }), score: under(a.reb, by({ G: 1, F: 5, C: 7.5 })),
       detail: () => `${f1(a.reb)} rebounds a game in ${f0(a.min)} minutes` },
-    { key: "fouls", kind: "weakness", label: "Foul trouble", on: a.pf >= by({ G: 3.2, F: 3.4, C: 3.7 }), score: over(a.pf, by({ G: 3.2, F: 3.4, C: 3.7 })),
+    { key: "fouls", kind: "weakness", label: "Foul trouble", on: a.pf >= by({ G: 3.1, F: 3.3, C: 3.6 }), score: over(a.pf, by({ G: 3.1, F: 3.3, C: 3.6 })),
       detail: () => `${f1(a.pf)} fouls a game in ${f0(a.min)} minutes` },
     { key: "low", kind: "weakness", label: "Low minutes", on: a.min < 22, score: under(a.min, 22) + 0.3,
       detail: () => `${f1(a.min)} minutes a game` },
-    { key: "slip", kind: "weakness", label: "Minutes slipping", on: a.min >= 20 && min5 <= a.min - 5, score: (a.min - min5) / a.min,
+    { key: "slip", kind: "weakness", label: "Minutes slipping", on: a.min >= 20 && min5 <= a.min - 4, score: (a.min - min5) / a.min + 0.2,
       detail: () => `${f1(min5)} minutes over his last 5, ${f1(a.min)} on the season` },
-    { key: "fade", kind: "weakness", label: "Fades v top teams", on: topShift <= -0.15, score: -topShift,
+    { key: "fade", kind: "weakness", label: "Fades v top teams", on: topShift <= -0.15 && vsTop.length >= 5, score: -topShift,
       detail: () => `${f1(topAvg)} pts+reb+ast v top-10 teams (${vsTop.length} games), ${f1(restAvg)} v the rest` },
-    { key: "streaky", kind: "weakness", label: "Boom or bust", on: n >= 12 && praAvg >= 12 && cv >= 0.45, score: over(cv, 0.45),
+    { key: "streaky", kind: "weakness", label: "Boom or bust", on: n >= 12 && praAvg >= 12 && cv >= 0.42, score: over(cv, 0.42),
       detail: () => `His pts+reb+ast swings about ${f1(sd(praAll))} either side of his ${f1(praAvg)} average` },
   ];
-  const pick = (kind: Trait["kind"]) => rules.filter((r) => r.kind === kind && r.on).sort((x, y) => y.score - x.score).slice(0, 3)
+  const pick = (kind: Trait["kind"]) => rules.filter((r) => r.kind === kind && r.on).sort((x, y) => y.score - x.score).slice(0, 4)
     .map((r) => ({ key: r.key, label: r.label, kind: r.kind, detail: r.detail() }));
   return [...pick("strength"), ...pick("weakness")];
 }

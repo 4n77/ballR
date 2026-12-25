@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useAdapter, useAsync } from "@/data/hooks";
 import { cn } from "@/lib/cn";
+import type { Trait } from "@/data/types";
 
 /**
  * Strength and weakness pills under the player's name. Each is a fixed threshold on this
@@ -9,8 +10,12 @@ import { cn } from "@/lib/cn";
 export function TraitPills({ playerId }: { playerId: string }) {
   const adapter = useAdapter();
   const traits = useAsync(() => (adapter.getTraits ? adapter.getTraits(playerId) : Promise.resolve([])), [playerId]);
+  return <TraitList list={traits.data ?? []} />;
+}
+
+/** The pills for a list worked out elsewhere (soccer and NHL build theirs from their own data). */
+export function TraitList({ list }: { list: Trait[] }) {
   const [open, setOpen] = useState<string | null>(null);
-  const list = traits.data ?? [];
   if (!list.length) return null;
   const shown = list.find((t) => t.key === open);
   return (
