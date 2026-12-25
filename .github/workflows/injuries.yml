@@ -1,6 +1,6 @@
 name: Injury report
-# Checks the NBA's official injury report every 20 minutes and republishes data/nba-injuries.json
-# and the season's injury history on gh-pages only when they have changed. The full site build also refreshes it.
+# Checks the NBA's official injury report and the NFL injury report every 20 minutes and republishes
+# data/nba-injuries.json, data/nfl-injuries.json and each season's injury history on gh-pages only when they have changed. The full site build also refreshes it.
 on:
   schedule:
     - cron: "*/20 * * * *"
@@ -29,12 +29,15 @@ jobs:
         run: node scripts/build-injuries.mjs site/data/nba.json site/data/nba-injuries.json site/data/nba-injury-history.json
         env:
           INJ_BACKFILL: 60
+      - name: Fetch the NFL injury report
+        run: node scripts/build-nfl-injuries.mjs site/data/nfl.json site/data/nfl-injuries.json site/data/nfl-injury-history.json
       - name: Publish if changed
         run: |
           cd site
-          if [ -z "$(git status --porcelain data/nba-injuries.json data/nba-injury-history.json)" ]; then echo "No change"; exit 0; fi
+          F="data/nba-injuries.json data/nba-injury-history.json data/nfl-injuries.json data/nfl-injury-history.json"
+          if [ -z "$(git status --porcelain $F)" ]; then echo "No change"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
-          git add data/nba-injuries.json data/nba-injury-history.json
-          git commit -q -m "Injury report $(node -p 'require("./data/nba-injuries.json").report')"
+          git add $F
+          git commit -q -m "Injury reports $(date -u +%FT%TZ)"
           git push origin HEAD:gh-pages
