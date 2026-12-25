@@ -61,24 +61,34 @@ export const STEP_PX = 9;
 const TEXT = { over: "text-pos", under: "text-neg", push: "text-ink-3" } as const;
 const DOT = { over: "bg-pos", under: "bg-neg", push: "bg-ink-3" } as const;
 
-/** Round up to a tidy axis maximum and pick a tick step. */
-function axis(top: number) {
-  const raw = Math.max(1, top) / 4;
+/** Round up to a tidy axis maximum and pick a tick step. A floor starts the axis above zero (e.g. darts averages). */
+function axis(top: number, floor = 0) {
+  const raw = Math.max(1, top - floor) / 4;
   const mag = 10 ** Math.floor(Math.log10(raw));
   const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) ?? raw;
+  const min = Math.floor(floor / step) * step;
   const max = Math.ceil(top / step) * step;
   const ticks: number[] = [];
-  for (let t = 0; t <= max + 1e-9; t += step) ticks.push(Math.round(t * 100) / 100);
-  return { max, ticks };
+  for (let t = min; t <= max + 1e-9; t += step) ticks.push(Math.round(t * 100) / 100);
+  return { max, min, ticks };
 }
+
+/** Font size so a label of this text fits a column: digits run about 0.62 em wide. */
+const fitSize = (text: string, col: number, size: number) => (size <= 0 ? 0 : Math.min(size, Math.floor((col - 2) / (text.length * 0.62))));
 
 /**
  * Bars (or a line) per game against a line you can drag. The line, bars and axis share one scale,
  * so the line sits exactly at its value. Green hit the side picked (over by default), red missed, grey landed on it.
  */
 export function BarChart({
-  bars, line, onLine, maxLine = Infinity, type = "bar", height = 200, avg, selected, onSelect, layers, compact, pick = "over", next, defAxis,
+  bars, line, onLine, maxLine = Infinity, type = "bar", height = 200, avg, selected, onSelect, layers, compact, pick = "over", next, defAxis, floor = 0, step = 0.5, reach,
 }: {
+  /** A value the axis must reach though no bar does, e.g. marks drawn in a layer. */
+  reach?: number;
+  /** Start the axis here instead of at zero, so close values (darts averages) can be told apart. */
+  floor?: number;
+  /** How far one drag step moves the line. */
+  step?: number;
   next?: NextBar;
   bars: ChartBar[]; // oldest first
   line: number;
@@ -90,8 +100,8 @@ export function BarChart({
   avg?: number;
   selected?: number | null;
   onSelect?: (i: number | null) => void;
-  /** Extra SVG layers drawn over the plot, in a 0..n by 0..100 viewBox. */
-  layers?: (max: number) => ReactNode;
+  /** Extra SVG layers drawn over the plot, in a 0..n by 0..100 viewBox, from the axis's min to max. */
+  layers?: (max: number, min: number) => ReactNode;
   /** A blue scale on the right for the defence line: labels at the bottom, middle and top. */
   defAxis?: [string, string, string];
   compact?: boolean;
@@ -102,8 +112,9 @@ export function BarChart({
   const tone = toneFor(pick);
   const n = bars.length;
   const [dragging, setDragging] = useState(false);
-  const { max, ticks } = axis(Math.max(Math.min(line, maxLine), avg ?? 0, ...bars.map((b) => Math.max(b.value, b.ghost ?? 0))) * 1.12 || 1);
-  const pct = (v: number) => Math.min(100, Math.max(0, (v / max) * 100));
+  const top = Math.max(Math.min(line, maxLine), avg ?? 0, reach ?? 0, ...bars.map((b) => Math.max(b.value, b.ghost ?? 0)));
+  const { max, min, ticks } = axis(floor > 0 ? top + (top - floor) * 0.12 : top * 1.12 || 1, floor);
+  const pct = (v: number) => Math.min(100, Math.max(0, ((v - min) / Math.max(1e-9, max - min)) * 100));
   const scroll = useRef<HTMLDivElement>(null);
   const plot = useRef<HTMLDivElement>(null);
   const hits = bars.filter((b) => (pick === "over" ? b.value > line : b.value < line)).length;
@@ -148,7 +159,7 @@ export function BarChart({
   // so it never jumps to the finger or races off the chart. The ceiling and floor still apply.
   const stepFrom = (start: { y: number; line: number }, clientY: number) => {
     const steps = Math.round((start.y - clientY) / STEP_PX);
-    onLine?.(Math.min(maxLine, Math.max(0.5, start.line + steps * 0.5)));
+    onLine?.(Math.min(maxLine, Math.max(0.5, start.line + steps * step)));
   };
 
   // The line moves only from its handle, so a stray touch on the chart can't shift it.
@@ -262,7 +273,7 @@ export function BarChart({
                             {valueSize > 0 && (
                               // Always just above the grey bar, one size and colour, on one line. The unit only fits wide columns.
                               <span className="absolute inset-x-0 text-center leading-none whitespace-nowrap text-ink-2"
-                                style={{ fontSize: ghostSize, bottom: `${Math.max((pct(b.ghost) / 100) * height + 3, inside || onGhost ? 0 : (h / 100) * height + valueSize + 6)}px` }}>
+                                style={{ fontSize: fitSize(String(b.ghost), col, ghostSize), bottom: `${Math.max((pct(b.ghost) / 100) * height + 3, inside || onGhost ? 0 : (h / 100) * height + valueSize + 6)}px` }}>
                                 <Num>{String(b.ghost)}</Num>{ghostUnit && b.ghostLabel ? <span className="text-[0.75em]"> {b.ghostLabel}</span> : ""}
                               </span>
                             )}
@@ -282,7 +293,7 @@ export function BarChart({
                         {valueSize > 0 && (
                           <span
                             className={cn("absolute inset-x-0 text-center leading-none whitespace-nowrap", inside || onGhost ? "text-[#0b0b0b]" : TEXT[s])}
-                            style={{ fontSize: valueSize, bottom: inside ? `calc(${h}% - ${valueSize + 5}px)` : `calc(${h}% + 3px)` }}
+                            style={{ fontSize: fitSize(formatLine(b.value), col, valueSize), bottom: inside ? `calc(${h}% - ${valueSize + 5}px)` : `calc(${h}% + 3px)` }}
                           >
                             <Num>{formatLine(b.value)}</Num>
                           </span>
@@ -328,7 +339,7 @@ export function BarChart({
 
               {layers && (
                 <svg className="pointer-events-none absolute inset-0 z-[6] h-full w-full overflow-visible" viewBox={`0 0 ${n} 100`} preserveAspectRatio="none" aria-hidden>
-                  {layers(max)}
+                  {layers(max, min)}
                 </svg>
               )}
             </div>

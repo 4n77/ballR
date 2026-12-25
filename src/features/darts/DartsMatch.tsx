@@ -142,9 +142,9 @@ function Overview({ w, f, m }: { w: DartsWorld; f: RawFixture; m: DModel }) {
   return (
     <div className="space-y-3 px-3">
       <section className={cn(PANEL, "p-3.5")}>
-        <h3 className="text-sm text-ink">Scoring board</h3>
-        <p className="mb-2 text-[11px] text-ink-3">Last 30 matches. Each ring is one part of the game, brighter when he does it more than the field.</p>
-        <ScoringBoard w={w} forms={m.forms} names={[shortOf(w, f.p[0]), shortOf(w, f.p[1])]} />
+        <h3 className="text-sm text-ink">Scouting board</h3>
+        <p className="mb-3 text-[11px] text-ink-3">Each ring of the board is one part of the game. Switch to a player to see where he ranks, or tap a ring.</p>
+        <ScoringBoard w={w} m={m} forms={m.forms} />
       </section>
       <section className={cn(PANEL, "p-3.5")}>
         <h3 className="mb-2 text-sm text-ink">Head to head on form</h3>
