@@ -10,17 +10,9 @@ jobs:
           python3 - <<'PY'
           import json
           d=json.load(open('i.json'))
-          print(list(d.keys()))
-          teams=d.get('injuries',[])
-          print('teams',len(teams))
-          t=teams[0]; print({k:(v if not isinstance(v,list) else len(v)) for k,v in t.items()})
-          inj=t['injuries'][0]
-          print(json.dumps(inj,indent=1)[:2500])
-          import collections
-          c=collections.Counter(); ty=collections.Counter()
-          n=0
-          for t in teams:
+          teams=d['injuries']
+          for t in teams[:3]:
             for i in t['injuries']:
-              n+=1; c[i.get('status')]+=1; ty[json.dumps(i.get('type'))[:80]]+=1
-          print(n, c.most_common()); print(ty.most_common(12))
+              if i['status'] in ('Out','Injured Reserve'):
+                x={k:v for k,v in i.items() if k!='athlete'}; print(json.dumps(x)[:900]); print('athlete keys', list(i['athlete'].keys())); print(json.dumps({k:v for k,v in i['athlete'].items() if k not in ('links','headshot')})[:600]); break
           PY
