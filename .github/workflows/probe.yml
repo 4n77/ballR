@@ -8,30 +8,36 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          B=https://sports.bzzoiro.com/darts/api/v2
-          H="Authorization: Token $K"
-          g(){ echo "=== $1"; curl -s -H "$H" "$B/$1" | head -c ${2:-3000}; echo; }
-          curl -s "https://sports.bzzoiro.com/api/v2/coverage/?sport=darts"; echo
-          g "matches/?limit=5" 4000
-          g "matches/live/" 2000
-          g "predictions/?limit=2" 3000
-          g "rankings/?limit=3" 1500
-          g "tournaments/?limit=5" 1500
-          ID=$(curl -s -H "$H" "$B/matches/?limit=1" | python3 -c 'import json,sys;print(json.load(sys.stdin)["results"][0]["id"])')
-          g "matches/$ID/" 5000
-          g "matches/$ID/odds/" 12000
-          g "matches/$ID/h2h/" 3000
-          g "matches/?status=finished&limit=3" 4000
-          FID=$(curl -s -H "$H" "$B/matches/?status=finished&limit=1" | python3 -c 'import json,sys;print(json.load(sys.stdin)["results"][0]["id"])')
-          g "matches/$FID/" 6000
-          g "matches/$FID/odds/" 3000
-          g "players/?search=littler" 1500
-          curl -s -H "$H" "$B/odds/" | head -c 300; echo
-          echo "=== schema paths"; curl -s "https://sports.bzzoiro.com/darts/api/schema/" | grep -oE '^  /[^:]+|"/darts/api/v2/[^"]+"' | sort -u | head -40
-          curl -s "https://sports.bzzoiro.com/darts/api/schema/?format=json" | python3 -c '
-          import json,sys
-          s=json.load(sys.stdin)
-          for k,v in s.get("components",{}).get("schemas",{}).items():
-            print(k, list(v.get("properties",{}).keys()))' | head -60
+          cat > p.py <<'PY'
+          import json, os, urllib.request, collections
+          B="https://sports.bzzoiro.com/darts/api/v2/"
+          def g(u):
+              r=urllib.request.Request(B+u, headers={"Authorization":"Token "+os.environ["K"]})
+              return json.load(urllib.request.urlopen(r, timeout=60))
+          up=g("matches/?limit=50")["results"]
+          for m in up[:16]:
+              o=g(f"matches/{m['id']}/odds/")
+              print(m["id"], m["player1"]["name"], "v", m["player2"]["name"], m["match_date"], "bo", m["best_of_sets"], m["best_of_legs"], "books", o["bookmakers_count"], o["source"])
+              for mk in o["markets"]:
+                  bk=mk["bookmakers"][0]
+                  print("   ", mk["market_kind"], mk["market_family"], mk["market_line"], mk["market_period"], mk["selections"], len(mk["bookmakers"]), {k:v["price"] for k,v in bk["prices"].items()})
+          fin=g("matches/?status=finished&limit=200")["results"]
+          n=0; c=collections.Counter()
+          for m in fin[:60]:
+              d=g(f"matches/{m['id']}/")
+              has=d["stats"]["player1"]["average"] is not None
+              c[(m["tournament"]["category"], has)]+=1
+              if m["sets_detail"]: n+=1
+          print("stats coverage last 60", c, "sets_detail", n)
+          print("cats", collections.Counter(m["tournament"]["category"] for m in fin))
+          lit=g("matches/?player=290&status=finished&limit=200")
+          print("littler finished", lit["count"], lit["results"][-1]["match_date"])
+          d=g(f"matches/{lit['results'][0]['id']}/"); print(json.dumps(d)[:2500])
+          h=g(f"matches/7238/h2h/"); print(json.dumps(h)[:800])
+          print(json.dumps(g("players/290/"))[:800])
+          print(g("players/?limit=1")["count"], g("matches/?status=finished&limit=1")["count"])
+          print(json.dumps(g("matches/?status=finished&date_from=2026-12-11&date_to=2026-12-12&limit=3")["results"][0])[:1200])
+          PY
+          python3 p.py
         env:
           K: ${{ secrets.BZZ_API_KEY }}
