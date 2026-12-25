@@ -1,4 +1,4 @@
-import type { GameWeather } from "@/lib/weather";
+import { SKY_FILTERS, skyKinds, type GameWeather, type SkyFilter } from "@/lib/weather";
 /*
  * Sport-agnostic stats engine: filter -> games -> metrics.
  * Adapters turn their source data into GameRecord lists; every hit rate, average and split in the
@@ -71,6 +71,8 @@ export interface GameFilter {
   band: Band | null;
   /** Minutes window in minutes or as % of his average (replaces `minutes` when set). */
   mins: MinRange | null;
+  /** NFL: games in this weather only (any of them). */
+  sky?: SkyFilter[];
 }
 
 export const EMPTY_FILTER: GameFilter = {
@@ -127,6 +129,7 @@ export function matches(g: GameRecord, f: GameFilter, ctx: FilterContext): boole
   if (f.venue && g.venue !== f.venue) return false;
   if (f.tip && (f.tip === "day") !== isDayGame(g)) return false;
   if (f.result && (f.result === "W") !== g.win) return false;
+  if (f.sky?.length) { const k = skyKinds(g.weather); if (!f.sky.some((x) => k.includes(x))) return false; }
   if (f.margin === "close" && Math.abs(g.margin) > 10) return false;
   if (f.margin === "blowout" && Math.abs(g.margin) < 15) return false;
   if (f.totalMin !== null && (g.total === null || g.total < f.totalMin)) return false;
@@ -199,6 +202,7 @@ export function activeChips(f: GameFilter, names: { team: (id: string) => string
   if (f.venue) chips.push({ key: "venue", label: `At ${names.venue?.(f.venue) ?? names.team(f.venue)}`, clear: { venue: null } });
   if (f.tip) chips.push({ key: "tip", label: f.tip === "day" ? "Day games" : "Night games", clear: { tip: null } });
   if (f.result) chips.push({ key: "result", label: f.result === "W" ? "Wins" : "Losses", clear: { result: null } });
+  if (f.sky?.length) chips.push({ key: "sky", label: f.sky.map((k) => SKY_FILTERS.find((x) => x.key === k)?.label ?? k).join(", "), clear: { sky: [] } });
   if (f.margin) chips.push({ key: "margin", label: f.margin === "close" ? "Within 10" : "Blowouts 15+", clear: { margin: null } });
   if (f.totalMin !== null) chips.push({ key: "tmin", label: `Total ${f.totalMin}+`, clear: { totalMin: null } });
   if (f.totalMax !== null) chips.push({ key: "tmax", label: `Total under ${f.totalMax}`, clear: { totalMax: null } });

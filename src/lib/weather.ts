@@ -35,6 +35,37 @@ export function weatherKinds(w: GameWeather | undefined): WeatherKind[] {
   return out;
 }
 
+/** How wet a game was, kick-off to full time. Heavy is 4 mm or more over the game, about 1 mm an hour. Snow wins over rain. */
+export type Sky = "clear" | "light" | "heavy" | "snow";
+export const HEAVY_MM = 4;
+export function skyOf(w: GameWeather | undefined): Sky | null {
+  if (!exposed(w)) return null;
+  if (isSnow(w!.code)) return "snow";
+  if (w!.rain >= HEAVY_MM) return "heavy";
+  if (w!.rain >= 0.5) return "light";
+  return "clear";
+}
+
+/** The chart's weather filter: the sky, plus windy and freezing, or indoors. */
+export type SkyFilter = Sky | "wind" | "cold" | "indoors";
+export const SKY_FILTERS: { key: SkyFilter; label: string }[] = [
+  { key: "clear", label: "☀️ Clear" },
+  { key: "light", label: "🌦️ Light rain" },
+  { key: "heavy", label: "⛈️ Heavy rain" },
+  { key: "snow", label: "❄️ Snow" },
+  { key: "wind", label: "💨 Windy" },
+  { key: "cold", label: "🥶 Freezing" },
+  { key: "indoors", label: "Indoors" },
+];
+export function skyKinds(w: GameWeather | undefined): SkyFilter[] {
+  if (!w) return [];
+  if (!exposed(w)) return ["indoors"];
+  const out: SkyFilter[] = [skyOf(w)!];
+  if (w.wind >= 25 || w.gust >= 45) out.push("wind");
+  if (w.temp <= 0) out.push("cold");
+  return out;
+}
+
 /** One warning for the game, worst first, or null when the weather won't matter. */
 export function weatherWarning(w: GameWeather | undefined): { icon: string; short: string; text: string } | null {
   if (!exposed(w)) return null;

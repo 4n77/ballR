@@ -4,7 +4,7 @@ import { TeamLogo } from "@/components/media";
 import { cn } from "@/lib/cn";
 import { formatLine, shortDate } from "@/lib/format";
 import { useTimeZone } from "@/store/settings";
-import { exposed, weatherKinds, weatherLine, weatherWarning, type GameWeather } from "@/lib/weather";
+import { HEAVY_MM, exposed, skyOf, weatherKinds, weatherLine, weatherWarning, type GameWeather, type Sky } from "@/lib/weather";
 import type { GameRecord } from "@/stats/engine";
 import { useView } from "../view";
 
@@ -30,22 +30,12 @@ const SPLITS: [Split, Split][] = [
   ],
 ];
 
-/** How wet a game was, kick-off to full time. Heavy is 4 mm or more over the game, about 1 mm an hour. Snow wins over rain. */
-type Sky = "clear" | "light" | "heavy" | "snow";
-const HEAVY_MM = 4;
 const SKY: { key: Sky; icon: string; label: string; hint: string }[] = [
   { key: "clear", icon: "☀️", label: "Clear", hint: "Dry, outdoors" },
   { key: "light", icon: "🌦️", label: "Light rain", hint: `0.5 to ${HEAVY_MM} mm` },
   { key: "heavy", icon: "⛈️", label: "Heavy rain", hint: `${HEAVY_MM} mm or more` },
   { key: "snow", icon: "❄️", label: "Snow", hint: "Any snow" },
 ];
-function skyOf(w: GameWeather | undefined): Sky | null {
-  if (!exposed(w)) return null;
-  if (weatherKinds(w).includes("snow")) return "snow";
-  if (w!.rain >= HEAVY_MM) return "heavy";
-  if (w!.rain >= 0.5) return "light";
-  return "clear";
-}
 
 /** The game's forecast, then how he has gone in each kind of weather at this line, then his wet and wild games. */
 export function WeatherSection() {

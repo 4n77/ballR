@@ -1,13 +1,14 @@
 import { leagueTeams, r30 } from "@/components/ui";
 import type { ReactNode } from "react";
 import { useMemo, useRef, useState } from "react";
-import { ChevronDown, BarChart3, BedDouble, MapPin, Swords, Timer, Trophy, Bookmark, BookmarkCheck, Layers, LineChart, Minus, Plus, RotateCcw, Shield, SlidersHorizontal, Sigma, X } from "lucide-react";
+import { ChevronDown, BarChart3, BedDouble, CloudSun, MapPin, Swords, Timer, Trophy, Bookmark, BookmarkCheck, Layers, LineChart, Minus, Plus, RotateCcw, Shield, SlidersHorizontal, Sigma, X } from "lucide-react";
 import { GradeBadge, Num, PANEL, Segmented } from "@/components/ui";
 import { useAdapter, useAsync } from "@/data/hooks";
 import { ordinal } from "@/lib/format";
 import { TeamLogo } from "@/components/media";
 import { Sheet } from "@/components/Sheet";
 import { cn } from "@/lib/cn";
+import { SKY_FILTERS, skyKinds } from "@/lib/weather";
 import { formatLine, shortDate, signed } from "@/lib/format";
 import { useTimeZone } from "@/store/settings";
 import { useChartPrefs, type ChartType, type Overlay } from "@/store/player";
@@ -57,7 +58,7 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
   // One-tap filters for where, when and how rested; the sheet has the rest.
   const tonight = v.data.game.homeId;
   // Active filters the buttons don't already show.
-  const listed = chips.filter((c) => !["loc", "tip", "opps", "band", "mins", "rest", "result", "margin", "role"].includes(c.key) && !(c.key === "venue" && filter.venue === tonight));
+  const listed = chips.filter((c) => !["loc", "tip", "opps", "band", "mins", "rest", "result", "margin", "role", "sky"].includes(c.key) && !(c.key === "venue" && filter.venue === tonight));
   const tonightOpp = v.data.game.homeId === v.data.player.teamId ? v.data.game.awayId : v.data.game.homeId;
   const oppTeams: OppTeam[] = Object.values(v.teams).filter((t) => t.id !== v.data.player.teamId).map((t) => ({ id: t.id, abbr: t.abbr, name: t.name, logo: <TeamLogo team={t} size={16} />, dvp: v.oppRank(t.id) }));
   // NFL: snaps played as well as snap share.
@@ -267,6 +268,13 @@ export function HeroChart({ onOpenFilters, aside }: { onOpenFilters: () => void;
               { key: "n", label: ui.night, on: filter.tip === "night", toggle: () => v.patch({ tip: filter.tip === "night" ? null : "night" }) },
             ] },
           ]} />
+          {v.sport === "nfl" && (
+            <ChoiceButton icon={<CloudSun size={15} />} label="Weather" empty="Any" onClear={() => v.patch({ sky: [] })} groups={[{ title: "On the day", options: SKY_FILTERS.map((o) => {
+              const sky = filter.sky ?? [];
+              const n = v.data.games.filter((g) => skyKinds(g.weather).includes(o.key)).length;
+              return { key: o.key, label: `${o.label} · ${n}`, on: sky.includes(o.key), toggle: () => v.patch({ sky: sky.includes(o.key) ? sky.filter((x) => x !== o.key) : [...sky, o.key] }) };
+            }) }]} />
+          )}
           <ChoiceButton icon={<BedDouble size={15} />} label="Rest" empty="Any" onClear={() => v.patch({ rest: [] })} groups={[{ title: v.sport === "nfl" ? "Week" : "Days off before", options: (ui.rest.map((r) => [r.key, r.label]) as [RestKey, string][]).map(([k, l]) => ({
             key: k, label: l, on: filter.rest.includes(k), toggle: () => v.patch({ rest: filter.rest.includes(k) ? filter.rest.filter((x) => x !== k) : [...filter.rest, k] }),
           })) }]} />
