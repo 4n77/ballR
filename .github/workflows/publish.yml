@@ -59,6 +59,7 @@ jobs:
           git archive FETCH_HEAD data/soccer-shots | tar -x -C public 2>/dev/null || true
           git show FETCH_HEAD:data/nhl.json > public/data/nhl.json || rm -f public/data/nhl.json
           git show FETCH_HEAD:data/nfl.json > public/data/nfl.json || rm -f public/data/nfl.json
+          git show FETCH_HEAD:data/darts.json > public/data/darts.json || rm -f public/data/darts.json
           git show FETCH_HEAD:data/nhl-shots.json > public/data/nhl-shots.json || rm -f public/data/nhl-shots.json
           git show FETCH_HEAD:data/racing.json > public/data/racing.json || rm -f public/data/racing.json
           node scripts/build-injuries.mjs
