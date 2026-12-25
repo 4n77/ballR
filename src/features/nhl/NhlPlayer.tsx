@@ -3,8 +3,6 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { Empty, IconButton, Skeleton } from "@/components/ui";
 import { cn } from "@/lib/cn";
-import { nhlTraits } from "@/data/nhl/traits";
-import { TraitList } from "@/features/player/Traits";
 import { useSide } from "@/store/side";
 import { NHL_STATS } from "@/data/nhl/model";
 import { over } from "@/data/soccer/math";
@@ -38,7 +36,6 @@ function Page({ w, pid }: { w: NhlWorld; pid: number }) {
   const player = w.players.get(pid);
   const goalie = player?.pos === "G" || w.goalieGames.has(pid);
   const all = useMemo(() => playerGames(w, pid), [w, pid]);
-  const traits = useMemo(() => nhlTraits(w, pid), [w, pid]);
   const team = player?.team ?? all[0]?.team ?? null;
   const pos = goalie ? "G" : posKey(player?.pos ?? "C");
   const stats = NHL_STATS.filter((s) => (goalie ? s.goalie : !s.goalie && (s.key !== "fow" || pos === "C")));
@@ -113,7 +110,6 @@ function Page({ w, pid }: { w: NhlWorld; pid: number }) {
             {player?.inj && <p className={cn("mt-1 text-xs", isOut(player.inj) ? "text-neg" : "text-yellow")} title={player.inj[1]}>{injLabel(player.inj)}</p>}
           </div>
         </header>
-        <TraitList list={traits} />
         <div className="no-scrollbar flex gap-1.5 overflow-x-auto px-3 pb-3">
           {stats.map((s) => (
             <button key={s.key} onClick={() => setStat(s.key)}

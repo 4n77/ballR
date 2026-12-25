@@ -18,7 +18,6 @@ import { EMPTY_FILTER, applyFilter, modelLine, type GameFilter, clampLine } from
 import { priceAt } from "@/data/pricing";
 import { useSide } from "@/store/side";
 import { HeroChart } from "./HeroChart";
-import { TraitPills } from "./Traits";
 import { FilterSheet } from "./FilterSheet";
 import { ViewContext, type PlayerView } from "./view";
 import { MatchupSection } from "./sections/Matchup";
@@ -268,7 +267,6 @@ function Report({ data }: { data: PlayerDetail }) {
             <WeatherNote weather={game.weather} className="mt-0.5" />
           </div>
         </header>
-        <TraitPills playerId={player.id} />
 
         {/* Market switcher: every market, with tonight's line where the model has one. */}
         <div className="flex items-center gap-1.5 pb-1">

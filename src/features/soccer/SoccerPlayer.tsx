@@ -3,8 +3,6 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { Empty, IconButton, Skeleton } from "@/components/ui";
 import { cn } from "@/lib/cn";
-import { soccerTraits } from "@/data/soccer/traits";
-import { TraitList } from "@/features/player/Traits";
 import { useSide } from "@/store/side";
 import { PLAYER_STATS } from "@/data/soccer/markets";
 import { over } from "@/data/soccer/math";
@@ -46,7 +44,6 @@ export function SoccerPlayerView({ w, pid, fixture }: { w: SoccerWorld; pid: num
   const { side, setSide } = useSide();
   const player = w.players.get(pid);
   const all = useMemo(() => playerGames(w, pid), [w, pid]);
-  const traits = useMemo(() => soccerTraits(w, pid), [w, pid]);
   const team = all[0]?.team ?? player?.team ?? null;
   const pos = (["G", "D", "M", "F"].includes(player?.pos ?? "") ? player!.pos : "M") as Pos;
   const stats: StatDef[] = PLAYER_STATS
@@ -164,7 +161,6 @@ export function SoccerPlayerView({ w, pid, fixture }: { w: SoccerWorld; pid: num
             {player?.inj && <p className="mt-1 text-xs text-neg">{label(player.inj)}</p>}
           </div>
         </header>
-        <TraitList list={traits} />
 
         <div className="no-scrollbar flex gap-1.5 overflow-x-auto px-3 pb-3">
           {stats.map((s) => (
