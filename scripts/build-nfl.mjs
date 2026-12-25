@@ -13,7 +13,7 @@
 //   injuries gsis id -> [status, injury, practice status, week], the latest week's report
 //   injWeeks week -> gsis id -> [status, injury], every week this season
 //   weather  game id -> [temp C, rain mm over the game, top rain chance %, top wind km/h, top gust km/h, worst WMO code]
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 
 const REL = "https://github.com/nflverse/nflverse-data/releases/download";
@@ -261,40 +261,77 @@ const NEUTRAL = [
   ["corinthians", [-23.5453, -46.4742]], ["neo qu", [-23.5453, -46.4742]], ["bernab", [40.4531, -3.6883]], ["croke", [53.3607, -6.2512]],
   ["melbourne", [-37.82, 144.9834]], ["mcg", [-37.82, 144.9834]], ["maracan", [-22.9122, -43.2302]],
 ];
-const H = 3600;
-const soon = games.filter((g) => g[7] == null && g[4] > now / 1000 - 4 * H && g[4] < now / 1000 + 10 * 24 * H && g[13] !== "dome");
-const byPlace = new Map();
-for (const g of soon) {
+const H = 3600, DAY = 24 * H;
+const nowS = Math.floor(now / 1000);
+const placeOf = (g) => {
   const name = (g[17] ?? "").toLowerCase();
-  const at = NEUTRAL.find(([k]) => name.includes(k))?.[1] ?? STADIUM[g[5]];
-  if (!at) continue;
-  const k = at.join(",");
-  if (!byPlace.has(k)) byPlace.set(k, { at, list: [] });
+  return NEUTRAL.find(([k]) => name.includes(k))?.[1] ?? STADIUM[g[5]];
+};
+const indoor = (g) => g[13] === "dome" || g[13] === "closed";
+/** [temp C at kick-off, rain mm over the game, top rain chance % (null for past games), top wind km/h, top gust km/h, worst code] */
+function summarise(h, ts, g) {
+  const ks = ts.map((t, i) => [t, i]).filter(([t]) => t >= g[4] - H + 1 && t < g[4] + 3 * H).map(([, i]) => i);
+  if (!ks.length || h.temperature_2m[ks[0]] == null) return null;
+  const pick = (a) => ks.map((i) => a?.[i] ?? 0);
+  const rain = pick(h.precipitation).reduce((x, y) => x + y, 0);
+  return [Math.round(h.temperature_2m[ks[0]]), Math.round(rain * 10) / 10, h.precipitation_probability ? Math.max(...pick(h.precipitation_probability)) : null,
+    Math.round(Math.max(...pick(h.wind_speed_10m))), Math.round(Math.max(...pick(h.wind_gusts_10m))), Math.max(...pick(h.weather_code))];
+}
+async function hourly(host, params) {
+  const q = new URLSearchParams({ hourly: "temperature_2m,precipitation,wind_speed_10m,wind_gusts_10m,weather_code" + (host.startsWith("api") ? ",precipitation_probability" : ""), timezone: "UTC", ...params });
+  for (let i = 0; i < 3; i++) {
+    try {
+      const r = await fetch(`https://${host}/v1/${host.startsWith("api") ? "forecast" : "archive"}?${q}`).then((x) => x.json());
+      if (r.hourly) return { h: r.hourly, ts: r.hourly.time.map((t) => Date.parse(`${t}Z`) / 1000) };
+      console.log("weather", host, r.reason ?? "no data");
+    } catch (e) {
+      console.log("weather", host, e.message);
+    }
+    await new Promise((res) => setTimeout(res, 2000 * (i + 1)));
+  }
+  return null;
+}
+
+// Played games keep their weather in a cache between runs, so each is fetched once: the archive for games
+// over a week old, the forecast model's recent past for the rest.
+const CACHE = ".cache/nfl";
+mkdirSync(CACHE, { recursive: true });
+const pastFile = `${CACHE}/weather-past.json`;
+const past = existsSync(pastFile) ? JSON.parse(readFileSync(pastFile, "utf8")) : {};
+const weather = {};
+const want = games.filter((g) => !indoor(g) && placeOf(g) && (g[7] != null ? !past[g[0]] && g[4] < nowS - 4 * H : g[4] > nowS - 4 * H && g[4] < nowS + 10 * DAY));
+const byPlace = new Map();
+for (const g of want) {
+  const k = placeOf(g).join(",");
+  if (!byPlace.has(k)) byPlace.set(k, { at: placeOf(g), list: [] });
   byPlace.get(k).list.push(g);
 }
-const weather = {};
+const ymdOf = (t) => new Date(t * 1000).toISOString().slice(0, 10);
+let calls = 0;
 for (const { at, list } of byPlace.values()) {
-  try {
-    const q = new URLSearchParams({ latitude: at[0], longitude: at[1], hourly: "temperature_2m,precipitation,precipitation_probability,wind_speed_10m,wind_gusts_10m,weather_code", forecast_days: "11", timezone: "UTC" });
-    const r = await fetch(`https://api.open-meteo.com/v1/forecast?${q}`).then((x) => x.json());
-    const h = r.hourly;
-    if (!h) continue;
-    const ts = h.time.map((t) => Date.parse(`${t}Z`) / 1000);
-    for (const g of list) {
-      // The hour of kick-off through the next three: a game runs about three and a quarter hours.
-      const ks = ts.map((t, i) => [t, i]).filter(([t]) => t >= g[4] - H + 1 && t < g[4] + 3 * H).map(([, i]) => i);
-      if (!ks.length) continue;
-      const pick = (a) => ks.map((i) => a[i] ?? 0);
-      const rain = pick(h.precipitation).reduce((x, y) => x + y, 0);
-      // [temp C at kick-off, rain mm over the game, top chance of rain %, top wind km/h, top gust km/h, worst weather code]
-      weather[g[0]] = [Math.round(h.temperature_2m[ks[0]]), Math.round(rain * 10) / 10, Math.max(...pick(h.precipitation_probability)),
-        Math.round(Math.max(...pick(h.wind_speed_10m))), Math.round(Math.max(...pick(h.wind_gusts_10m))), Math.max(...pick(h.weather_code))];
+  const loc = { latitude: String(at[0]), longitude: String(at[1]) };
+  const old = list.filter((g) => g[7] != null && g[4] < nowS - 7 * DAY);
+  const recent = list.filter((g) => !old.includes(g));
+  if (old.length) {
+    const lo = Math.min(...old.map((g) => g[4])), hi = Math.max(...old.map((g) => g[4]));
+    const r = await hourly("archive-api.open-meteo.com", { ...loc, start_date: ymdOf(lo - DAY), end_date: ymdOf(hi + DAY) });
+    calls++;
+    if (r) for (const g of old) { const x = summarise(r.h, r.ts, g); if (x) past[g[0]] = x; }
+  }
+  if (recent.length) {
+    const r = await hourly("api.open-meteo.com", { ...loc, past_days: "8", forecast_days: "11" });
+    calls++;
+    if (r) for (const g of recent) {
+      const x = summarise(r.h, r.ts, g);
+      if (!x) continue;
+      if (g[7] != null) past[g[0]] = x;
+      else weather[g[0]] = x;
     }
-  } catch (e) {
-    console.log("weather failed", at.join(","), e.message);
   }
 }
-console.log("weather", Object.keys(weather).length, "of", soon.length, "upcoming outdoor or retractable games");
+writeFileSync(pastFile, JSON.stringify(past));
+for (const g of games) if (g[7] != null && past[g[0]]) weather[g[0]] = past[g[0]];
+console.log("weather", calls, "calls:", Object.keys(weather).length, "games,", games.filter((g) => g[7] == null && weather[g[0]]).length, "upcoming");
 
 const out = { v: 1, generatedAt: new Date().toISOString(), source: "nflverse", season: SEASON, teams, players, games, rowKeys: KEYS, rows, injuries: inj, injWeeks, targets, carries, periods, weather };
 mkdirSync("public/data", { recursive: true });

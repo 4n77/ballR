@@ -1,3 +1,4 @@
+import type { GameWeather } from "@/lib/weather";
 /*
  * Sport-agnostic stats engine: filter -> games -> metrics.
  * Adapters turn their source data into GameRecord lists; every hit rate, average and split in the
@@ -27,6 +28,8 @@ export interface GameRecord {
   spread: number | null; // this team's line, negative when favoured
   stats: StatLine;
   withIds: string[]; // teammates who played
+  /** NFL: the weather on the day, kick-off to full time. */
+  weather?: GameWeather;
 }
 
 import { avgOf, bandLabel, inBand, minsOk, type Band, type MinRange } from "./bands";

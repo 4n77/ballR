@@ -22,8 +22,20 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Restore cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/nfl
+          key: nfl-${{ github.run_id }}
+          restore-keys: nfl-
       - name: Fetch NFL data
         run: node scripts/build-nfl.mjs
+      - name: Save cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/nfl
+          key: nfl-${{ github.run_id }}
       - name: Publish
         run: |
           [ -f public/data/nfl.json ] || { echo "Nothing built"; exit 0; }

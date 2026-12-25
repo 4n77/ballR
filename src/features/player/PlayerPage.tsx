@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { WeatherNote } from "@/components/WeatherChip";
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Columns2, GitCompareArrows, HeartPulse, ListOrdered, Percent, Shield, Star, Swords, Target, Trophy, Users } from "lucide-react";
+import { ArrowLeft, Columns2, GitCompareArrows, HeartPulse, ListOrdered, Percent, Shield, Star, Swords, Target, Trophy, Users, CloudSun } from "lucide-react";
 import { ThemeToggle } from "@/layout/AppShell";
 import { Card, Empty, IconButton, InjuryTag, Num, Skeleton } from "@/components/ui";
 import { ModelCells, chanceTone, type ModelCell } from "@/features/common/ModelCells";
@@ -38,6 +38,7 @@ import { GameLogSection } from "./sections/GameLog";
 import { TeammatesSection } from "./sections/Teammates";
 import { AveragesCarousel } from "./AveragesCarousel";
 import { sportUi } from "@/data/sportUi";
+import { WeatherSection } from "./sections/Weather";
 import { POS_MARKETS } from "@/data/adapters/nfl/markets";
 import type { MarketDef, PlayerDetail, Prop } from "@/data/types";
 
@@ -53,6 +54,7 @@ const TABS = [
   { value: "injuries", label: "Injuries", short: "Injury", icon: <HeartPulse size={ICON} /> },
   { value: "odds", label: "Odds", icon: <Percent size={ICON} /> },
   { value: "rankings", label: "Rankings", short: "Ranks", icon: <Trophy size={ICON} /> },
+  { value: "weather", label: "Weather", icon: <CloudSun size={ICON} /> },
 ];
 
 /** Old links (/player/:id) move to /nba/player/:slug with the same query. */
@@ -127,7 +129,7 @@ function Report({ data }: { data: PlayerDetail }) {
   const home = game.homeId === team.id;
 
   // URL state: tab, market and line.
-  const tabs = useMemo(() => TABS.filter((t) => !sportUi(adapter.sport).hiddenTabs.includes(t.value)), [adapter.sport]);
+  const tabs = useMemo(() => TABS.filter((t) => !sportUi(adapter.sport).hiddenTabs.includes(t.value) && (t.value !== "weather" || adapter.sport === "nfl")), [adapter.sport]);
   const tab = tabs.some((t) => t.value === params.get("tab")) ? params.get("tab")! : "matchup";
   const propsByMarket = useMemo(() => Object.fromEntries(data.props.map((p) => [p.marketId, p])), [data.props]);
   const marketId = byId[params.get("market") ?? ""] ? params.get("market")! : data.props[0]?.marketId ?? (adapter.sport === "nfl" ? POS_MARKETS[player.position]?.[0] : undefined) ?? adapter.markets[0].id;
@@ -329,6 +331,7 @@ function Report({ data }: { data: PlayerDetail }) {
               {t.value === "injuries" && <InjuriesSection data={data} />}
               {t.value === "odds" && <OddsSection data={data} prop={prop} market={market} />}
               {t.value === "rankings" && <RankingsSection data={data} />}
+              {t.value === "weather" && <WeatherSection />}
             </div>
           ))}
         </div>

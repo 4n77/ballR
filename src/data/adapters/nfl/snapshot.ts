@@ -32,7 +32,7 @@ interface Raw {
   /** Per game index and player: [Q1 rec, rec yds, rush yds, pass yds, then the same for the first half]. */
   periods?: Record<string, Record<string, number[]>>;
   /** game id -> [temp C, rain mm, top rain chance %, top wind km/h, top gust km/h, worst WMO code] */
-  weather?: Record<string, [number, number, number, number, number, number]>;
+  weather?: Record<string, [number, number, number | null, number, number, number]>;
   v: number;
   generatedAt: string;
   source: string;
@@ -107,10 +107,11 @@ const INACTIVE = new Set(["RES", "INA", "CUT", "RET", "DEV", "EXE", "TRC", "TRT"
 
 /** Fixed domes are indoors whatever the forecast; a blank roof on an upcoming game is a retractable one. */
 function gameWeather(raw: Raw, g: Raw["games"][number]): GameWeather | undefined {
-  const roof: GameWeather["roof"] = g[13] === "dome" || g[13] === "closed" ? "dome" : g[13] === "outdoors" ? "open" : "retractable";
+  // Played games say how the roof was: "closed" or "open" for a retractable one on the day.
+  const roof: GameWeather["roof"] = g[13] === "dome" || g[13] === "closed" ? "dome" : g[13] === "outdoors" || g[13] === "open" ? "open" : "retractable";
   const x = raw.weather?.[g[0]];
   if (!x) return roof === "dome" ? { temp: 0, rain: 0, chance: 0, wind: 0, gust: 0, code: 0, roof } : undefined;
-  return { temp: x[0], rain: x[1], chance: x[2], wind: x[3], gust: x[4], code: x[5], roof };
+  return { temp: x[0], rain: x[1], chance: x[2] ?? (x[1] >= 0.5 ? 100 : 0), wind: x[3], gust: x[4], code: x[5], roof };
 }
 
 function build(raw: Raw): World {
@@ -185,7 +186,7 @@ function build(raw: Raw): World {
         teamId: row.team, opp: tg.opp, home: tg.home, win: tg.ts_ > tg.os, margin: tg.ts_ - tg.os,
         teamScore: tg.ts_, oppScore: tg.os, minutes: Math.round(row.stats.min), starter: row.starter, rest: tg.rest,
         venue: tg.home ? row.team : tg.opp, tipHour: Number(etHour.format(new Date(tg.ts * 1000))) % 24,
-        total: tg.total, spread: tg.spread, stats: row.stats,
+        total: tg.total, spread: tg.spread, stats: row.stats, weather: gameWeather(raw, raw.games[gi]),
         withIds: rows.filter((x) => x.team === row.team && x.pid !== row.pid).map((x) => x.pid),
       });
     }
