@@ -215,6 +215,8 @@ export interface Slate {
   teams: Record<string, Team>;
   players: Record<string, Player>;
   props: Prop[];
+  /** Player-page-only props (quarters and halves), kept off the board. */
+  cardProps?: Prop[];
   generatedAt: string;
   source: string;
   season: string;

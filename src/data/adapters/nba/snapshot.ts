@@ -480,7 +480,8 @@ function buildProps(w: World): Prop[] {
             line, vals, yes, projection: yes ? undefined : projection, mins: mlog.map((g) => g.stats.min ?? 0),
             oppRank, nTeams, oppRankL10: dvpRank(w, opp, pl.position, m.primaryStat, "l10"), h2h: h2hVals,
             oppAbbr: w.teams[opp]?.abbr, posName: (POSITION_GROUPS.find((x) => x.key === pl.position)?.label ?? "his position").toLowerCase(),
-            statName: m.short, allowed: allowedNow, vsLeague: vsLg,
+            // Period bets: the defence numbers are full-game, so the reason gives the rank rather than a count.
+            statName: m.short, allowed: m.parent ? undefined : allowedNow, vsLeague: vsLg,
           };
           const grades = { over: gradeProp({ ...gIn, side: "over", pSide: probs.over }), under: gradeProp({ ...gIn, side: "under", pSide: probs.under }) };
           props.push({
@@ -542,7 +543,7 @@ export async function teamIdMap(): Promise<Map<number, string>> {
 
 export async function getSlate(): Promise<Slate> {
   const w = await world();
-  return { sport: w.league, games: w.games, teams: w.teams, players: w.players, props: w.props.filter((p) => !NBA_MARKET_MAP[p.marketId]?.cardOnly), generatedAt: w.generatedAt, source: w.source, season: w.season };
+  return { sport: w.league, games: w.games, teams: w.teams, players: w.players, props: w.props.filter((p) => !NBA_MARKET_MAP[p.marketId]?.cardOnly), cardProps: w.props.filter((p) => !!NBA_MARKET_MAP[p.marketId]?.parent), generatedAt: w.generatedAt, source: w.source, season: w.season };
 }
 
 /** Accepts a slug (egor-demin) or a raw id. */

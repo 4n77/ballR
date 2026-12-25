@@ -296,9 +296,10 @@ function Games({ slate, games }: { slate: Slate; games: Slate["games"] }) {
               <span className="text-xs text-ink-3">@</span>
               <Side id={g.homeId} />
             </span>
-            <span className="flex flex-col items-center gap-1 border-t border-line pt-2 text-center text-xs text-ink-2">
+            {/* Weather sits beside the time as an icon, so every card keeps the same height. */}
+            <span className="flex items-center justify-center gap-1.5 border-t border-line pt-2 text-center text-xs whitespace-nowrap text-ink-2">
               {tipOff(g.startsAt, tz)}
-              <WeatherChip weather={g.weather} wide />
+              <WeatherChip weather={g.weather} label={false} />
             </span>
           </button>
         </li>

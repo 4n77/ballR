@@ -33,6 +33,7 @@ import { ShootingSection } from "./sections/Shooting";
 import { SimilarSection } from "./sections/Similar";
 import { InjuriesSection } from "./sections/Injuries";
 import { OwnDefenceSection } from "./sections/Defenders";
+import { MarketPicker } from "@/features/common/MarketPicker";
 import { RankingsSection } from "./sections/Rankings";
 import { SplitsSection } from "./sections/Splits";
 import { GameLogSection } from "./sections/GameLog";
@@ -273,21 +274,13 @@ function Report({ data }: { data: PlayerDetail }) {
 
         {/* Market switcher: every market, with tonight's line where the model has one. */}
         <div className="flex items-center gap-1.5 pb-1">
-        <div className="no-scrollbar flex min-w-0 flex-1 gap-1 overflow-x-auto px-3">
-          {markets.map((m) => {
-            const on = m.id === market.id || m.id === market.parent;
-            const p = propsByMarket[m.id];
-            return (
-              <button
-                key={m.id}
-                onClick={() => update({ market: m.id, line: null })}
-                className={cn("inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors", on ? "border-accent bg-accent-soft text-ink" : p ? "border-line text-ink-2 hover:text-ink" : "border-transparent text-ink-3 hover:text-ink-2")}
-              >
-                {m.short}
-                {p && m.kind === "ou" && <span className={on ? "text-accent" : ""}><Num>{formatLine(p.line)}</Num></span>}
-              </button>
-            );
-          })}
+        <div className="flex min-w-0 flex-1 px-3">
+          <MarketPicker
+            value={market.parent ?? market.id}
+            lineNow={market.kind === "ou" ? formatLine(line) : null}
+            onPick={(id) => update({ market: id, line: null })}
+            options={markets.map((m) => { const p = propsByMarket[m.id]; return { id: m.id, label: m.short, line: p && m.kind === "ou" ? formatLine(p.line) : null, dim: !p }; })}
+          />
         </div>
 
         {/* Part of the game: full game, first quarter or first half, where play-by-play has them. */}

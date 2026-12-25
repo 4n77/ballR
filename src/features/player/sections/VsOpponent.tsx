@@ -116,8 +116,9 @@ export function LikelyDefendersSection() {
             <div className="flex shrink-0 items-center">
               {rows.map((r, i) => (
                 <span key={r.playerId} className={cn("relative flex shrink-0 rounded-full bg-card", i > 0 && "-ml-3")} style={{ zIndex: rows.length - i }}>
-                  <span className={cn("flex rounded-full border-2", i === 0 ? "border-accent" : "border-card")}>
-                    <PlayerFace player={v.players[r.playerId]} team={opp} size={i === 0 ? 44 : 34} />
+                  <span className="relative flex p-[2px]">
+                    <span aria-hidden className={cn("absolute inset-0 rounded-full border-2", i === 0 ? "border-accent" : "border-card")} />
+                    <span className="relative flex"><PlayerFace player={v.players[r.playerId]} team={opp} size={i === 0 ? 44 : 34} /></span>
                   </span>
                 </span>
               ))}
@@ -143,8 +144,8 @@ export function LikelyDefendersSection() {
                 <li key={r.playerId} className="border-b border-line last:border-b-0">
                   <button type="button" onClick={() => setOpen(isOpen ? null : r.playerId)} aria-expanded={isOpen} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-card-2">
                     <span className="relative flex size-9 shrink-0 items-center justify-center">
-                      <PlayerFace player={p} team={opp} size={36} />
                       {i === 0 && <span aria-hidden className="pointer-events-none absolute -inset-[3px] rounded-full border-2 border-accent" />}
+                      <span className="relative flex"><PlayerFace player={p} team={opp} size={36} /></span>
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-1.5">

@@ -481,7 +481,7 @@ function MatchupStrip() {
       pSide: v.probs[v.side], projection: v.prop?.projection ?? (vals.length ? vals.reduce((a, x) => a + x, 0) / vals.length : undefined),
       oppRank: rank, nTeams: leagueTeams, oppRankL10: row?.rank.l10,
       h2h: v.data.games.filter((g) => g.opp === opp.id).map((g) => v.market.value(g.stats)),
-      oppAbbr: opp.abbr, posName: posName.toLowerCase(), statName, allowed: row?.allowed, vsLeague: row?.vsLeague,
+      oppAbbr: opp.abbr, posName: posName.toLowerCase(), statName: v.market.parent ? v.market.short : statName, allowed: v.market.parent ? undefined : row?.allowed, vsLeague: row?.vsLeague,
     });
   }, [season, v.market, v.side, v.line, v.probs, v.prop, v.sport, v.data.games, rank, row, opp, posName, statName]);
   const style = useMemo(() => playStyle(v, season), [v, season]);
@@ -499,7 +499,7 @@ function MatchupStrip() {
         <ChevronDown size={14} className={cn("shrink-0 text-ink-3 transition-transform", open && "rotate-180")} />
       </button>
       <p className={cn("mt-1.5 text-xs text-ink-2", open ? "block" : "hidden sm:block")}>
-        {row ? <>{adapter.sport === "nfl" && (stat === "int" || stat === "sk") ? "Makes" : "Allows"} <Num>{row.allowed.toFixed(1)}</Num> {statName} a game{vs !== null && vs !== 0 ? <>, <span className={vs > 0 ? "text-pos" : "text-neg"}><Num>{`${Math.abs(vs)}%`}</Num> {vs > 0 ? "more" : "less"}</span> than average</> : null}. </> : null}
+        {row ? <>{adapter.sport === "nfl" && (stat === "int" || stat === "sk") ? "Makes" : "Allows"} <Num>{row.allowed.toFixed(1)}</Num> {statName} a {v.market.parent ? "full game" : "game"}{vs !== null && vs !== 0 ? <>, <span className={vs > 0 ? "text-pos" : "text-neg"}><Num>{`${Math.abs(vs)}%`}</Num> {vs > 0 ? "more" : "less"}</span> than average</> : null}. </> : null}
         <span className={cn("font-medium", soft ? "text-pos" : tough ? "text-neg" : "text-ink")}><Num>{rankWords(rank, leagueTeams)}</Num>.</span>{" "}
         <span className={helps ? "text-pos" : hurts ? "text-neg" : "text-ink-2"}>{verdict}.</span>
       </p>
@@ -744,15 +744,21 @@ function overlayValue(o: Overlay, g: GameRecord, oppRank: (t: string) => number)
 function useDragX() {
   const v = useView();
   const el = useRef<HTMLDivElement>(null);
-  const start = useRef<{ x: number; line: number } | null>(null);
+  const start = useRef<{ x: number; line: number; last: number } | null>(null);
   const move = (e: React.PointerEvent) => {
     const s = start.current;
-    if (s) v.setLine(s.line + Math.round((e.clientX - s.x) / STEP_PX) * 0.5);
+    if (!s) return;
+    // Quicker than the bar chart's pace, with a dead zone around each step so it doesn't flicker.
+    const px = STEP_PX * 0.6;
+    const raw = (e.clientX - s.x) / px;
+    if (Math.abs(raw - s.last) < 0.5 + 2 / px) return;
+    s.last = Math.round(raw);
+    v.setLine(s.line + s.last * 0.5);
   };
   return {
     ref: el,
     handlers: v.market.kind === "yesno" ? {} : {
-      onPointerDown: (e: React.PointerEvent) => { start.current = { x: e.clientX, line: v.line }; el.current?.setPointerCapture(e.pointerId); },
+      onPointerDown: (e: React.PointerEvent) => { start.current = { x: e.clientX, line: v.line, last: 0 }; el.current?.setPointerCapture(e.pointerId); },
       onPointerMove: move,
       onPointerUp: () => { start.current = null; },
       onPointerCancel: () => { start.current = null; },

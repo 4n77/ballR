@@ -451,7 +451,7 @@ function buildProps(w: World): Prop[] {
             line, vals, yes, projection: yes ? undefined : projection, mins: log.map((g) => g.stats.min ?? 0), minsUnit: "snaps",
             oppRank, nTeams, oppRankL10: dvpRank(w, opp, pl.position, m.primaryStat, "l10"), h2h: h2hVals,
             oppAbbr: w.teams[opp]?.abbr, posName: (NFL_POSITION_GROUPS.find((x) => x.key === pl.position)?.label ?? "his position").toLowerCase(),
-            statName: m.short, allowed: allowedAvg(w, "pos", opp, pl.position, m.primaryStat, "szn"), vsLeague,
+            statName: m.short, allowed: m.parent ? undefined : allowedAvg(w, "pos", opp, pl.position, m.primaryStat, "szn"), vsLeague,
           };
           const grades = { over: gradeProp({ ...gIn, side: "over", pSide: pOver }), under: gradeProp({ ...gIn, side: "under", pSide: pUnder }) };
           props.push({
@@ -497,7 +497,7 @@ function world(): Promise<World> {
 
 export async function getSlate(): Promise<Slate> {
   const w = await world();
-  return { sport: "nfl", games: w.games, teams: w.teams, players: w.players, props: w.props.filter((p) => !NFL_MARKET_MAP[p.marketId]?.cardOnly), generatedAt: w.generatedAt, source: "nflverse", season: String(w.season) };
+  return { sport: "nfl", games: w.games, teams: w.teams, players: w.players, props: w.props.filter((p) => !NFL_MARKET_MAP[p.marketId]?.cardOnly), cardProps: w.props.filter((p) => !!NFL_MARKET_MAP[p.marketId]?.parent), generatedAt: w.generatedAt, source: "nflverse", season: String(w.season) };
 }
 
 export async function resolvePlayer(slugOrId: string): Promise<string | null> {

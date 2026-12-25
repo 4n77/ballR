@@ -20,9 +20,9 @@ export function GameSwitch() {
   const market = v.market;
   const players = useMemo<SwitchPlayer[]>(() => {
     if (!slate) return [];
-    const inGame = slate.props.filter((p) => p.gameId === game.id);
+    const inGame = [...slate.props, ...(slate.cardProps ?? [])].filter((p) => p.gameId === game.id);
     let props = inGame.filter((p) => p.marketId === market.id);
-    // A quarter or half market has no lines of its own on the slate: list who has the full-game line.
+    // Fallback when a quarter or half has no lines: list who has the full-game line.
     const lined = props.length > 0;
     if (!lined && market.parent) props = inGame.filter((p) => p.marketId === market.parent);
     const out: SwitchPlayer[] = [];

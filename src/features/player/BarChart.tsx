@@ -155,10 +155,17 @@ export function BarChart({
   const logoPx = Math.min(compact ? 12 : 16, Math.max(8, Math.floor(col * 0.55)));
   const bangPx = Math.min(compact ? 12 : 16, Math.max(7, Math.floor(col * 0.55)));
 
-  // Dragging moves the line by steps from where the press started, half a point per STEP_PX,
-  // so it never jumps to the finger or races off the chart. The ceiling and floor still apply.
-  const stepFrom = (start: { y: number; line: number }, clientY: number) => {
-    const steps = Math.round((start.y - clientY) / STEP_PX);
+  // Dragging moves the line with the finger, on the chart's own scale, from where the press started.
+  // Each step takes between 4 and 9 px of travel, so big stats keep up and small ones stay controllable.
+  // A step only changes once the finger is well past the halfway point, so a resting finger never flickers.
+  const pxPerStep = Math.min(STEP_PX, Math.max(4, (step * height) / Math.max(max, step)));
+  const stepFrom = (start: { y: number; line: number; last?: number }, clientY: number) => {
+    const raw = (start.y - clientY) / pxPerStep;
+    const last = start.last ?? 0;
+    // Change only once the finger is 2 px past the halfway point, so finger tremor can't flip it back and forth.
+    if (Math.abs(raw - last) < 0.5 + 2 / pxPerStep) return;
+    const steps = Math.round(raw);
+    start.last = steps;
     onLine?.(Math.min(maxLine, Math.max(0.5, start.line + steps * step)));
   };
 
@@ -429,9 +436,9 @@ export function BarChart({
 
 function LineHandle({ line, max, ceiling, onLine, dragging, setDragging, stepFrom, hits, n, compact }: {
   line: number; max: number; ceiling: number; onLine: (n: number) => void; dragging: boolean; setDragging: (b: boolean) => void;
-  stepFrom: (start: { y: number; line: number }, clientY: number) => void; hits: number; n: number; compact?: boolean;
+  stepFrom: (start: { y: number; line: number; last?: number }, clientY: number) => void; hits: number; n: number; compact?: boolean;
 }) {
-  const start = useRef<{ y: number; line: number } | null>(null);
+  const start = useRef<{ y: number; line: number; last?: number } | null>(null);
   return (
     <span
       role="slider"
