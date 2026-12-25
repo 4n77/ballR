@@ -30,6 +30,23 @@ const SPLITS: [Split, Split][] = [
   ],
 ];
 
+/** How wet a game was, kick-off to full time. Heavy is 4 mm or more over the game, about 1 mm an hour. Snow wins over rain. */
+type Sky = "clear" | "light" | "heavy" | "snow";
+const HEAVY_MM = 4;
+const SKY: { key: Sky; icon: string; label: string; hint: string }[] = [
+  { key: "clear", icon: "☀️", label: "Clear", hint: "Dry, outdoors" },
+  { key: "light", icon: "🌦️", label: "Light rain", hint: `0.5 to ${HEAVY_MM} mm` },
+  { key: "heavy", icon: "⛈️", label: "Heavy rain", hint: `${HEAVY_MM} mm or more` },
+  { key: "snow", icon: "❄️", label: "Snow", hint: "Any snow" },
+];
+function skyOf(w: GameWeather | undefined): Sky | null {
+  if (!exposed(w)) return null;
+  if (weatherKinds(w).includes("snow")) return "snow";
+  if (w!.rain >= HEAVY_MM) return "heavy";
+  if (w!.rain >= 0.5) return "light";
+  return "clear";
+}
+
 /** The game's forecast, then how he has gone in each kind of weather at this line, then his wet and wild games. */
 export function WeatherSection() {
   const v = useView();
@@ -46,6 +63,13 @@ export function WeatherSection() {
     const vals = list.map((g) => v.market.value(g.stats));
     return { ...s, n: list.length, avg: vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0, rate: list.length ? list.filter(hit).length / list.length : 0, hits: list.filter(hit).length };
   };
+  const skyNow = skyOf(w);
+  const sky = SKY.map((k) => {
+    const list = games.filter((g) => skyOf(g.weather) === k.key);
+    const hits = list.filter(hit).length;
+    const vals = list.map((g) => v.market.value(g.stats));
+    return { ...k, n: list.length, hits, avg: vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0 };
+  });
   const now = weatherKinds(w);
   const today = (key: string) =>
     (key === "rain" && now.includes("rain")) || (key === "dry" && exposed(w) && now.includes("dry")) || (key === "wind" && now.includes("wind")) ||
@@ -91,6 +115,37 @@ export function WeatherSection() {
       </Card>
 
       <Card className="p-4">
+        <h3 className="text-sm text-ink">Weather record</h3>
+        <p className="mt-0.5 text-xs text-ink-3">
+          {sideWord} <Num>{formatLine(v.line)}</Num> {v.market.label.toLowerCase()} by the weather on the day, last two seasons{skyNow ? ". This game is highlighted" : ""}.
+        </p>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          {sky.map((k) => {
+            const rate = k.n ? k.hits / k.n : 0;
+            const on = skyNow === k.key;
+            return (
+              <div key={k.key} className={cn("rounded-[8px] bg-card-2 p-3", on && "bg-accent-soft ring-1 ring-accent/40")}>
+                <div className="flex items-center gap-1.5">
+                  <span aria-hidden className="text-base leading-none">{k.icon}</span>
+                  <span className={cn("text-xs", on ? "text-accent" : "text-ink-2")}>{k.label}</span>
+                </div>
+                <div className="mt-2 flex items-baseline gap-1.5">
+                  <Num className={cn("text-xl leading-none", !k.n ? "text-ink-3" : rate >= 0.6 ? "text-pos" : rate <= 0.4 ? "text-neg" : "text-ink")}>
+                    {k.n ? `${k.hits}-${k.n - k.hits}` : "-"}
+                  </Num>
+                  {k.n > 0 && <Num className="text-xs text-ink-3">{`${Math.round(rate * 100)}%`}</Num>}
+                </div>
+                <p className="mt-1 text-[11px] text-ink-3">
+                  {k.n ? <><Num>{String(k.n)}</Num> {k.n === 1 ? "game" : "games"} · avg <Num>{k.avg.toFixed(1)}</Num></> : "No games yet"} · {k.hint}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+        <p className="mt-2 text-[11px] text-ink-3">Record is hits then misses at this line. Rain is the total from kick-off to full time.</p>
+      </Card>
+
+      <Card className="p-4">
         <h3 className="text-sm text-ink">In the weather</h3>
         <p className="mt-0.5 text-xs text-ink-3">
           {sideWord} <Num>{formatLine(v.line)}</Num> {v.market.label.toLowerCase()}, last two seasons. Highlighted rows match this game.
@@ -128,7 +183,7 @@ export function WeatherSection() {
                   <span className="w-12 shrink-0 text-ink-3">{shortDate(g.date, tz)}</span>
                   <span className="w-12 shrink-0 text-ink-2">{g.home ? "v" : "@"} {v.teams[g.opp]?.abbr ?? g.opp}</span>
                   <span className="min-w-0 flex-1 truncate text-ink-3">
-                    {[x.rain >= 0.5 && `⛈️ ${x.rain} mm`, (x.wind >= 25 || x.gust >= 45) && `💨 ${x.gust} km/h`, x.temp <= 5 && `${x.temp}°C`].filter(Boolean).join(" · ")}
+                    {[skyOf(x) === "snow" && "❄️ Snow", x.rain >= 0.5 && `${x.rain >= HEAVY_MM ? "⛈️" : "🌦️"} ${x.rain} mm`, (x.wind >= 25 || x.gust >= 45) && `💨 ${x.gust} km/h`, x.temp <= 5 && `${x.temp}°C`].filter(Boolean).join(" · ")}
                   </span>
                   <Num className={cn("w-10 shrink-0 text-right", hit(g) ? "text-pos" : "text-neg")}>{String(val)}</Num>
                 </li>

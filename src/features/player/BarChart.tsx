@@ -130,6 +130,13 @@ export function BarChart({
   const setNextOpen = (o: boolean | ((x: boolean) => boolean)) => { window.clearTimeout(closeT.current); setNextOpenRaw(o); };
   const closeSoon = () => { window.clearTimeout(closeT.current); closeT.current = window.setTimeout(() => setNextOpenRaw(false), 120); };
   const valueSize = compact ? (col >= 14 ? 9 : 0) : col >= 24 ? 13 : col >= 15 ? 10 : 0;
+  // The grey bar's number: a touch smaller than the bar's own, the unit only where the column is wide enough for it.
+  const ghostSize = Math.max(8, valueSize - 2);
+  const ghostUnit = !compact && col >= 46;
+  const ghostName = (() => {
+    const l = bars.find((b) => b.ghost != null && b.ghostLabel)?.ghostLabel;
+    return l ? ({ tgt: "targets", att: "attempts" } as Record<string, string>)[l] ?? l : null;
+  })();
   // Under 15 games: logo, team and date under every bar. 15 to 20: logos only. Past 20: just the bars.
   const teams = n <= 20;
   const text = n < 15;
@@ -229,7 +236,9 @@ export function BarChart({
                   {bars.map((b, i) => {
                     const s = tone(side(b.value, line));
                     const h = pct(b.value);
-                    const inside = (h / 100) * height > 24 && !compact && valueSize >= 13;
+                    // Inside the coloured bar whenever it fits, else just above it. Above it on a grey bar reads dark, like inside.
+                    const inside = (h / 100) * height >= valueSize + 10;
+                    const onGhost = !inside && b.ghost != null && b.ghost > b.value && ((pct(b.ghost) - h) / 100) * height >= valueSize + 6;
                     return (
                       <button
                         key={b.key}
@@ -250,16 +259,13 @@ export function BarChart({
                               )}
                               style={{ height: `${pct(b.ghost)}%`, background: "color-mix(in srgb, var(--text-2) 55%, transparent)" }}
                             />
-                            {valueSize > 0 && (() => {
-                              // Inside the grey bar, near its top, when there's room above the coloured bar; else just above it.
-                              const room = ((pct(b.ghost) - pct(b.value)) / 100) * height >= valueSize + 10;
-                              return (
-                                <span className={cn("absolute inset-x-0 text-center leading-none", room ? "font-medium text-[#0b0b0b]" : "text-ink-2")}
-                                  style={{ fontSize: room ? valueSize : Math.max(8, valueSize - 3), bottom: room ? `calc(${pct(b.ghost)}% - ${valueSize + 5}px)` : `calc(${pct(b.ghost)}% + 3px)` }}>
-                                  <Num>{String(b.ghost)}</Num>{!compact && b.ghostLabel ? <span className="text-[0.7em]"> {b.ghostLabel}</span> : ""}
-                                </span>
-                              );
-                            })()}
+                            {valueSize > 0 && (
+                              // Always just above the grey bar, one size and colour, on one line. The unit only fits wide columns.
+                              <span className="absolute inset-x-0 text-center leading-none whitespace-nowrap text-ink-2"
+                                style={{ fontSize: ghostSize, bottom: `${Math.max((pct(b.ghost) / 100) * height + 3, inside || onGhost ? 0 : (h / 100) * height + valueSize + 6)}px` }}>
+                                <Num>{String(b.ghost)}</Num>{ghostUnit && b.ghostLabel ? <span className="text-[0.75em]"> {b.ghostLabel}</span> : ""}
+                              </span>
+                            )}
                           </>
                         )}
                         <span
@@ -275,8 +281,8 @@ export function BarChart({
                         />
                         {valueSize > 0 && (
                           <span
-                            className={cn("absolute inset-x-0 text-center leading-none", inside ? "text-bg" : TEXT[s])}
-                            style={{ fontSize: valueSize, ...(inside ? { bottom: `calc(${h}% - 18px)` } : { bottom: `calc(${h}% + 3px)` }) }}
+                            className={cn("absolute inset-x-0 text-center leading-none whitespace-nowrap", inside || onGhost ? "text-[#0b0b0b]" : TEXT[s])}
+                            style={{ fontSize: valueSize, bottom: inside ? `calc(${h}% - ${valueSize + 5}px)` : `calc(${h}% + 3px)` }}
                           >
                             <Num>{formatLine(b.value)}</Num>
                           </span>
@@ -392,7 +398,7 @@ export function BarChart({
 
       {/* The line, kept in view while the bars scroll underneath. */}
       <div className="pointer-events-none absolute top-0 z-20" style={{ left: yAxisW, right: (next ? nextW : 0) + defW, height }}>
-        <div className="absolute inset-x-0 border-t-2 border-accent" style={{ bottom: `${pct(line)}%`, marginBottom: -1 }}>
+        <div className="absolute inset-x-0 border-t-2 border-dashed border-accent" style={{ bottom: `${pct(line)}%`, marginBottom: -1 }}>
           {onLine ? (
             <LineHandle line={line} max={max} ceiling={maxLine} onLine={onLine} dragging={dragging} setDragging={setDragging} stepFrom={stepFrom} hits={hits} n={n} compact={compact} />
           ) : (
@@ -400,6 +406,12 @@ export function BarChart({
           )}
         </div>
       </div>
+      {!compact && type === "bar" && !ghostUnit && ghostName && (
+        <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-ink-3" style={{ paddingLeft: yAxisW }}>
+          <span aria-hidden className="inline-block size-2.5 rounded-[2px]" style={{ background: "color-mix(in srgb, var(--text-2) 55%, transparent)" }} />
+          Grey bar and number: {ghostName}
+        </p>
+      )}
     </div>
   );
 }
