@@ -439,6 +439,16 @@ export interface Injury {
   /** Short form for tags, e.g. "Ankle". */
   short: string;
 }
+/** Back from an absence for the next game: cleared on the latest report (or no longer listed). */
+export interface Returning {
+  /** Straight team games he missed. */
+  games: number;
+  /** Body part or reason, e.g. "Knee"; null when the report never gave one. */
+  short: string | null;
+  /** Still listed but not ruled out, e.g. Questionable. */
+  status: InjuryStatus | null;
+}
+
 export interface InjuryReport {
   /** When the league published it, e.g. "2026-12-21 05:30PM ET". */
   report: string;

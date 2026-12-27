@@ -55,6 +55,7 @@ function basketball(league: BasketLeague): SportAdapter {
     getGameOdds: L(data.getGameOdds),
     getShotData: nba ? getShotData : () => Promise.resolve(null),
     getInjuryReport: nba ? getInjuryReport : undefined,
+    getReturning: nba ? L(data.getReturning) : undefined,
   };
 }
 

@@ -10,7 +10,7 @@ import { bySeason, side, verdict, type Impact, type ImpactGame, type MateShift }
  * - Shot locations, play types, tracking data and quarter splits: not shown.
  * - Positions come as G, F or C only.
  */
-import type { StatWebData, WebAxis, DvpGameRow, DefenderProfile, DefVsGroup, DefMatchup,
+import type { Returning, StatWebData, WebAxis, DvpGameRow, DefenderProfile, DefVsGroup, DefMatchup,
   Absence, BoxLine, BoxMissing, Defender, GameBox, InjuryHistory, InjuryStint, DepthChart, DepthPlayer, DepthPos, DvpGroupBy, DvpRow, DvpTeamRow, Game, GameLogEntry, MatchupMetric, MatchupStat, GameOdds, Grade, Movement, Player,
   PlayerDetail, Prop, RankingRow, SimilarRow, Slate, StatLine, Team, TeamContext, Trait,
 } from "../../types";
@@ -20,7 +20,7 @@ import { gradeProp, type GradeInput } from "@/stats/grade";
 import { NBA_MARKETS, NBA_MARKET_MAP, NBA_STATS, DVP_STATS } from "./markets";
 import { NBA_TEAMS, TEAM_TZ, VENUES, headshotUrl } from "./teams";
 import { hitRates } from "../../derive";
-import { NOT_INJURY, getInjuryReport, getReportHistory, shortReason } from "./injuries";
+import { NOT_INJURY, getInjuryReport, getReportHistory, readInjuryReport, shortReason } from "./injuries";
 
 /* ---------------------------------------------------------------- file format */
 
@@ -96,6 +96,8 @@ interface World {
   /** Each player's play-style group (STYLE_GROUPS key). */
   style: Record<string, string>;
   props: Prop[];
+  /** Players back from an absence of three or more games, cleared on the latest report (NBA). */
+  returning: Map<string, Returning>;
 }
 
 const avg = (n: number[]) => (n.length ? n.reduce((a, b) => a + b, 0) / n.length : 0);
@@ -323,6 +325,7 @@ function build(snap: Snapshot, league: BasketLeague, periods: Periods | null = n
     standings: Object.fromEntries(Object.entries(snap.standings).map(([id, s]) => [T(Number(id)), s])),
     odds: Object.fromEntries(snap.upcoming.map((u) => [String(u.id), u])),
     props: [],
+    returning: new Map(),
   };
   w.props = buildProps(w);
   return w;
@@ -420,12 +423,14 @@ function gameSpreads(w: World) {
   return out;
 }
 
-function buildProps(w: World): Prop[] {
+function buildProps(w: World, only?: Set<string>): Prop[] {
   const props: Prop[] = [];
   const spreads = gameSpreads(w);
   for (const game of w.games) {
     for (const [team, opp, home] of [[game.homeId, game.awayId, true], [game.awayId, game.homeId, false]] as const) {
-      for (const pl of activeRoster(w, team)) {
+      // `only`: a second pass for players back from an absence, who have no game in the team's last three.
+      const roster = only ? Object.values(w.players).filter((p) => p.teamId === team && only.has(p.id) && (w.logs[p.id] ?? []).length) : activeRoster(w, team);
+      for (const pl of roster) {
         const log = w.logs[pl.id];
         const all = w.records[pl.id] ?? [];
         const s = averages(log);
@@ -531,7 +536,11 @@ function world(): Promise<World> {
       if (!res.ok) throw new Error("No data for this league yet. It refreshes every few hours.");
       return res.json() as Promise<Snapshot>;
     })
-    .then(async (snap) => build(snap, l, await periods));
+    .then(async (snap) => {
+      const w = build(snap, l, await periods);
+      if (l === "nba") await addReturning(w).catch(() => undefined);
+      return w;
+    });
   p.catch(() => { delete worldP[l]; });
   return p;
 }
@@ -609,7 +618,20 @@ export async function getDepthChart(teamId: string, gameId?: string): Promise<De
       cands.set(r.pid, c);
     }
   }
+  // Players back from a long absence may have no game in the last 10: judge them on their season.
+  const back = new Set<string>();
+  for (const id of w.returning.keys()) {
+    const p = w.players[id];
+    if (p?.teamId !== teamId) continue;
+    back.add(id);
+    if (!cands.has(id)) cands.set(id, { id, starts: 0, played: 0, missed: 0, l10: 0, season: 0, ast: 0, reb: 0, heightCm: p.heightCm, pos: p.position });
+  }
   for (const c of cands.values()) {
+    if (back.has(c.id)) {
+      const log = (w.records[c.id] ?? []).filter((g) => g.minutes > 0 && g.season === "current" && g.teamId === teamId).slice(0, 10);
+      c.played = log.length; c.starts = log.filter((g) => g.starter).length;
+      c.l10 = log.reduce((a, g) => a + g.minutes, 0); c.ast = log.reduce((a, g) => a + (g.stats.ast ?? 0), 0); c.reb = log.reduce((a, g) => a + (g.stats.reb ?? 0), 0);
+    }
     const n = Math.max(1, c.played);
     c.l10 /= n; c.ast /= n; c.reb /= n;
     const log = (w.logs[c.id] ?? []).filter((g) => g.minutes > 0);
@@ -874,6 +896,50 @@ const etFmt = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", y
 /** A game's date in Eastern time, which is how the league dates its injury reports. */
 const etDate = (ts: number) => etFmt.format(new Date(ts * 1000));
 const isGLeague = (reason: string) => shortReason(reason) === "G League";
+
+/**
+ * Players back for the next game after missing three or more straight: the team has filed its report and he is
+ * not ruled out (Out or Doubtful). They get props too, though they have no game in the team's last three.
+ */
+async function addReturning(w: World) {
+  const [rep, hist] = await Promise.all([readInjuryReport(w.tid), getReportHistory()]);
+  if (!rep) return;
+  const playing = new Set(w.games.flatMap((g) => [g.homeId, g.awayId]));
+  for (const p of Object.values(w.players)) {
+    if (!playing.has(p.teamId) || !rep.teams.includes(p.teamId)) continue;
+    const st = rep.players[p.id]?.status ?? null;
+    if (st === "Out" || st === "Doubtful") continue;
+    const run: TeamGame[] = [];
+    for (const g of (w.teamGamesNow[p.teamId] ?? []).filter((x) => x.current)) {
+      if (w.playedIn.get(g.gi)?.has(p.id)) break;
+      run.push(g);
+    }
+    if (run.length < 3) continue;
+    // A rotation player for this team before the absence, not a two-way player back from the G League.
+    const recs = (w.records[p.id] ?? []).filter((g) => g.season === "current" && g.teamId === p.teamId);
+    if (recs.length < 3 || avg(recs.map((g) => g.minutes)) < 12) continue;
+    const count = new Map<string, number>();
+    let gl = 0;
+    for (const g of run) {
+      const e = hist?.days.get(etDate(g.ts))?.get(p.id);
+      if (!e) continue;
+      if (isGLeague(e[1])) { gl++; continue; }
+      count.set(e[1], (count.get(e[1]) ?? 0) + 1);
+    }
+    if (gl * 2 > run.length) continue;
+    const reason = [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+    // Injuries only: not a coach's decision, rest, personal leave or a suspension.
+    if (!reason || NOT_INJURY.has(shortReason(reason))) continue;
+    w.returning.set(p.id, { games: run.length, short: reason ? shortReason(reason) : null, status: st === "Questionable" || st === "Probable" ? st : null });
+  }
+  if (w.returning.size) w.props.push(...buildProps(w, new Set(w.returning.keys())));
+}
+
+/** Players back for the next game after an absence (NBA only). */
+export async function getReturning(): Promise<Record<string, Returning>> {
+  const w = await world();
+  return Object.fromEntries(w.returning);
+}
 
 /**
  * Every run of games each current player missed for this team this season, the reason the official

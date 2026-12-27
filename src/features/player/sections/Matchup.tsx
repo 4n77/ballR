@@ -6,8 +6,8 @@ import { playerHref } from "@/lib/links";
 import { useView } from "../view";
 import { sportUi } from "@/data/sportUi";
 import { GameSheet } from "../GameSheet";
-import { Card, Empty, InjuryTag, Num, Segmented, SectionHeader, Skeleton } from "@/components/ui";
-import { useAdapter, useAsync, useInjuries, useSlate } from "@/data/hooks";
+import { Card, Empty, InjuryTag, Num, ReturnTag, Segmented, SectionHeader, Skeleton } from "@/components/ui";
+import { useAdapter, useAsync, useInjuries, useReturning, useSlate } from "@/data/hooks";
 import { useTimeZone } from "@/store/settings";
 import { ordinal, shortDate, shortName } from "@/lib/format";
 import { cn } from "@/lib/cn";
@@ -34,6 +34,7 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
   );
 
   const injuries = useInjuries();
+  const returning = useReturning();
   const teams = slate?.teams ?? {};
   const players = slate?.players ?? {};
 
@@ -132,6 +133,7 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
                   <span className={cn("block h-full rounded-full", inj?.status === "Out" ? "bg-neg" : "bg-accent")} style={{ width: `${Math.min(100, (dp.min / ui.min.max) * 100)}%` }} />
                 </span>
                 {inj && <span className="mt-1 block"><InjuryTag injury={inj} tiny /></span>}
+                {returning?.[id] && <span className="mt-1 block"><ReturnTag ret={returning[id]} tiny /></span>}
               </div>
             );
           };

@@ -1,7 +1,7 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/cn";
-import type { Grade, Injury, InjuryStatus } from "@/data/types";
+import type { Grade, Injury, InjuryStatus, Returning } from "@/data/types";
 
 /* Tabular figures. The font has no tnum feature, so each digit sits in a fixed-width cell. */
 export function Num({ children, className }: { children: ReactNode; className?: string }) {
@@ -355,6 +355,20 @@ export function InjuryCross({ status, size = 12 }: { status: InjuryStatus; size?
 }
 
 /** Status from the official injury report: OUT and DOUBT red, QUES yellow, PROB green. */
+/** Blue: back after missing games. Full: "Returning after 6-game absence · Knee"; tiny: "Back after 6 · Knee". */
+export function ReturnTag({ ret, tiny }: { ret: Returning | undefined | null; tiny?: boolean }) {
+  if (!ret) return null;
+  const why = ret.short && ret.short !== "Injury" ? ret.short : null;
+  const text = tiny ? `Back after ${ret.games}` : `Returning after ${ret.games}-game absence`;
+  return (
+    <span title={`Returning after missing ${ret.games} straight games${ret.short ? ` (${ret.short})` : ""}${ret.status ? `. Listed ${ret.status.toLowerCase()}` : ""}`}
+      className={cn("inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[4px] bg-[#3b82f6]/15 text-[#7fb2ff]", tiny ? "h-4 px-1 text-[9px]" : "h-5 px-1.5 text-[11px]")}>
+      {text}
+      {why && <span className="opacity-85">· {why}</span>}
+    </span>
+  );
+}
+
 export function InjuryTag({ injury, reason = true, tiny }: { injury: Injury | undefined | null; reason?: boolean; tiny?: boolean }) {
   if (!injury) return null;
   const t = INJURY_TAG[injury.status];

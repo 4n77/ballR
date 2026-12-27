@@ -38,4 +38,5 @@ export const nflAdapter: SportAdapter = {
   getGameOdds: data.getGameOdds,
   getShotData: () => Promise.resolve(null),
   getInjuryReport: data.getInjuryReport,
+  getReturning: data.getReturning,
 };

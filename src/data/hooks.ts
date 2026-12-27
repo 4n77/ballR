@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { getAdapter } from "./adapters";
 import { useSettings } from "@/store/settings";
 import { useMarketPrefs } from "@/store/markets";
-import type { BookPrice, MarketDef, Prop, Slate, SportId } from "./types";
+import type { BookPrice, MarketDef, Prop, Returning, Slate, SportId } from "./types";
 
 export function useAdapter() {
   const sport = useSettings((s) => s.sport);
@@ -82,6 +82,12 @@ export function useHeadline() {
 }
 
 /** The official injury report for the current sport, or null when there is none. */
+/** Players back for the next game after an absence, by id (sports with an injury report). */
+export function useReturning() {
+  const adapter = useAdapter();
+  return useAsync<Record<string, Returning>>(() => adapter.getReturning?.() ?? Promise.resolve({}), [adapter.sport]).data;
+}
+
 export function useInjuries() {
   const adapter = useAdapter();
   return useAsync(() => adapter.getInjuryReport?.() ?? Promise.resolve(null), [adapter.sport]).data;

@@ -9,7 +9,7 @@ import type { GameWeather } from "@/lib/weather";
  * - Defenders and tracking data: not shown.
  * - "Minutes" are offensive snap share in per cent.
  */
-import type {
+import type { Returning,
   Absence, BoxLine, BoxMissing, Defender, DepthChart, DepthPlayer, DepthPos, DvpGameRow, DvpGroupBy, DvpRow, DvpTeamRow, Game, GameBox, GameLogEntry, GameOdds, MatchupMetric, MatchupStat,
   InjuryReport, InjuryStatus, Player, PlayerDetail, Prop, RankingRow, SimilarRow, Slate, StatLine, StatWebData, Team, WebAxis, TeamContext, Trait,
 } from "../../types";
@@ -578,6 +578,31 @@ export async function getDepthChart(teamId: string, gameId?: string): Promise<De
   const g = gameId ? w.raw.games.find((x) => x[0] === gameId) : undefined;
   const spread = g?.[9] == null ? null : g[5] === teamId ? g[9] : -g[9];
   return { slots, others: [], out: out.sort((a, b) => b.snap - a.snap).map((c) => ({ ...view(c), min: 0 })), spread, estimated: false, blowout: false };
+}
+
+/**
+ * Players back for the next game after missing two or more straight: cleared off the report lately, or listed as
+ * questionable or doubtful (not ruled out) after the absence.
+ */
+export async function getReturning(): Promise<Record<string, Returning>> {
+  const w = await world();
+  const playing = new Set(w.games.flatMap((g) => [g.homeId, g.awayId]));
+  const out: Record<string, Returning> = {};
+  for (const p of Object.values(w.players)) {
+    if (!playing.has(p.teamId) || INACTIVE.has(w.status[p.id] ?? "")) continue;
+    const inj = w.report?.players[p.id];
+    const bk = w.back.get(p.id);
+    if (inj?.status === "Doubtful" || (!bk && inj?.status !== "Questionable")) continue;
+    let games = 0;
+    for (const g of (w.teamGamesNow[p.teamId] ?? []).filter((x) => x.current)) {
+      if (w.playedIn.get(g.gi)?.has(p.id)) break;
+      games++;
+    }
+    const mine = (w.records[p.id] ?? []).filter((g) => g.season === "current" && g.teamId === p.teamId);
+    if (games < 2 || mine.length < 2) continue;
+    out[p.id] = { games, short: bk?.injury || inj?.short || null, status: inj?.status === "Questionable" ? inj.status : null };
+  }
+  return out;
 }
 
 export async function getInjuryReport(): Promise<InjuryReport | null> {

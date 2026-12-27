@@ -3,10 +3,10 @@ import { WeatherNote } from "@/components/WeatherChip";
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Columns2, GitCompareArrows, HeartPulse, ListOrdered, Percent, Shield, Star, Swords, Target, Trophy, Users, CloudSun } from "lucide-react";
 import { ThemeToggle } from "@/layout/AppShell";
-import { Card, Empty, IconButton, InjuryTag, Skeleton } from "@/components/ui";
+import { Card, Empty, IconButton, InjuryTag, ReturnTag, Skeleton } from "@/components/ui";
 import { PlayerFace, TeamLogo } from "@/components/media";
 import { IconTabs } from "@/components/Tabs";
-import { useAdapter, useAsync, useInjuries, useMarkets, useSlate } from "@/data/hooks";
+import { useAdapter, useAsync, useInjuries, useMarkets, useReturning, useSlate } from "@/data/hooks";
 import { useFavourites } from "@/store/favourites";
 import { useTimeZone } from "@/store/settings";
 import { useUi } from "@/store/ui";
@@ -120,6 +120,7 @@ export function PlayerPage() {
 function Report({ data }: { data: PlayerDetail }) {
   const tz = useTimeZone();
   const injuries = useInjuries();
+  const returning = useReturning();
   const adapter = useAdapter();
   const { byId, all } = useMarkets();
   const { data: slate } = useSlate();
@@ -264,6 +265,7 @@ function Report({ data }: { data: PlayerDetail }) {
               <span className="text-ink-3">·</span>
               {home ? "v" : "@"} <TeamLogo team={opponent} size={16} /> {opponent.abbr} · {tipOff(game.startsAt, tz)}
             </p>
+            {returning?.[player.id] && <div className="mt-1"><ReturnTag ret={returning[player.id]} /></div>}
             <WeatherNote weather={game.weather} className="mt-0.5" />
           </div>
         </header>

@@ -53,30 +53,34 @@ export function shortReason(reason: string): string {
   return part === part.toUpperCase() ? part : part.charAt(0).toUpperCase() + part.slice(1).toLowerCase();
 }
 
+let raw0: Promise<Raw | null> | null = null;
+const readRaw = () => (raw0 ??= fetch(`${import.meta.env.BASE_URL}data/nba-injuries.json`, { cache: "no-cache" })
+  .then((r) => (r.ok ? (r.json() as Promise<Raw>) : null)).catch(() => null));
+
+/** The report with team ids resolved by the given map (the snapshot's own, so it can be read while the snapshot builds). */
+export async function readInjuryReport(tid: Map<number, string>): Promise<InjuryReport | null> {
+  const raw = await readRaw();
+  if (!raw?.players || !raw.key) return null;
+  // A report is for that day's games: ignore one more than a day and a half old.
+  const at = Date.parse(`${raw.key.replace(" ", "T")}:00-05:00`);
+  if (!Number.isFinite(at) || Date.now() - at > 36 * 3600_000) return null;
+  const players: Record<string, Injury> = {};
+  for (const [id, [status, reason]] of Object.entries(raw.players)) {
+    if (!STATUSES.includes(status as InjuryStatus)) continue;
+    players[id] = { status: status as InjuryStatus, reason: tidyReason(reason), short: shortReason(tidyReason(reason)) };
+  }
+  // "2026-12-20 21:00" -> "20 Dec, 9:00pm ET"
+  const [d, hm] = raw.key.split(" ");
+  const [h, mi] = hm.split(":").map(Number);
+  const mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(d.slice(5, 7)) - 1];
+  const label = `${Number(d.slice(8, 10))} ${mon}, ${h % 12 || 12}:${String(mi).padStart(2, "0")}${h < 12 ? "am" : "pm"} ET`;
+  return { report: label, players, teams: (raw.teams ?? []).map((t) => tid.get(Number(t)) ?? t) };
+}
+
 let p: Promise<InjuryReport | null> | null = null;
 
 export function getInjuryReport(): Promise<InjuryReport | null> {
-  p ??= fetch(`${import.meta.env.BASE_URL}data/nba-injuries.json`, { cache: "no-cache" })
-    .then((r) => (r.ok ? (r.json() as Promise<Raw>) : null))
-    .then(async (raw) => {
-      if (!raw?.players || !raw.key) return null;
-      // A report is for that day's games: ignore one more than a day and a half old.
-      const at = Date.parse(`${raw.key.replace(" ", "T")}:00-05:00`);
-      if (!Number.isFinite(at) || Date.now() - at > 36 * 3600_000) return null;
-      const players: Record<string, Injury> = {};
-      for (const [id, [status, reason]] of Object.entries(raw.players)) {
-        if (!STATUSES.includes(status as InjuryStatus)) continue;
-        players[id] = { status: status as InjuryStatus, reason: tidyReason(reason), short: shortReason(tidyReason(reason)) };
-      }
-      const tid = await teamIdMap();
-      // "2026-12-20 21:00" -> "20 Dec, 9:00pm ET"
-      const [d, hm] = raw.key.split(" ");
-      const [h, mi] = hm.split(":").map(Number);
-      const mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(d.slice(5, 7)) - 1];
-      const label = `${Number(d.slice(8, 10))} ${mon}, ${h % 12 || 12}:${String(mi).padStart(2, "0")}${h < 12 ? "am" : "pm"} ET`;
-      return { report: label, players, teams: (raw.teams ?? []).map((t) => tid.get(Number(t)) ?? t) };
-    })
-    .catch(() => null);
+  p ??= teamIdMap().then(readInjuryReport).catch(() => null);
   return p;
 }
 

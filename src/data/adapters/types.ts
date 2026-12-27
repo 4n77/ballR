@@ -1,6 +1,6 @@
 import type { Impact } from "@/stats/impact";
 import type {
-  GameBox, StatWebData,
+  GameBox, StatWebData, Returning,
   Absence, Bookmaker, ShotData, InjuryReport, InjuryHistory, Defender, DefenderProfile, DepthChart, DvpGameRow, DvpGroupBy, DvpRow, DvpTeamRow, MatchupMetric, MatchupStat, GameOdds, MarketDef, PlayerDetail, RankingRow, SimilarRow, Slate, SportId, TeamContext, Trait,
 } from "../types";
 
@@ -64,4 +64,6 @@ export interface SportAdapter {
   getShotData(): Promise<ShotData | null>;
   /** The league's official injury report, matched to players. Null when there is none for now. */
   getInjuryReport?(): Promise<InjuryReport | null>;
+  /** Players back for the next game after an absence, by id. */
+  getReturning?(): Promise<Record<string, Returning>>;
 }
