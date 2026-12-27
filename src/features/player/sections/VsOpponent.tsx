@@ -124,7 +124,8 @@ export function LikelyDefendersSection() {
   const anyShared = rows.some((r) => r.shared);
   // Across the group, weighted by time together: his FG with any of them on.
   const all = rows.reduce((a, r) => ({ m: a.m + (r.shared?.fgm ?? 0), a: a.a + (r.shared?.fga ?? 0) }), { m: 0, a: 0 });
-  const fgTone = (m: number, a: number) => (a && seasonPct != null ? easeTone((m / a - seasonPct) * 100 / 3) : "text-ink");
+  // Coloured only with four or more shots: fewer says nothing.
+  const fgTone = (m: number, a: number) => (a >= 4 && seasonPct != null ? easeTone((m / a - seasonPct) * 100 / 3) : "text-ink");
 
   return (
     <Card>
@@ -147,8 +148,8 @@ export function LikelyDefendersSection() {
             </Cell>
             <Cell k="Together">
               {top?.shared ? <>
-                <span className="block text-sm text-ink"><Num>{top.shared.min.toFixed(0)}</Num> <span className="text-[11px] text-ink-3">min a game</span></span>
-                <span className="mt-0.5 block text-[10px] text-ink-3"><Num>{`${Math.round(top.shared.share * 100)}%`}</Num> of his minutes</span>
+                <span className="block text-sm text-ink"><Num>{top.shared.min.toFixed(0)}</Num> <span className="text-[11px] text-ink-3">min</span></span>
+                <span className="mt-0.5 block truncate text-[10px] text-ink-3"><Num>{`${Math.round(top.shared.share * 100)}%`}</Num> of his time</span>
               </> : <span className="block text-xs leading-snug text-ink-3">{meetings.length ? "Not on together" : "No meeting yet"}</span>}
             </Cell>
             <Cell k={anyShared ? "His FG v them" : "FG allowed"}>
