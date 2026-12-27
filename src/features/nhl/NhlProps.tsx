@@ -1,3 +1,4 @@
+import { defaultDay, hasStarted, openGames, useNow } from "@/lib/schedule";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowDownWideNarrow } from "lucide-react";
@@ -52,9 +53,14 @@ export function NhlProps() {
     for (const f of w.fixtures) if (f.t * 1000 > Date.now() - 3 * 3600e3) m.set(dayKey(iso(f.t), tz), (m.get(dayKey(iso(f.t), tz)) ?? 0) + 1);
     return [...m.entries()];
   }, [w, tz]);
-  const active = day ?? days[0]?.[0] ?? null;
+  const now = useNow();
+  const firstOpen = useMemo(() => (w ? defaultDay(w.fixtures, (f) => f.t * 1000, (f) => dayKey(iso(f.t), tz), now) : null), [w, tz, now]);
+  const active = day ?? firstOpen ?? days[0]?.[0] ?? null;
   const games = useMemo(() => (w ? w.fixtures.filter((f) => dayKey(iso(f.t), tz) === active) : []), [w, active, tz]);
-  const chosen = picked.length ? games.filter((f) => picked.includes(f.id)) : games;
+  // Games drop off 20 minutes after the start (markets have closed), unless it's the day's only game.
+  const open = useMemo(() => openGames(games, (f) => f.t * 1000, now), [games, now]);
+  const kept = picked.length ? games.filter((f) => picked.includes(f.id) && (games.length === 1 || !hasStarted(f.t * 1000, now))) : [];
+  const chosen = kept.length ? kept : open;
 
   // Defence rank against each position for this stat: 1 allows the least.
   const ranks = useMemo(() => {
@@ -123,14 +129,15 @@ export function NhlProps() {
 
       {/* Games: all by default, tap to narrow. */}
       <div className="no-scrollbar -mx-3 flex gap-1.5 overflow-x-auto px-3">
-        <button onClick={() => setPicked([])} className={cn("h-11 shrink-0 rounded-lg border px-3 text-xs", !picked.length ? "border-accent bg-accent-soft text-accent" : "border-line-2 text-ink-2")}>All games</button>
+        <button onClick={() => setPicked([])} className={cn("h-11 shrink-0 rounded-lg border px-3 text-xs", !kept.length ? "border-accent bg-accent-soft text-accent" : "border-line-2 text-ink-2")}>All games</button>
         {games.map((f) => {
-          const on = picked.includes(f.id);
+          const on = picked.includes(f.id) && kept.includes(f);
+          const gone = games.length > 1 && hasStarted(f.t * 1000, now);
           return (
             <button key={f.id} onClick={() => setPicked(on ? picked.filter((x) => x !== f.id) : [...picked, f.id])} aria-pressed={on}
-              className={cn("flex h-11 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs", on ? "border-accent bg-accent-soft text-ink" : "border-line-2 text-ink-2 hover:text-ink")}>
+              className={cn("flex h-11 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs", on ? "border-accent bg-accent-soft text-ink" : "border-line-2 text-ink-2 hover:text-ink", gone && "opacity-50")}>
               <Crest w={w} id={f.a} size={18} /> {abbrOf(w, f.a)} <span className="text-ink-3">@</span> {abbrOf(w, f.h)} <Crest w={w} id={f.h} size={18} />
-              <span className="text-[10px] text-ink-3">{timeOnly(iso(f.t), tz)}</span>
+              <span className="text-[10px] text-ink-3">{gone ? "Started" : timeOnly(iso(f.t), tz)}</span>
             </button>
           );
         })}

@@ -1,3 +1,4 @@
+import { defaultDay } from "@/lib/schedule";
 import { useMemo, useState } from "react";
 import { Clock } from "lucide-react";
 import { Empty, Num, Skeleton } from "@/components/ui";
@@ -22,9 +23,9 @@ export function DartsHome() {
     for (const f of w.fixtures) m.set(dayKey(iso(f.t), tz), (m.get(dayKey(iso(f.t), tz)) ?? 0) + 1);
     return [...m.entries()];
   }, [w, tz]);
-  const today = dayKey(new Date().toISOString(), tz);
-  const firstOpen = days.find(([d]) => d >= today)?.[0];
-  const active = day ?? firstOpen ?? days[days.length - 1]?.[0] ?? null;
+  // Opens on the first day with a game not yet under way (20 minutes after the start).
+  const firstOpen = useMemo(() => (w ? defaultDay(w.fixtures, (f) => f.t * 1000, (f) => dayKey(iso(f.t), tz)) : null), [w, tz]);
+  const active = day ?? firstOpen ?? days[0]?.[0] ?? null;
   const list = useMemo(() => (w ? w.fixtures.filter((f) => dayKey(iso(f.t), tz) === active) : []), [w, active, tz]);
   const byTour = useMemo(() => {
     const m = new Map<string, RawFixture[]>();

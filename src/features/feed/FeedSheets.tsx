@@ -16,6 +16,7 @@ import { useTimeZone } from "@/store/settings";
 import { cn } from "@/lib/cn";
 import { formatLine } from "@/lib/format";
 import { dayHeading, localDay, useSchedule } from "./useSchedule";
+import { hasStarted } from "@/lib/schedule";
 import type { Slate } from "@/data/types";
 import { pickable } from "@/data/types";
 
@@ -273,7 +274,7 @@ export function GamesSheet({ slate }: { slate: Slate }) {
                         <span className="block truncate">{home.city} {home.name}</span>
                       </span>
                       <WeatherChip weather={g.weather} />
-                      <span className="shrink-0 text-sm text-ink-3">{time(g.startsAt)}</span>
+                      <span className="shrink-0 text-sm text-ink-3">{hasStarted(Date.parse(g.startsAt), Date.now()) ? "Started" : time(g.startsAt)}</span>
                     </button>
                   </li>
                 );
