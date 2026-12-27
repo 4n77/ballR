@@ -386,7 +386,7 @@ function eligible(marketId: string, s: StatLine, _starter: boolean): boolean {
     case "sb": return s.stl + s.blk >= 0.4;
     case "tov": return s.tov >= 0.4;
     case "pf": return s.pf >= 0.8;
-    case "fta": return s.fta >= 0.6;
+    case "fta": case "ftm": return s.fta >= 0.6;
     case "fb": return s.min >= 20;
     case "q1pts": case "h1pts": case "q1pra": case "h1pra": return s.min >= 12;
     case "q1reb": case "h1reb": return s.reb >= 3;

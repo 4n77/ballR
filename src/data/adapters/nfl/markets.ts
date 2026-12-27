@@ -7,16 +7,16 @@ export const scrimmageTds = (s: StatLine) => g(s, "rtd") + g(s, "rectd");
 /** NFL player props the weekly box scores can settle, most common first. */
 export const NFL_MARKETS: MarketDef[] = [
   { id: "pyd", label: "Passing Yards", short: "Pass Yds", kind: "ou", minLine: 149.5, locked: true, primaryStat: "pyd", max: 500, value: (s) => g(s, "pyd") },
+  { id: "pry", label: "Pass+Rush Yards", short: "Pass+Rush", kind: "ou", minLine: 159.5, primaryStat: "pyd", max: 550, value: (s) => g(s, "pyd") + g(s, "ryd") },
   { id: "ptd", label: "Passing TDs", short: "Pass TD", kind: "ou", primaryStat: "ptd", max: 5.5, value: (s) => g(s, "ptd") },
   { id: "cmp", label: "Completions", short: "Comp", kind: "ou", minLine: 12.5, primaryStat: "cmp", max: 45, value: (s) => g(s, "cmp") },
   { id: "att", label: "Pass Attempts", short: "Pass Att", kind: "ou", minLine: 19.5, primaryStat: "att", max: 60, value: (s) => g(s, "att") },
   { id: "int", label: "Interceptions", short: "INT", kind: "ou", primaryStat: "int", max: 3.5, value: (s) => g(s, "int") },
   { id: "ryd", label: "Rushing Yards", short: "Rush Yds", kind: "ou", minLine: 9.5, primaryStat: "ryd", max: 220, value: (s) => g(s, "ryd") },
+  { id: "rry", label: "Rush+Rec Yards", short: "Rush+Rec", kind: "ou", minLine: 19.5, primaryStat: "ryd", max: 260, value: (s) => g(s, "ryd") + g(s, "recyd") },
   { id: "car", label: "Rush Attempts", short: "Carries", kind: "ou", minLine: 4.5, primaryStat: "car", max: 35, value: (s) => g(s, "car") },
   { id: "rec", label: "Receptions", short: "Rec", kind: "ou", minLine: 1.5, primaryStat: "rec", max: 16, value: (s) => g(s, "rec") },
   { id: "recyd", label: "Receiving Yards", short: "Rec Yds", kind: "ou", minLine: 9.5, primaryStat: "recyd", max: 220, value: (s) => g(s, "recyd") },
-  { id: "rry", label: "Rush+Rec Yards", short: "R+R Yds", kind: "ou", minLine: 19.5, primaryStat: "ryd", max: 260, value: (s) => g(s, "ryd") + g(s, "recyd") },
-  { id: "pry", label: "Pass+Rush Yards", short: "P+R Yds", kind: "ou", minLine: 159.5, primaryStat: "pyd", max: 550, value: (s) => g(s, "pyd") + g(s, "ryd") },
   { id: "atd", label: "Touchdowns", short: "Touchdowns", kind: "yesno", primaryStat: "td", max: 0.5, value: (s) => (scrimmageTds(s) >= 1 ? 1 : 0) },
   { id: "td2", label: "2+ TDs", short: "2+ TD", kind: "yesno", primaryStat: "td", max: 0.5, value: (s) => (scrimmageTds(s) >= 2 ? 1 : 0) },
   { id: "fpts", label: "Fantasy Score (PPR)", short: "Fantasy", kind: "ou", minLine: 4.5, primaryStat: "fpts", max: 60, value: (s) => g(s, "fpts") },
@@ -32,8 +32,8 @@ function periodMarkets(): MarketDef[] {
     ["ryd", "Rushing Yards", "Rush Yds", "ryd", ["ryd"], 220],
     ["rec", "Receptions", "Rec", "rec", ["rec"], 16],
     ["recyd", "Receiving Yards", "Rec Yds", "recyd", ["recyd"], 220],
-    ["rry", "Rush+Rec Yards", "R+R Yds", "ryd", ["ryd", "recyd"], 260],
-    ["pry", "Pass+Rush Yards", "P+R Yds", "pyd", ["pyd", "ryd"], 550],
+    ["rry", "Rush+Rec Yards", "Rush+Rec", "ryd", ["ryd", "recyd"], 260],
+    ["pry", "Pass+Rush Yards", "Pass+Rush", "pyd", ["pyd", "ryd"], 550],
   ];
   return base.flatMap(([id, label, short, primaryStat, keys, max]) => (["q1", "h1"] as const).map((p): MarketDef => ({
     id: `${p}${id}`, label: `${p === "q1" ? "1st Quarter" : "1st Half"} ${label}`, short: `${p === "q1" ? "Q1" : "1H"} ${short}`, kind: "ou",
@@ -68,8 +68,8 @@ export function nflEligible(marketId: string, pos: string, s: StatLine): boolean
 
 /** Markets that fit each position, for players with no line this week. Props always count too. */
 export const POS_MARKETS: Record<string, string[]> = {
-  QB: ["pyd", "ptd", "cmp", "att", "int", "pry", "ryd", "car", "atd", "fpts", "sk"],
-  RB: ["ryd", "car", "rry", "rec", "recyd", "atd", "td2", "fpts", "tgt"],
+  QB: ["pyd", "pry", "ptd", "cmp", "att", "int", "ryd", "car", "atd", "fpts", "sk"],
+  RB: ["ryd", "rry", "car", "rec", "recyd", "atd", "td2", "fpts", "tgt"],
   WR: ["rec", "recyd", "tgt", "atd", "td2", "fpts", "ryd", "car"],
   TE: ["rec", "recyd", "tgt", "atd", "td2", "fpts"],
   DL: ["dsk"],

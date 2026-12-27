@@ -36,7 +36,6 @@ export const NBA_MARKETS: MarketDef[] = [
   { id: "sb", label: "Stl+Blk", short: "S+B", kind: "ou", noPicks: true, primaryStat: "stl", max: 12, value: (s) => g(s, "stl") + g(s, "blk") },
   { id: "tov", label: "Turnovers", short: "TO", kind: "ou", primaryStat: "tov", max: 10, noValue: true, cardOnly: true, value: (s) => g(s, "tov") },
   { id: "pf", label: "Fouls", short: "PF", kind: "ou", primaryStat: "pf", max: 6, noValue: true, cardOnly: true, value: (s) => g(s, "pf") },
-  { id: "fta", label: "FT Attempted", short: "FTA", kind: "ou", minLine: 1.5, noPicks: true, primaryStat: "fta", max: 20, value: (s) => g(s, "fta") },
   { id: "dd", label: "Double Double", short: "Dbl-Dbl", kind: "yesno", primaryStat: "reb", max: 0.5, value: (s) => (doubles(s) >= 2 ? 1 : 0) },
   { id: "td", label: "Triple Double", short: "Trp-Dbl", kind: "yesno", primaryStat: "ast", max: 0.5, value: (s) => (doubles(s) >= 3 ? 1 : 0) },
   { id: "fpp", label: "Fantasy Score (PrizePicks)", short: "FS PP", kind: "ou", minLine: 10.5, primaryStat: "pts", max: 80, value: (s) => Math.round(fantasy(s) * 10) / 10 },
@@ -46,6 +45,8 @@ export const NBA_MARKETS: MarketDef[] = [
   { id: "fgm", label: "Field Goals Made", short: "FGM", kind: "ou", primaryStat: "pts", max: 25, noValue: true, noPicks: true, cardOnly: true, value: (s) => g(s, "fgm") },
   { id: "fga", label: "Field Goals Attempted", short: "FGA", kind: "ou", primaryStat: "pts", max: 40, noValue: true, noPicks: true, cardOnly: true, value: (s) => g(s, "fga") },
   { id: "fg2m", label: "2PT Made", short: "2PTM", kind: "ou", primaryStat: "pts", max: 20, noValue: true, noPicks: true, cardOnly: true, value: (s) => g(s, "fgm") - g(s, "fg3m") },
+  { id: "ftm", label: "FT Made", short: "FTM", kind: "ou", primaryStat: "ftm", max: 20, noValue: true, noPicks: true, cardOnly: true, value: (s) => g(s, "ftm") },
+  { id: "fta", label: "FT Attempted", short: "FTA", kind: "ou", primaryStat: "fta", max: 20, noValue: true, noPicks: true, cardOnly: true, value: (s) => g(s, "fta") },
   { id: "fud", label: "Fantasy Score (Underdog)", short: "FS UD", kind: "ou", minLine: 10.5, primaryStat: "pts", max: 80, value: (s) => Math.round(fantasy(s) * 10) / 10 },
 ];
 
