@@ -29,7 +29,7 @@ export function Orb({ size = 56, still }: { size?: number; still?: boolean }) {
         <span className={cn("absolute -inset-1/4", !still && "anim-rts-spin")}
           style={{ background: "conic-gradient(from 0deg, transparent 0 18%, rgb(255 255 255 / 0.22) 24%, transparent 32% 62%, rgb(196 181 253 / 0.25) 70%, transparent 78%)" }} />
         {/* the mark, floating in the middle */}
-        <svg viewBox="0 0 1254 1254" className="absolute inset-[22%] drop-shadow-[0_0_6px_rgb(237_233_254/0.9)]">
+        <svg viewBox="0 0 1254 1254" width="56%" height="56%" className="absolute top-[22%] left-[22%] h-[56%] w-[56%] drop-shadow-[0_0_6px_rgb(237_233_254/0.9)]">
           <g transform={RTS_TRANSFORM}><path d={RTS_PATH} fill="#f5f3ff" /></g>
         </svg>
         {/* specular highlight */}
