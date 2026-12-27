@@ -6,13 +6,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          UA="Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
-          S=https://api.sofascore.com/api/v1
-          echo "=== seasons"; curl -s -m 20 -A "$UA" "$S/unique-tournament/138/seasons" | head -c 400; echo
-          SID=$(curl -s -m 20 -A "$UA" "$S/unique-tournament/138/seasons" | jq -r '.seasons[0].id')
-          echo "=== next $SID"; curl -s -m 20 -A "$UA" "$S/unique-tournament/138/season/$SID/events/next/0" | jq -c '.events[:3][] | {id, h:.homeTeam.name, a:.awayTeam.name, t:.startTimestamp}'
-          EID=$(curl -s -m 20 -A "$UA" "$S/unique-tournament/138/season/$SID/events/next/0" | jq -r '.events[0].id')
-          echo "=== lineups $EID"; curl -s -m 20 -A "$UA" "$S/event/$EID/lineups" | jq -c '{confirmed, hm:.home.missingPlayers, am:.away.missingPlayers}' | head -c 2500; echo
-          LID=$(curl -s -m 20 -A "$UA" "$S/unique-tournament/138/season/$SID/events/last/0" | jq -r '.events[-1].id')
-          echo "=== last lineups $LID"; curl -s -m 20 -A "$UA" "$S/event/$LID/lineups" | jq -c '{hm:.home.missingPlayers, am:.away.missingPlayers}' | head -c 1500; echo
-          echo "=== wnba sofa"; curl -s -m 20 -A "$UA" -o /dev/null -w "%{http_code}\n" "$S/unique-tournament/486/seasons"
+          F=https://api-live.euroleague.net/v2/competitions/E/seasons/E2026
+          echo "=== clubs"; curl -s -m 20 "$F/clubs" | head -c 600; echo
+          echo "=== people OLY"; curl -s -m 20 "$F/clubs/OLY/people" | head -c 2500; echo
+          echo "=== v3 people"; curl -s -m 20 "https://api-live.euroleague.net/v3/competitions/E/seasons/E2026/clubs/OLY/people" | head -c 1500; echo
+          echo "=== games next"; curl -s -m 20 "$F/games?gameCode=180" | head -c 800; echo
+          for l in eurl euroleague basketball-euroleague; do echo "=== espn $l"; curl -s -m 20 -o /dev/null -w "%{http_code}\n" "https://site.api.espn.com/apis/site/v2/sports/basketball/$l/injuries"; done
