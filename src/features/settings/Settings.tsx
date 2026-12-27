@@ -3,6 +3,7 @@ import { BookBadge, Button, Segmented, Select, Toggle } from "@/components/ui";
 import { useAdapter } from "@/data/hooks";
 import { useSettings } from "@/store/settings";
 import { useMarketPrefs } from "@/store/markets";
+import { useRts } from "@/features/rts/store";
 import { useUi } from "@/store/ui";
 import { deviceTimeZone, tipOff } from "@/lib/format";
 
@@ -54,6 +55,9 @@ export function Settings() {
       </Group>
 
       <Group title="Odds">
+        <Row label="RTS assistant" hint="The crystal ball in the corner">
+          <RtsToggle />
+        </Row>
         <Row label="Odds format" hint={s.oddsFormat === "decimal" ? "1.91" : "-110"}>
           <Segmented value={s.oddsFormat} onChange={s.setOddsFormat} options={[{ value: "decimal", label: "Decimal" }, { value: "american", label: "American" }]} />
         </Row>
@@ -93,4 +97,10 @@ export function Settings() {
       </p>
     </div>
   );
+}
+
+function RtsToggle() {
+  const hidden = useRts((r) => r.hidden);
+  const setHidden = useRts((r) => r.setHidden);
+  return <Toggle checked={!hidden} onChange={() => setHidden(!hidden)} label="Show RTS assistant" />;
 }

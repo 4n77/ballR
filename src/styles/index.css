@@ -202,3 +202,17 @@ button:disabled { cursor: default; }
   85%, 100% { transform: translateX(120%); }
 }
 @media (prefers-reduced-motion: reduce) { .grade-shine::after { animation: none; display: none; } }
+
+/* RTS assistant: the crystal ball floats, its sheen turns, the typing dots pulse. */
+@keyframes rts-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@keyframes rts-spin { to { transform: rotate(360deg); } }
+@keyframes rts-dot { 0%, 80%, 100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-2px); } }
+@keyframes rts-glow { 0%, 100% { opacity: 0.55; } 50% { opacity: 0.9; } }
+@keyframes rts-pop { from { opacity: 0; transform: translateY(12px) scale(0.96); } to { opacity: 1; transform: none; } }
+@utility anim-rts-float { animation: rts-float 4.2s ease-in-out infinite; }
+@utility anim-rts-spin { animation: rts-spin 9s linear infinite; }
+@utility anim-rts-glow { animation: rts-glow 3.2s ease-in-out infinite; }
+@utility anim-rts-pop { animation: rts-pop 240ms var(--ease-out) both; }
+@media (prefers-reduced-motion: reduce) {
+  .anim-rts-float, .anim-rts-spin, .anim-rts-glow { animation: none; }
+}

@@ -1,3 +1,4 @@
+import { Rts } from "@/features/rts/Rts";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import type { SportId } from "@/data/types";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
@@ -194,6 +195,7 @@ export function AppShell() {
       </nav>
 
       <SportPicker />
+      <Rts />
 
       {toast && (
         <div className="anim-rise pointer-events-none fixed inset-x-0 bottom-24 z-[60] flex justify-center md:bottom-8">
