@@ -62,9 +62,12 @@ jobs:
           git show FETCH_HEAD:data/darts.json > public/data/darts.json || rm -f public/data/darts.json
           git show FETCH_HEAD:data/nfl-injuries.json > public/data/nfl-injuries.json || rm -f public/data/nfl-injuries.json
           git show FETCH_HEAD:data/nfl-injury-history.json > public/data/nfl-injury-history.json || rm -f public/data/nfl-injury-history.json
+          git show FETCH_HEAD:data/wnba-injuries.json > public/data/wnba-injuries.json || rm -f public/data/wnba-injuries.json
+          git show FETCH_HEAD:data/wnba-injury-history.json > public/data/wnba-injury-history.json || rm -f public/data/wnba-injury-history.json
           git show FETCH_HEAD:data/nhl-shots.json > public/data/nhl-shots.json || rm -f public/data/nhl-shots.json
           git show FETCH_HEAD:data/racing.json > public/data/racing.json || rm -f public/data/racing.json
           node scripts/build-injuries.mjs
+          node scripts/build-wnba-injuries.mjs
         timeout-minutes: 10
       - run: npm run build
         env:

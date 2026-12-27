@@ -1,9 +1,13 @@
 /**
- * The NBA's official injury report, from public/data/nba-injuries.json (scripts/build-injuries.mjs,
- * refreshed every 20 minutes by a workflow). Player keys are already the site's ids.
+ * Basketball injury reports, from public/data/{league}-injuries.json (NBA: the league's official report,
+ * scripts/build-injuries.mjs; WNBA: scripts/build-wnba-injuries.mjs), refreshed every 20 minutes by a
+ * workflow. Player keys are already the site's ids. EuroLeague has none.
  */
 import type { Injury, InjuryReport, InjuryStatus } from "@/data/types";
-import { teamIdMap } from "./snapshot";
+import { teamIdMap, withLeague, type BasketLeague } from "./snapshot";
+
+/** Leagues with an injury report. */
+export const hasReport = (l: string) => l === "nba" || l === "wnba";
 
 interface Raw {
   v: number;
@@ -53,13 +57,13 @@ export function shortReason(reason: string): string {
   return part === part.toUpperCase() ? part : part.charAt(0).toUpperCase() + part.slice(1).toLowerCase();
 }
 
-let raw0: Promise<Raw | null> | null = null;
-const readRaw = () => (raw0 ??= fetch(`${import.meta.env.BASE_URL}data/nba-injuries.json`, { cache: "no-cache" })
-  .then((r) => (r.ok ? (r.json() as Promise<Raw>) : null)).catch(() => null));
+const raw0: Partial<Record<string, Promise<Raw | null>>> = {};
+const readRaw = (l: string) => (raw0[l] ??= hasReport(l) ? fetch(`${import.meta.env.BASE_URL}data/${l}-injuries.json`, { cache: "no-cache" })
+  .then((r) => (r.ok ? (r.json() as Promise<Raw>) : null)).catch(() => null) : Promise.resolve(null));
 
 /** The report with team ids resolved by the given map (the snapshot's own, so it can be read while the snapshot builds). */
-export async function readInjuryReport(tid: Map<number, string>): Promise<InjuryReport | null> {
-  const raw = await readRaw();
+export async function readInjuryReport(tid: Map<number, string>, league: string = "nba"): Promise<InjuryReport | null> {
+  const raw = await readRaw(league);
   if (!raw?.players || !raw.key) return null;
   // A report is for that day's games: ignore one more than a day and a half old.
   const at = Date.parse(`${raw.key.replace(" ", "T")}:00-05:00`);
@@ -77,11 +81,10 @@ export async function readInjuryReport(tid: Map<number, string>): Promise<Injury
   return { report: label, players, teams: (raw.teams ?? []).map((t) => tid.get(Number(t)) ?? t) };
 }
 
-let p: Promise<InjuryReport | null> | null = null;
+const p: Partial<Record<string, Promise<InjuryReport | null>>> = {};
 
-export function getInjuryReport(): Promise<InjuryReport | null> {
-  p ??= teamIdMap().then(readInjuryReport).catch(() => null);
-  return p;
+export function getInjuryReport(league: BasketLeague = "nba"): Promise<InjuryReport | null> {
+  return (p[league] ??= withLeague(league, teamIdMap)().then((tid) => readInjuryReport(tid, league)).catch(() => null));
 }
 
 /** Every day's final report this season (scripts/build-injuries.mjs), by ET date. */
@@ -90,10 +93,11 @@ export interface ReportHistory {
   days: Map<string, Map<string, [InjuryStatus, string]>>;
 }
 
-let h: Promise<ReportHistory | null> | null = null;
+const h: Partial<Record<string, Promise<ReportHistory | null>>> = {};
 
-export function getReportHistory(): Promise<ReportHistory | null> {
-  h ??= fetch(`${import.meta.env.BASE_URL}data/nba-injury-history.json`, { cache: "no-cache" })
+export function getReportHistory(league: string = "nba"): Promise<ReportHistory | null> {
+  if (!hasReport(league)) return Promise.resolve(null);
+  return (h[league] ??= fetch(`${import.meta.env.BASE_URL}data/${league}-injury-history.json`, { cache: "no-cache" })
     .then((r) => (r.ok ? (r.json() as Promise<{ v: number; reasons: string[]; days: Record<string, [number, number, number][] | null> }>) : null))
     .then((raw) => {
       if (!raw?.days) return null;
@@ -104,6 +108,5 @@ export function getReportHistory(): Promise<ReportHistory | null> {
       }
       return { days };
     })
-    .catch(() => null);
-  return h;
+    .catch(() => null));
 }

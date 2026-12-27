@@ -4,15 +4,16 @@ import * as data from "./snapshot";
 import { withLeague, type BasketLeague } from "./snapshot";
 import { getShotData, shotMetrics } from "./shots";
 import { statsFromTable, type MatchupMetric } from "../../types";
-import { getInjuryReport } from "./injuries";
+import { getInjuryReport, hasReport } from "./injuries";
 
 /**
  * Basketball adapters. Data comes from the snapshots built by scripts/build-data.mjs, one per league.
- * Shot charts and the official injury report are NBA only.
+ * Shot charts are NBA only; injury reports are NBA and WNBA.
  */
 function basketball(league: BasketLeague): SportAdapter {
   const L = <A extends unknown[], R>(fn: (...a: A) => R) => withLeague(league, fn);
   const nba = league === "nba";
+  const rep = hasReport(league);
   // Box-score numbers, then (NBA only) shot-location numbers placed after his position's rows.
   const table = async (pos: string, marketId: string, pid?: string): Promise<MatchupMetric[]> => {
     const [base, shots] = await Promise.all([L(data.getMatchupTable)(pos, marketId, pid), nba ? shotMetrics(pos, marketId, pid) : []]);
@@ -36,7 +37,7 @@ function basketball(league: BasketLeague): SportAdapter {
     getDepthChart: L(data.getDepthChart),
     getAbsences: L(data.getAbsences),
     getGameBox: L(data.getGameBox),
-    getInjuryHistory: nba ? L(data.getInjuryHistory) : undefined,
+    getInjuryHistory: rep ? L(data.getInjuryHistory) : undefined,
     getInjuryImpact: L(data.getInjuryImpact),
     getTeamContext: L(data.getTeamContext),
     getDefenseVsPosition: L(data.getDvp),
@@ -54,8 +55,8 @@ function basketball(league: BasketLeague): SportAdapter {
     getTraits: L(data.getTraits),
     getGameOdds: L(data.getGameOdds),
     getShotData: nba ? getShotData : () => Promise.resolve(null),
-    getInjuryReport: nba ? getInjuryReport : undefined,
-    getReturning: nba ? L(data.getReturning) : undefined,
+    getInjuryReport: rep ? () => getInjuryReport(league) : undefined,
+    getReturning: rep ? L(data.getReturning) : undefined,
   };
 }
 

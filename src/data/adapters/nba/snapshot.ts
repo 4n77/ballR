@@ -20,7 +20,7 @@ import { gradeProp, type GradeInput } from "@/stats/grade";
 import { NBA_MARKETS, NBA_MARKET_MAP, NBA_STATS, DVP_STATS } from "./markets";
 import { NBA_TEAMS, TEAM_TZ, VENUES, headshotUrl } from "./teams";
 import { hitRates } from "../../derive";
-import { NOT_INJURY, getInjuryReport, getReportHistory, readInjuryReport, shortReason } from "./injuries";
+import { NOT_INJURY, getInjuryReport, getReportHistory, hasReport, readInjuryReport, shortReason } from "./injuries";
 
 /* ---------------------------------------------------------------- file format */
 
@@ -538,7 +538,7 @@ function world(): Promise<World> {
     })
     .then(async (snap) => {
       const w = build(snap, l, await periods);
-      if (l === "nba") await addReturning(w).catch(() => undefined);
+      if (hasReport(l)) await addReturning(w).catch(() => undefined);
       return w;
     });
   p.catch(() => { delete worldP[l]; });
@@ -647,7 +647,7 @@ export async function getDepthChart(teamId: string, gameId?: string): Promise<De
   const rotation = [...cands.values()].filter((c) => c.played >= 2 && base(c) >= 8);
   // OUT on the official report is out. Once the team has filed for this game, anyone not ruled out
   // plays; before that, two straight missed games also counts as out.
-  const report = await getInjuryReport();
+  const report = await getInjuryReport(w.league);
   const filed = !!report?.teams.includes(teamId);
   const isOut = (c: Cand) => report?.players[c.id]?.status === "Out" || (!filed && c.missed >= 2);
   const out = rotation.filter(isOut);
@@ -819,7 +819,7 @@ export async function getGameBox(gameId: string): Promise<GameBox | null> {
   const w = await world();
   const both = w.gameIx.get(gameId);
   if (!both?.length) return null;
-  const hist = w.league === "nba" ? await getReportHistory() : null;
+  const hist = await getReportHistory(w.league);
   const g0 = both[0];
   const rows = w.rowsByGame.get(g0.gi) ?? [];
   const home = both.find((g) => g.home) ?? g0, away = both.find((g) => !g.home) ?? g0;
@@ -902,7 +902,7 @@ const isGLeague = (reason: string) => shortReason(reason) === "G League";
  * not ruled out (Out or Doubtful). They get props too, though they have no game in the team's last three.
  */
 async function addReturning(w: World) {
-  const [rep, hist] = await Promise.all([readInjuryReport(w.tid), getReportHistory()]);
+  const [rep, hist] = await Promise.all([readInjuryReport(w.tid, w.league), getReportHistory(w.league)]);
   if (!rep) return;
   const playing = new Set(w.games.flatMap((g) => [g.homeId, g.awayId]));
   for (const p of Object.values(w.players)) {
@@ -935,7 +935,7 @@ async function addReturning(w: World) {
   if (w.returning.size) w.props.push(...buildProps(w, new Set(w.returning.keys())));
 }
 
-/** Players back for the next game after an absence (NBA only). */
+/** Players back for the next game after an absence (leagues with an injury report). */
 export async function getReturning(): Promise<Record<string, Returning>> {
   const w = await world();
   return Object.fromEntries(w.returning);
@@ -946,7 +946,8 @@ export async function getReturning(): Promise<Record<string, Returning>> {
  * report gave on those days, and whether his minutes dipped once he was back.
  */
 export async function getInjuryHistory(teamId: string): Promise<InjuryHistory[]> {
-  const [w, hist] = await Promise.all([world(), getReportHistory()]);
+  const w = await world();
+  const hist = await getReportHistory(w.league);
   const tg = [...(w.teamGamesNow[teamId] ?? [])].reverse(); // oldest first
   if (!tg.length) return [];
   const out: InjuryHistory[] = [];

@@ -168,7 +168,7 @@ export function MatchupSection({ data }: { data: PlayerDetail }) {
                 </div>
               )}
               <p className="px-4 py-2.5 text-[11px] text-ink-3">
-                {nfl ? "Snap shares from the last three games, most snaps first" : "Starters and minutes from the last 10 games"}{injuries?.teams.includes(side) ? <>, with the official injury report ({injuries.report})</> : null}. Tap a player for his page; + and − filter the chart to games with or without him. {nfl ? "Snap share is his recent average" : "Backups can cover more than one position; minutes are his projected total. Players out have their minutes shared out"}
+                {nfl ? "Snap shares from the last three games, most snaps first" : "Starters and minutes from the last 10 games"}{injuries?.teams.includes(side) ? <>, with the {adapter.sport === "nba" ? "official " : ""}injury report ({injuries.report})</> : null}. Tap a player for his page; + and − filter the chart to games with or without him. {nfl ? "Snap share is his recent average" : "Backups can cover more than one position; minutes are his projected total. Players out have their minutes shared out"}
                 {d.spread !== null ? <>. Spread <Num>{`${d.spread > 0 ? "+" : ""}${d.spread}`}</Num>{d.estimated ? " (est.)" : ""}{nfl ? "" : d.blowout ? ": starters trimmed for blowout risk" : ": no blowout adjustment"}</> : null}.
               </p>
             </div>

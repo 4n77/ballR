@@ -84,8 +84,8 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
   }), [v.data.games, filter, market, line, side, v.oppRank]);
 
   const chronological = useMemo(() => games.slice().reverse(), [games]);
-  // The league's injury reports through the season (NBA only), to name what cut a night short.
-  const hist = useAsync(() => (v.sport === "nba" ? getReportHistory() : Promise.resolve(null)), [v.sport]);
+  // The league's injury reports through the season (NBA, WNBA), to name what cut a night short.
+  const hist = useAsync(() => getReportHistory(v.sport), [v.sport]);
   // NFL: his weekly injury report entries this season, to say whether a snap drop was an injury.
   const nflInj = useAsync(() => (v.sport === "nfl" ? getInjuryWeeks(v.data.player.id) : Promise.resolve(null)), [v.sport, v.data.player.id]);
   // His usual minutes over the timeframe, to spot a night cut short.
