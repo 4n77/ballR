@@ -1,0 +1,15 @@
+name: probe
+on: push
+jobs:
+  probe:
+    if: contains(github.event.head_commit.message, 'probe')
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          H="Authorization: Token $KEY"; B=https://sports.bzzoiro.com/basketball/api/v2
+          for p in "/events/7583/" "/events/7583/lineups/" "/injuries/" "/injuries/?league=2" "/events/7583/injuries/" "/players/1115/" "/teams/37/injuries/" "/missing-players/?event=7583" ; do
+            echo "=== $p"; curl -s -m 20 -H "$H" "$B$p" | head -c 1500; echo; done
+          echo "=== ESPN WNBA"; curl -s -m 20 "https://site.api.espn.com/apis/site/v2/sports/basketball/wnba/injuries" | head -c 1500; echo
+          echo "=== root"; curl -s -m 20 -H "$H" "$B/" | head -c 2000; echo
+        env:
+          KEY: ${{ secrets.BZZ_API_KEY }}
