@@ -7,10 +7,10 @@ import { PlayerSwitch, type SwitchPlayer } from "@/features/common/PlayerSwitch"
 import { Link } from "react-router-dom";
 import { ChevronDown, BarChart3, BedDouble, Layers, MapPin, Shirt, Swords, Timer, Trophy, LineChart, Minus, Plus, RotateCcw, Shield, SlidersHorizontal, Sigma, X } from "lucide-react";
 import { Num, PANEL, Segmented } from "@/components/ui";
-import { ModelCells, chanceTone, defAxisFrom, type ModelCell } from "@/features/common/ModelCells";
+import { defAxisFrom } from "@/features/common/ModelCells";
 import { TeamLogo } from "@/components/media";
 import { cn } from "@/lib/cn";
-import { formatLine, shortDate, signed, tipOff } from "@/lib/format";
+import { formatLine, shortDate, tipOff } from "@/lib/format";
 import { useSettings, useTimeZone } from "@/store/settings";
 import { useChartPrefs, type ChartType } from "@/store/player";
 import { formatOdds } from "@/lib/format";
@@ -88,13 +88,10 @@ export function Hero({ onOpenFilters }: { onOpenFilters: () => void }) {
 
   return (
     <div className="space-y-3">
-      {/* Pick: the model's numbers, a bookmark and the matchup. Side, hit rate and line sit on the chart. */}
-      <section className={PANEL + " p-3"}>
-        <div className="flex items-stretch gap-2">
-          <ModelStrip />
-          <SaveTag />
-        </div>
-        <MatchupStrip />
+      {/* Matchup and a bookmark, side by side, to keep the chart high. Side, hit rate and line sit on the chart. */}
+      <section className="flex items-stretch gap-2">
+        <div className="min-w-0 flex-1"><MatchupStrip /></div>
+        <SaveTag />
       </section>
 
       {/* Chart */}
@@ -327,7 +324,7 @@ function SaveTag() {
   const f = v.next;
   if (!f || p <= 0.001) return null;
   return (
-    <BookmarkButton className="h-auto w-11 self-stretch" bet={{
+    <BookmarkButton className="h-auto min-h-[40px] w-11 self-stretch rounded-lg" bet={{
       sport: "soccer", game: f.id, t: f.t, h: f.h, a: f.a, market: `prop:${v.pid}:${v.stat.key}`, marketTitle: `${v.stat.label} (player)`,
       outcome: `${v.side}@${v.line}`, label: `${v.player?.name ?? "Player"} ${v.side === "over" ? "over" : "under"} ${v.line} ${v.stat.short}`,
       price: Math.round((1 / p) * 100) / 100, book: "Fair", p, href: `/soccer/player/${v.pid}?stat=${v.stat.key}&line=${v.line}`,
@@ -360,7 +357,7 @@ function MatchupStrip() {
   const [open, setOpen] = useState(false);
   const tz = useTimeZone();
   const f = v.next;
-  if (!f || v.nextOpp == null) return <p className="mt-2 rounded-lg bg-card-2 px-3 py-2 text-xs text-ink-3">No match for his club in the next week.</p>;
+  if (!f || v.nextOpp == null) return <p className="rounded-lg border border-line bg-card px-3 py-2 text-xs text-ink-3">No match for his club in the next week.</p>;
   const opp = v.asTeam(v.nextOpp);
   const d = v.def(v.nextOpp, f.l);
   const posName = POSITIONS.find((p) => p.key === v.pos)?.plural ?? "players";
@@ -371,15 +368,15 @@ function MatchupStrip() {
   const vs = d ? Math.round(d.vsLeague * 100) : null;
   const home = f.h === v.team;
   return (
-    <div className="mt-2 rounded-lg bg-card-2 px-3 py-2">
+    <div className="rounded-lg border border-line bg-card px-3 py-2">
       <div className="flex items-center gap-1">
       <Link to={`/soccer/match/${f.id}?tab=players&stat=${v.stat.key}&line=${v.line}`} className="flex min-w-0 flex-1 items-center gap-2 hover:text-accent">
         <TeamLogo team={opp} size={18} />
         <span className="min-w-0 flex-1 truncate text-sm text-ink">{home ? "v" : "@"} {opp.name}</span>
         <span className="shrink-0 text-[11px] text-ink-3">{tipOff(new Date(f.t * 1000).toISOString(), tz)}</span>
         {d && (
-          <span className={cn("inline-flex h-6 shrink-0 items-center rounded-[5px] px-2 text-[10px] tracking-[0.08em]", tier === "tough" ? "bg-neg-soft text-neg" : tier === "soft" ? "bg-pos-soft text-pos" : "bg-card-3 text-ink-2")}>
-            {tier.toUpperCase()}
+          <span className={cn("inline-flex h-6 shrink-0 items-center rounded-[5px] px-2 text-[11px]", tier === "tough" ? "bg-neg-soft text-neg" : tier === "soft" ? "bg-pos-soft text-pos" : "bg-card-3 text-ink-2")}>
+            {tier === "tough" ? "Tough defence" : tier === "soft" ? "Easier defence" : "Average defence"}
           </span>
         )}
       </Link>
@@ -505,23 +502,6 @@ function NextGameCard() {
       defTitle={`${v.asTeam(opp).abbr} v ${posName}`} rows={def} n={rows.length}
       note={`A game to ${posName} in this competition. The highlighted row is the stat on screen.`} />
   );
-}
-
-/** The model's numbers for the pick on screen, inside the pick card. */
-function ModelStrip() {
-  const v = useSv();
-  const fmt = useSettings((st) => st.oddsFormat);
-  if (!v.prop || v.pOver == null) return <p className="min-w-0 flex-1 self-center text-xs text-ink-3">No price: not expected to play.</p>;
-  const pSide = v.side === "over" ? v.pOver : 1 - v.pOver;
-  const mean = v.prop.mean;
-  const diff = mean - v.line;
-  const cells: ModelCell[] = [
-    { k: "Projection", v: mean.toFixed(2) },
-    { k: "Proj v line", v: signed(Math.round(diff * 100) / 100), tone: Math.abs(diff) < 0.005 ? "" : (diff > 0) === (v.side === "over") ? "text-pos" : "text-neg" },
-    { k: `Fair · ${Math.round(pSide * 100)}%`, v: pSide > 0.001 ? formatOdds(1 / pSide, fmt) : "-", tone: chanceTone(pSide) },
-    { k: "Minutes", v: `${Math.round(v.prop.expMin)}'` },
-  ];
-  return <ModelCells cells={cells} className="flex-1" />;
 }
 
 /** Everyone in his next match with a line on this stat (the model only prices players who get it: keepers for saves only). */
