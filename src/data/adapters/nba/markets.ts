@@ -42,6 +42,10 @@ export const NBA_MARKETS: MarketDef[] = [
   { id: "fpp", label: "Fantasy Score (PrizePicks)", short: "FS PP", kind: "ou", minLine: 10.5, primaryStat: "pts", max: 80, value: (s) => Math.round(fantasy(s) * 10) / 10 },
   { id: "fb", label: "First Basket", short: "1st bkt", kind: "yesno", primaryStat: "pts", max: 0.5, noValue: true, cardOnly: true, needs: "fbk", value: (s) => g(s, "fbk") },
   ...periodMarkets(),
+  // Shooting volume: player pages only, never on the board or home screen.
+  { id: "fgm", label: "Field Goals Made", short: "FGM", kind: "ou", primaryStat: "pts", max: 25, noValue: true, noPicks: true, cardOnly: true, value: (s) => g(s, "fgm") },
+  { id: "fga", label: "Field Goals Attempted", short: "FGA", kind: "ou", primaryStat: "pts", max: 40, noValue: true, noPicks: true, cardOnly: true, value: (s) => g(s, "fga") },
+  { id: "fg2m", label: "2PT Made", short: "2PTM", kind: "ou", primaryStat: "pts", max: 20, noValue: true, noPicks: true, cardOnly: true, value: (s) => g(s, "fgm") - g(s, "fg3m") },
   { id: "fud", label: "Fantasy Score (Underdog)", short: "FS UD", kind: "ou", minLine: 10.5, primaryStat: "pts", max: 80, value: (s) => Math.round(fantasy(s) * 10) / 10 },
 ];
 

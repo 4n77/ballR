@@ -344,7 +344,7 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
                 const val = market.value(g.stats);
                 return {
                   key: g.id, value: val, date: g.date, opp: v.teams[g.opp], home: g.home, outline: g.opp === v.data.opponent.id, ...ghostFor(market, g, adapter.markets), flag: v.sport !== "nfl" ? gameNote(g, usualMin, v.sport, injuryAround(hist.data, v.data.player.id, g.date), returns.get(g.id)) : snapNote(g, usualMin, nflInj.data, v.data.games[0]?.id === g.id),
-                  title: `${shortDate(g.date, tz)} ${g.home ? "v" : "@"} ${v.teams[g.opp]?.abbr ?? ""}: ${val} ${market.short} in ${g.minutes}${ui.min.unit}${ui.min.unit === "%" ? " of snaps" : ""}${market.id === "rec" ? ` on ${g.stats.tgt ?? 0} targets` : market.id === "cmp" ? ` on ${g.stats.att ?? 0} attempts` : market.id === "dsk" ? `: ${g.stats.dsk ?? 0} sacks, ${g.stats.qbh ?? 0} QB hits` : ""}${v.sport !== "nfl" && g.stats.pf != null ? `. Fouls: ${foulText(g.stats)}${(g.stats.pf ?? 0) >= 5 ? ", foul trouble" : ""}` : ""}`,
+                  title: `${shortDate(g.date, tz)} ${g.home ? "v" : "@"} ${v.teams[g.opp]?.abbr ?? ""}: ${val} ${market.short} in ${g.minutes}${ui.min.unit}${ui.min.unit === "%" ? " of snaps" : ""}${market.id === "rec" ? ` on ${g.stats.tgt ?? 0} targets` : market.id === "cmp" ? ` on ${g.stats.att ?? 0} attempts` : market.id === "fgm" ? ` on ${g.stats.fga ?? 0} attempts` : market.id === "fg3m" ? ` on ${g.stats.fg3a ?? 0} attempts` : market.id === "fg2m" ? ` on ${(g.stats.fga ?? 0) - (g.stats.fg3a ?? 0)} attempts` : market.id === "dsk" ? `: ${g.stats.dsk ?? 0} sacks, ${g.stats.qbh ?? 0} QB hits` : ""}${v.sport !== "nfl" && g.stats.pf != null ? `. Fouls: ${foulText(g.stats)}${(g.stats.pf ?? 0) >= 5 ? ", foul trouble" : ""}` : ""}`,
                 };
               })}
               line={line}
@@ -727,6 +727,10 @@ function ghostFor(market: MarketDef, g: GameRecord, all: MarketDef[]): { ghost?:
   if (parent) return { ghost: Math.round(parent.value(g.stats) * 10) / 10 };
   if (marketId === "rec") return { ghost: g.stats.tgt ?? 0, ghostLabel: "tgt" };
   if (marketId === "cmp") return { ghost: g.stats.att ?? 0, ghostLabel: "att" };
+  // Basketball makes: the attempts behind them, greyed out.
+  if (marketId === "fgm") return { ghost: g.stats.fga ?? 0, ghostLabel: "FGA" };
+  if (marketId === "fg3m") return { ghost: g.stats.fg3a ?? 0, ghostLabel: "3PA" };
+  if (marketId === "fg2m") return { ghost: (g.stats.fga ?? 0) - (g.stats.fg3a ?? 0), ghostLabel: "2PA" };
   return {};
 }
 

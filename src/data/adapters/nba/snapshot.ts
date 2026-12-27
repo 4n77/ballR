@@ -391,6 +391,8 @@ function eligible(marketId: string, s: StatLine, _starter: boolean): boolean {
     case "q1pts": case "h1pts": case "q1pra": case "h1pra": return s.min >= 12;
     case "q1reb": case "h1reb": return s.reb >= 3;
     case "q1ast": case "h1ast": return s.ast >= 2;
+    case "fgm": case "fga": return s.fga >= 3;
+    case "fg2m": return s.fga - s.fg3a >= 2;
     default: return false;
   }
 }
