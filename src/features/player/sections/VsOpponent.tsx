@@ -10,7 +10,7 @@ import { sportUi } from "@/data/sportUi";
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { PlayerGameSheet } from "../GameSheet";
-import { DEF_NOTE, DefenderBody, TierChip } from "./Defenders";
+import { DEF_NOTE, DefenderBody, TierChip, easeTone } from "./Defenders";
 
 const inches = (cm: number) => `${Math.floor(Math.round(cm / 2.54) / 12)}'${Math.round(cm / 2.54) % 12}"`;
 
@@ -124,8 +124,8 @@ export function LikelyDefendersSection() {
               ))}
             </div>
             <div className="min-w-0 text-xs leading-snug text-ink-3">
-              <div><span className="text-ink">{top?.name.split(" ").slice(-1)[0]}</span> most likely</div>
-              {blend && <div>{cap(groupWord(data.player.position))} shoot <Num className={bd <= -1 ? "text-pos" : bd >= 1 ? "text-neg" : "text-ink"}>{`${(blend.pct * 100).toFixed(1)}%`}</Num> v <Num>{`${(blend.exp * 100).toFixed(1)}%`}</Num> exp</div>}
+              <div>Most likely on him: <span className="text-ink">{top?.name.split(" ").slice(-1)[0]}</span></div>
+              {blend && <div>{cap(groupWord(data.player.position))} shoot <Num className={easeTone(bd)}>{`${(blend.pct * 100).toFixed(1)}%`}</Num> against them, <Num>{`${(blend.exp * 100).toFixed(1)}%`}</Num> usually</div>}
             </div>
           </div>
 
@@ -148,18 +148,14 @@ export function LikelyDefendersSection() {
                       <span className="relative flex"><PlayerFace player={p} team={opp} size={36} /></span>
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-1.5">
-                        <span className="truncate text-sm text-ink">{p?.name}</span>
-                        {r.prof?.tier && <TierChip tier={r.prof.tier} />}
-                      </span>
-                      <span className="block text-[11px] text-ink-3">
-                        {r.reason.startsWith("Started") ? "Starter" : "Bench"} · <Num>{r.minutes.toFixed(0)}</Num> min
-                      </span>
+                      <span className="block truncate text-sm text-ink">{p?.name}</span>
+                      <span className="block truncate text-[11px] text-ink-3">{r.reason.startsWith("Started") ? "Starter" : "Bench"} · <Num>{r.minutes.toFixed(0)}</Num> min</span>
+                      {r.prof?.tier && <span className="mt-1 flex"><TierChip tier={r.prof.tier} /></span>}
                     </span>
                     {r.vs && r.vs.fga > 0 && (
                       <span className="shrink-0 text-right">
-                        <span className={cn("block text-sm", dd <= -1 ? "text-pos" : dd >= 1 ? "text-neg" : "text-ink")}><Num>{`${(r.vs.fgPct * 100).toFixed(1)}%`}</Num></span>
-                        <span className="block text-[10px] text-ink-3"><Num>{`${dd > 0 ? "+" : ""}${dd.toFixed(1)}`}</Num> v exp</span>
+                        <span className={cn("block text-sm", easeTone(dd))}><Num>{`${(r.vs.fgPct * 100).toFixed(1)}%`}</Num> <span className="text-[10px] text-ink-3">FG</span></span>
+                        <span className="block text-[10px] text-ink-3"><Num className={easeTone(dd)}>{`${dd > 0 ? "+" : ""}${dd.toFixed(1)}`}</Num> v usual</span>
                       </span>
                     )}
                     <ChevronRight size={14} className={cn("shrink-0 text-ink-3 transition-transform", isOpen && "rotate-90")} />
@@ -168,7 +164,7 @@ export function LikelyDefendersSection() {
                     <div className="px-4 pb-3">
                       <p className="mb-2 flex flex-wrap gap-x-3 text-[11px] text-ink-3">
                         {me && them ? <span><Num className="text-ink">{inches(them)}</Num> v <Num>{inches(me)}</Num></span> : null}
-                        {fga > 0 && <span>His FG v {opp.abbr} with him: <Num className="text-ink">{`${fgm}/${fga}`}</Num> <Num>{`(${Math.round((fgm / fga) * 100)}%)`}</Num></span>}
+                        {fga > 0 && <span>His FG v {opp.abbr} with him on court: <Num className="text-ink">{`${fgm}/${fga}`}</Num> <Num>{`(${Math.round((fgm / fga) * 100)}%)`}</Num></span>}
                       </p>
                       {r.prof && <DefenderBody d={r.prof} focus={grp} compact />}
                       <div className="mt-2.5 grid grid-cols-2 gap-2 text-xs">
@@ -181,7 +177,7 @@ export function LikelyDefendersSection() {
               );
             })}
           </ul>
-          {adapter.getDefenderProfile && <p className="border-t border-line px-4 py-2 text-[10px] text-ink-3" title={DEF_NOTE}>Estimated from box scores and minutes. Tap for more.</p>}
+          {adapter.getDefenderProfile && <p className="border-t border-line px-4 py-2 text-[10px] text-ink-3" title={DEF_NOTE}><span className="text-pos">Green</span> is easier to score on, <span className="text-neg">red</span> is tougher. Estimated from box scores and minutes. Tap a defender for more.</p>}
         </>
       )}
     </Card>
