@@ -58,7 +58,7 @@ export function NhlFilterSheet({ open, onClose }: { open: boolean; onClose: () =
           </select>
         </div>
         <Row label={`Defence v ${posName} (${v.stat.label.toLowerCase()}), by thirds of the league`}>
-          <Chips multi value={f.tiers} options={[{ value: "tough", label: "Tough" }, { value: "middle", label: "Middle" }, { value: "soft", label: "Soft" }]} onPick={(t) => set({ tiers: toggle(f.tiers, t as Tier) })} />
+          <Chips multi value={f.tiers} options={[{ value: "tough", label: "Tough" }, { value: "middle", label: "Average" }, { value: "soft", label: "Easier" }]} onPick={(t) => set({ tiers: toggle(f.tiers, t as Tier) })} />
         </Row>
       </Group>
 

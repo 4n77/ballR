@@ -66,7 +66,7 @@ export function NhlDvp() {
           {pos === "T" ? "What each team gives up as a team per game: goals, shots on goal, hits and blocks by the opponent, power-play goals and the opponent's penalty minutes."
             : pos === "G" ? "What opposing goalies do against each team per game: saves made, goals let in and how often they get a shutout."
             : `What each team allows opposing ${posLabel.plural} per game, added up across every one who dressed.`}{" "}
-          Rank 1 allows the least. Green is soft, red is tough. Tap a column to sort.
+          Rank 1 allows the least. Green is easier to score on, red is tougher. Tap a column to sort.
         </p>
       </header>
       <div className="flex flex-wrap items-center gap-2 px-4 pb-4">

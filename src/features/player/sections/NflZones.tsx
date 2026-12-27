@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Card, Num, Segmented, SectionHeader, Skeleton } from "@/components/ui";
 import { useAdapter, useAsync } from "@/data/hooks";
 import { surname } from "@/features/common/StatWeb";
-import { RankChip } from "@/features/common/NextCard";
+import { RankChip, rankTone } from "@/features/common/NextCard";
 import { cn } from "@/lib/cn";
 import { useView } from "../view";
 
@@ -53,8 +53,8 @@ export function NflZonesSection() {
         <div className="px-4 pb-4">
           <div className="mb-3 grid grid-cols-3 gap-2">
             <Tile k={qb ? "His go-to throw" : "His hot zone"} v={hot?.n ? name(hot) : "-"} sub={hot?.n ? `${Math.round(hot.share * 100)}% of ${unit}, ${hot.ypt.toFixed(1)} yds a ${qb ? "pass" : "target"}` : `No ${unit}`} tone="text-accent" />
-            <Tile k={`${opp.abbr} softest zone`} v={soft ? name(soft) : "-"} sub={soft ? `${soft.allowed.toFixed(1)} ${qb ? "passes a game" : `tgts a game to ${pos}s`}, #${soft.rank} of ${n}` : ""} tone="text-def" />
-            <Tile k="Best fit" v={fit ? name(fit) : "-"} sub={fit ? `${qb ? "He throws" : "He sees"} ${Math.round(fit.share * 100)}%, ${opp.abbr} ranks #${fit.rank} of ${n}` : `Not enough ${unit}`} tone={fit && fit.rank * 30 / n >= 19 ? "text-pos" : "text-ink"} />
+            <Tile k={`${opp.abbr} softest zone`} v={soft ? name(soft) : "-"} sub={soft ? `${soft.allowed.toFixed(1)} ${qb ? "passes a game" : `tgts a game to ${pos}s`}, #${soft.rank} of ${n}` : ""} tone="text-pos" />
+            <Tile k="Best fit" v={fit ? name(fit) : "-"} sub={fit ? `${qb ? "He throws" : "He sees"} ${Math.round(fit.share * 100)}%, ${opp.abbr} ranks #${fit.rank} of ${n}` : `Not enough ${unit}`} tone={fit ? rankTone(fit.rank, n) : "text-ink"} />
           </div>
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             <Field
@@ -200,8 +200,8 @@ export function NflRushMapSection() {
         <div className="px-4 pb-4">
           <div className="mb-3 grid grid-cols-3 gap-2">
             <Tile k="His go-to lane" v={fav?.n ? lname(fav) : "-"} sub={fav?.n ? `${Math.round(fav.share * 100)}% of carries, ${fav.ypc.toFixed(1)} yds a carry` : "No carries"} tone="text-accent" />
-            <Tile k={`${opp.abbr} softest lane`} v={soft ? lname(soft) : "-"} sub={soft ? `${soft.allowed.toFixed(1)} rush yds a game to ${pos}s, #${soft.rank} of ${n}` : ""} tone="text-def" />
-            <Tile k="Best fit" v={fit ? lname(fit) : "-"} sub={fit ? `He runs ${Math.round(fit.share * 100)}% there, ${opp.abbr} ranks #${fit.rank} of ${n}` : "Not enough carries"} tone={fit && fit.rank * 30 / n >= 19 ? "text-pos" : "text-ink"} />
+            <Tile k={`${opp.abbr} softest lane`} v={soft ? lname(soft) : "-"} sub={soft ? `${soft.allowed.toFixed(1)} rush yds a game to ${pos}s, #${soft.rank} of ${n}` : ""} tone="text-pos" />
+            <Tile k="Best fit" v={fit ? lname(fit) : "-"} sub={fit ? `He runs ${Math.round(fit.share * 100)}% there, ${opp.abbr} ranks #${fit.rank} of ${n}` : "Not enough carries"} tone={fit ? rankTone(fit.rank, n) : "text-ink"} />
           </div>
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             <RushField
@@ -242,7 +242,7 @@ export function NflRushMapSection() {
                       <td className="px-2 text-right"><Num className={close ? "text-ink" : better ? "text-pos" : "text-neg"}>{f(r.him)}</Num></td>
                       <td className="hidden px-2 text-right sm:table-cell"><Num className="text-ink-3">{f(r.lg)}</Num></td>
                       <td className="py-1.5 pr-3 pl-2">
-                        <div className="flex items-center justify-end gap-2"><Num className="text-ink">{f(r.def)}</Num><RankChip rank={r.rank} n={n} /></div>
+                        <div className="flex items-center justify-end gap-2"><Num className={rankTone(r.rank, n)}>{f(r.def)}</Num><RankChip rank={r.rank} n={n} /></div>
                       </td>
                     </tr>
                   );
@@ -251,7 +251,7 @@ export function NflRushMapSection() {
             </table>
           </div>
           <p className="mt-2 text-[10px] leading-snug text-ink-3">
-            From play-by-play: the lane is where the run was charted to go, from the offence's view; inside covers both guards and the centre. Left: share of his carries per lane, yards a carry and how often he was stuffed for no gain. Right: rushing yards a game {opp.abbr} allows to {posName} per lane over {win === "all" ? "the season" : `its last ${win} games`}; the white tick is the league average. Chips: #1 is toughest, green the softest.
+            From play-by-play: the lane is where the run was charted to go, from the offence's view; inside covers both guards and the centre. Left: share of his carries per lane, yards a carry and how often he was stuffed for no gain. Right: rushing yards a game {opp.abbr} allows to {posName} per lane over {win === "all" ? "the season" : `its last ${win} games`}; the white tick is the league average. Chips: #1 is toughest. Green is easier, red is tougher.
           </p>
         </div>
       )}
@@ -375,7 +375,7 @@ export function NflPassTypesSection() {
                     <td className="px-2 py-2 text-right"><Num className="text-ink-2">{r.n ? r.ypt.toFixed(1) : "-"}</Num></td>
                     <td className="py-2 pr-4 pl-2">
                       <div className="flex items-center justify-end gap-2">
-                        <Num className="text-ink">{r.allowed.toFixed(1)}</Num>
+                        <Num className={rankTone(r.rank, n)}>{r.allowed.toFixed(1)}</Num>
                         <Num className={cn("w-9 text-right text-[10px]", Math.abs(vs) < 0.05 ? "text-ink-3" : vs > 0 ? "text-pos" : "text-neg")}>{`${vs > 0 ? "+" : ""}${Math.round(vs * 100)}%`}</Num>
                         <RankChip rank={r.rank} n={n} />
                       </div>
@@ -421,7 +421,7 @@ export function NflDvpFields({ teamId, abbr, group, posName, last, picker }: { t
     <Card>
       <SectionHeader
         title={qb ? `${abbr} pass and run defence` : runs ? `${abbr} run and target maps v ${posName}` : `${abbr} target map v ${posName}`}
-        sub={`Where ${abbr} gives up ${qb ? "passes" : `targets to ${posName}`}${runs ? ", and rushing yards by lane" : ""}, over ${span}. Green: allows a lot there; red: very little.`}
+        sub={`Where ${abbr} gives up ${qb ? "passes" : `targets to ${posName}`}${runs ? ", and rushing yards by lane" : ""}, over ${span}. Green is easier (allows a lot there), red is tougher.`}
         right={picker}
       />
       {z.loading || (runs && r.loading) ? <Skeleton className="mx-4 mb-4 h-72" /> : (
@@ -430,8 +430,8 @@ export function NflDvpFields({ teamId, abbr, group, posName, last, picker }: { t
             <Tile k="Softest zone" v={softZ ? name(softZ) : "-"} sub={softZ ? `${softZ.allowed.toFixed(1)} ${qb ? "passes" : "tgts"} a game, #${softZ.rank} of ${n}` : ""} tone="text-pos" />
             <Tile k="Toughest zone" v={toughZ ? name(toughZ) : "-"} sub={toughZ ? `${toughZ.allowed.toFixed(1)} ${qb ? "passes" : "tgts"} a game, #${toughZ.rank} of ${n}` : ""} tone="text-neg" />
             {runs
-              ? <Tile k="Softest lane" v={softL ? LANES[softL.lane] : "-"} sub={softL ? `${softL.allowed.toFixed(1)} rush yds a game, #${softL.rank} of ${n}` : ""} tone="text-def" />
-              : <Tile k="Targets faced" v={z.data ? `${(z.data.dTotal / Math.max(1, z.data.dGames)).toFixed(1)} a game` : "-"} sub={z.data ? `${z.data.dTotal} to ${posName} in ${z.data.dGames} games` : ""} tone="text-def" />}
+              ? <Tile k="Softest lane" v={softL ? LANES[softL.lane] : "-"} sub={softL ? `${softL.allowed.toFixed(1)} rush yds a game, #${softL.rank} of ${n}` : ""} tone="text-pos" />
+              : <Tile k="Targets faced" v={z.data ? `${(z.data.dTotal / Math.max(1, z.data.dGames)).toFixed(1)} a game` : "-"} sub={z.data ? `${z.data.dTotal} to ${posName} in ${z.data.dGames} games` : ""} tone="text-pos" />}
           </div>
           <div className={cn("grid grid-cols-1 gap-3", runs && "lg:grid-cols-2")}>
             {z.data && (

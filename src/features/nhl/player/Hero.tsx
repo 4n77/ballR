@@ -55,7 +55,7 @@ export function Hero({ onOpenFilters }: { onOpenFilters: () => void }) {
   const quick: { on: boolean }[] = [filter.opps.length > 0, !!filter.band, !!filter.toi, filter.started != null, !!filter.location, filter.rest.length > 0, !!filter.result].map((on) => ({ on }));
   const chips: { key: string; label: string; clear: () => void }[] = [
     ...(filter.opp != null ? [{ key: "opp", label: `v ${v.asTeam(filter.opp).abbr}`, clear: () => v.patch({ opp: null }) }] : []),
-    ...(filter.tiers.length ? [{ key: "tier", label: `${filter.tiers.map((t) => t[0].toUpperCase() + t.slice(1)).join(", ")} defences`, clear: () => v.patch({ tiers: [] }) }] : []),
+    ...(filter.tiers.length ? [{ key: "tier", label: `${filter.tiers.map((t) => ({ tough: "Tough", middle: "Average", soft: "Easier" })[t] ?? t).join(", ")} defences`, clear: () => v.patch({ tiers: [] }) }] : []),
     ...(filter.toiMin != null ? [{ key: "min", label: `${filter.toiMin}+ min`, clear: () => v.patch({ toiMin: null }) }] : []),
     ...filter.with.map((id) => ({ key: `w${id}`, label: `With ${v.name(id)}`, clear: () => v.patch({ with: filter.with.filter((x) => x !== id) }) })),
     ...filter.without.map((id) => ({ key: `o${id}`, label: `Without ${v.name(id)}`, clear: () => v.patch({ without: filter.without.filter((x) => x !== id) }) })),
@@ -385,8 +385,8 @@ function MatchupStrip() {
         <span className="min-w-0 flex-1 truncate text-sm text-ink">{home ? "v" : "@"} {opp.name}</span>
         <span className="shrink-0 text-[11px] text-ink-3">{tipOff(new Date(f.t * 1000).toISOString(), tz)}</span>
         {d && (
-          <span className={cn("inline-flex h-6 shrink-0 items-center rounded-[5px] px-2 text-[10px] tracking-[0.08em]", tier === "tough" ? "bg-neg-soft text-neg" : tier === "soft" ? "bg-pos-soft text-pos" : "bg-card-3 text-ink-2")}>
-            {tier.toUpperCase()}
+          <span className={cn("inline-flex h-6 shrink-0 items-center rounded-[5px] px-2 text-[11px]", tier === "tough" ? "bg-neg-soft text-neg" : tier === "soft" ? "bg-pos-soft text-pos" : "bg-card-3 text-ink-2")}>
+            {tier === "tough" ? "Tough defence" : tier === "soft" ? "Easier defence" : "Average defence"}
           </span>
         )}
       </Link>

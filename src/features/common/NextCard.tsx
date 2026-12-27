@@ -4,6 +4,13 @@ import type { Team } from "@/data/types";
 import { TeamLogo } from "@/components/media";
 import { cn } from "@/lib/cn";
 
+/** Text colour for a defence rank (1 allows the least): green when soft for the player, red when tough, grey in between. */
+export function rankTone(rank: number | null | undefined, n: number) {
+  if (rank == null) return "text-ink";
+  const r = (rank * 30) / Math.max(1, n);
+  return r >= 19 ? "text-pos" : r <= 11 ? "text-neg" : "text-ink-2";
+}
+
 /** Rank 1 allows the least. Green when soft for the player, red when tough. */
 export function RankChip({ rank, n }: { rank: number; n: number }) {
   const r = (rank * 30) / Math.max(1, n);

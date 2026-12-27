@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Num } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { ordinal } from "@/lib/format";
-import { RankChip } from "./NextCard";
+import { RankChip, rankTone } from "./NextCard";
 import type { WebAxis } from "@/data/types";
 
 export type { WebAxis };
@@ -153,7 +153,7 @@ export function StatWeb({
                   {hasDef && (
                     <td className="px-1 py-1.5">
                       <div className="flex items-center gap-1.5">
-                        <Num className="w-10 text-ink">{fmtV(a.def, a.fmt)}</Num>
+                        <Num className={cn("w-10", rankTone(a.defRank, teams))}>{fmtV(a.def, a.fmt)}</Num>
                         <Bar pct={a.defPct!} colour="var(--def)" />
                         {a.defRank != null ? <RankChip rank={a.defRank} n={teams} /> : null}
                         {a.vsLeague != null && <Num className={cn("text-[10px]", a.vsLeague > 0.03 ? "text-pos" : a.vsLeague < -0.03 ? "text-neg" : "text-ink-3")}>{`${a.vsLeague > 0 ? "+" : ""}${Math.round(a.vsLeague * 100)}%`}</Num>}

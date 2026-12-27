@@ -32,7 +32,7 @@ export function Splits() {
       REST.map((r) => row(r.label, games.filter((g) => g.rest != null && r.test(g.rest)))),
       [row("Won", games.filter((g) => g.result === "W")), row("Lost in OT", games.filter((g) => g.result === "O")), row("Lost", games.filter((g) => g.result === "L"))],
       v.goalie ? [] : [row(`${toiMed.toFixed(0)}+ min`, games.filter((g) => g.toi >= toiMed)), row(`Under ${toiMed.toFixed(0)} min`, games.filter((g) => g.toi < toiMed))],
-      [row("v tough defences", tier("tough")), row("v middle", tier("middle")), row("v soft defences", tier("soft"))],
+      [row("v tough defences", tier("tough")), row("v average defences", tier("middle")), row("v easier defences", tier("soft"))],
     ].map((grp) => grp.filter((r) => r.n > 0)).filter((g) => g.length);
   }, [games, v]);
   return (
