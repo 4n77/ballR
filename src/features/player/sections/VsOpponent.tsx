@@ -11,6 +11,7 @@ import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { PlayerGameSheet } from "../GameSheet";
 import { DEF_NOTE, DefenderBody, TierChip, easeTone } from "./Defenders";
+import { together } from "@/data/adapters/nba/oncourt";
 
 const inches = (cm: number) => `${Math.floor(Math.round(cm / 2.54) / 12)}'${Math.round(cm / 2.54) % 12}"`;
 
@@ -79,96 +80,169 @@ export function VsOpponentSection() {
 export function LikelyDefendersSection() {
   const v = useView();
   const adapter = useAdapter();
+  const tz = useTimeZone();
   const { data, market, line } = v;
   const opp = data.opponent;
   const h2h = data.games.filter((g) => g.opp === opp.id);
+  const meetings = h2h.filter((g) => g.season === "current");
   const grp = grpLetter(data.player.position);
   const [open, setOpen] = useState<string | null>(null);
   const defenders = useAsync(async () => {
     const list = await adapter.getDefenders(data.player.id, opp.id);
+    const ids = meetings.map((g) => g.id);
     return Promise.all(list.map(async (d) => ({
       ...d,
       played: await adapter.getPlayedGameIds(d.playerId),
       prof: adapter.getDefenderProfile ? await adapter.getDefenderProfile(d.playerId).catch(() => null) : null,
+      // Shared floor time this season (NBA play-by-play); null where there is none to read.
+      tog: adapter.sport === "nba" && ids.length ? await together(data.player.id, d.playerId, ids) : null,
     })));
   }, [data.player.id, opp.id]);
 
-  const list = defenders.data ?? [];
-  const totMin = list.reduce((a, d) => a + d.minutes, 0) || 1;
-  const rows = list.map((d) => ({ ...d, share: d.minutes / totMin, vs: d.prof?.groups.find((g) => g.group === grp) ?? null }));
-  const withFg = rows.filter((r) => r.vs && r.vs.fga > 0);
-  const wsum = withFg.reduce((a, r) => a + r.share, 0) || 1;
-  const blend = withFg.length ? {
-    pct: withFg.reduce((a, r) => a + r.share * r.vs!.fgPct, 0) / wsum,
-    exp: withFg.reduce((a, r) => a + r.share * r.vs!.expPct, 0) / wsum,
-  } : null;
-  const bd = blend ? (blend.pct - blend.exp) * 100 : 0;
-  const top = rows[0] ? v.players[rows[0].playerId] : undefined;
+  // His season shooting, the yardstick for how he shot with each defender on.
+  const season = data.games.filter((g) => g.season === "current");
+  const sFgm = season.reduce((a, g) => a + (g.stats.fgm ?? 0), 0), sFga = season.reduce((a, g) => a + (g.stats.fga ?? 0), 0);
+  const seasonPct = sFga ? sFgm / sFga : null;
+  const myMin = new Map(meetings.map((g) => [g.id, g.minutes]));
+
+  const rows = (defenders.data ?? []).map((d) => {
+    const t = d.tog ?? [];
+    const min = t.reduce((a, x) => a + x.min, 0), mine = t.reduce((a, x) => a + (myMin.get(x.gameId) ?? 0), 0);
+    const fgm = t.reduce((a, x) => a + x.fgm, 0), fga = t.reduce((a, x) => a + x.fga, 0), pts = t.reduce((a, x) => a + x.pts, 0);
+    return {
+      ...d,
+      vs: d.prof?.groups.find((g) => g.group === grp) ?? null,
+      // Per meeting: minutes together, share of his minutes, and his shooting with the defender on.
+      shared: t.length ? { n: t.length, min: min / t.length, share: mine ? min / mine : 0, fgm, fga, pts: pts / t.length, list: t } : null,
+    };
+  });
+  // With floor time to go on, most time together first; otherwise the likely order from minutes and position.
+  if (rows.some((r) => r.shared)) rows.sort((a, b) => (b.shared?.min ?? 0) - (a.shared?.min ?? 0));
+  const top = rows[0];
+  const topP = top ? v.players[top.playerId] : undefined;
+  const myAvgMin = meetings.length ? meetings.reduce((a, g) => a + g.minutes, 0) / meetings.length : null;
+  const anyShared = rows.some((r) => r.shared);
+  // Across the group, weighted by time together: his FG with any of them on.
+  const all = rows.reduce((a, r) => ({ m: a.m + (r.shared?.fgm ?? 0), a: a.a + (r.shared?.fga ?? 0) }), { m: 0, a: 0 });
+  const fgTone = (m: number, a: number) => (a && seasonPct != null ? easeTone((m / a - seasonPct) * 100 / 3) : "text-ink");
 
   return (
     <Card>
-      <SectionHeader title="Likely defenders" />
-      {defenders.loading ? <Skeleton className="mx-4 mb-4 h-32" /> : !rows.length ? (
+      <SectionHeader
+        title="Likely defenders"
+        right={<span className="text-[11px] text-ink-3">{meetings.length ? <><Num>{String(meetings.length)}</Num> {meetings.length === 1 ? "meeting" : "meetings"} this season</> : "No meeting this season"}</span>}
+      />
+      {defenders.loading ? <Skeleton className="mx-4 mb-4 h-40" /> : !rows.length ? (
         <p className="px-4 pb-4 text-sm text-ink-3">No regular {groupWord(data.player.position).slice(0, -1)} on {opp.abbr}.</p>
       ) : (
         <>
-          <div className="flex items-center gap-3 px-4 pb-3">
-            <div className="flex shrink-0 items-center">
-              {rows.map((r, i) => (
-                <span key={r.playerId} className={cn("relative flex shrink-0 rounded-full bg-card", i > 0 && "-ml-3")} style={{ zIndex: rows.length - i }}>
-                  <span className="relative flex p-[2px]">
-                    <span aria-hidden className={cn("absolute inset-0 rounded-full border-2", i === 0 ? "border-accent" : "border-card")} />
-                    <span className="relative flex"><PlayerFace player={v.players[r.playerId]} team={opp} size={i === 0 ? 44 : 34} /></span>
-                  </span>
-                </span>
-              ))}
-            </div>
-            <div className="min-w-0 text-xs leading-snug text-ink-3">
-              <div>Most likely on him: <span className="text-ink">{top?.name.split(" ").slice(-1)[0]}</span></div>
-              {blend && <div>{cap(groupWord(data.player.position))} shoot <Num className={easeTone(bd)}>{`${(blend.pct * 100).toFixed(1)}%`}</Num> against them, <Num>{`${(blend.exp * 100).toFixed(1)}%`}</Num> usually</div>}
-            </div>
+          {/* Three numbers that matter: who, how long, and how he shot. */}
+          <div className="mx-4 mb-3 grid grid-cols-[1.25fr_1fr_1fr] gap-px overflow-hidden rounded-lg border border-line bg-line">
+            <Cell k="Main matchup">
+              <span className="flex items-center gap-1.5">
+                <PlayerFace player={topP} team={opp} size={20} />
+                <span className="truncate text-sm text-ink">{topP ? surnameOf(topP.name) : "-"}</span>
+              </span>
+              <span className="mt-0.5 block truncate text-[10px] text-ink-3">{top?.prof?.tier ? <span className={TIER_TEXT[top.prof.tier]}>{cap(tierWord(top.prof.tier))} defender</span> : top?.reason.startsWith("Started") ? "Starter" : "Bench"}</span>
+            </Cell>
+            <Cell k="Together">
+              {top?.shared ? <>
+                <span className="block text-sm text-ink"><Num>{top.shared.min.toFixed(0)}</Num> <span className="text-[11px] text-ink-3">min a game</span></span>
+                <span className="mt-0.5 block text-[10px] text-ink-3"><Num>{`${Math.round(top.shared.share * 100)}%`}</Num> of his minutes</span>
+              </> : <span className="block text-xs leading-snug text-ink-3">{meetings.length ? "Not on together" : "No meeting yet"}</span>}
+            </Cell>
+            <Cell k={anyShared ? "His FG v them" : "FG allowed"}>
+              {anyShared && all.a ? <>
+                <span className={cn("block text-sm", fgTone(all.m, all.a))}><Num>{`${Math.round((all.m / all.a) * 100)}%`}</Num> <span className="text-[11px] text-ink-3"><Num>{`${all.m}/${all.a}`}</Num></span></span>
+                <span className="mt-0.5 block text-[10px] text-ink-3">season <Num>{seasonPct != null ? `${Math.round(seasonPct * 100)}%` : "-"}</Num></span>
+              </> : (() => {
+                const w = rows.filter((r) => r.vs && r.vs.fga > 0);
+                const tot = w.reduce((a, r) => a + r.minutes, 0) || 1;
+                const pct = w.reduce((a, r) => a + (r.minutes / tot) * r.vs!.fgPct, 0), exp = w.reduce((a, r) => a + (r.minutes / tot) * r.vs!.expPct, 0);
+                return w.length ? <>
+                  <span className={cn("block text-sm", easeTone((pct - exp) * 100))}><Num>{`${(pct * 100).toFixed(1)}%`}</Num></span>
+                  <span className="mt-0.5 block text-[10px] text-ink-3">usually <Num>{`${(exp * 100).toFixed(1)}%`}</Num></span>
+                </> : <span className="block text-sm text-ink-3">-</span>;
+              })()}
+            </Cell>
           </div>
 
           <ul className="border-t border-line">
-            {rows.map((r, i) => {
+            {rows.map((r) => {
               const p = v.players[r.playerId];
               const w = h2h.filter((g) => r.played.has(g.id));
               const wo = h2h.filter((g) => !r.played.has(g.id));
               const sw = summarise(w.map((g) => market.value(g.stats)), line);
               const swo = summarise(wo.map((g) => market.value(g.stats)), line);
-              const fgm = w.reduce((a, g) => a + (g.stats.fgm ?? 0), 0), fga = w.reduce((a, g) => a + (g.stats.fga ?? 0), 0);
               const me = data.player.heightCm, them = p?.heightCm;
               const dd = r.vs ? (r.vs.fgPct - r.vs.expPct) * 100 : 0;
               const isOpen = open === r.playerId;
+              const sh = r.shared;
+              const first = r === top;
               return (
                 <li key={r.playerId} className="border-b border-line last:border-b-0">
                   <button type="button" onClick={() => setOpen(isOpen ? null : r.playerId)} aria-expanded={isOpen} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-card-2">
                     <span className="relative flex size-9 shrink-0 items-center justify-center">
-                      {i === 0 && <span aria-hidden className="pointer-events-none absolute -inset-[3px] rounded-full border-2 border-accent" />}
+                      {first && <span aria-hidden className="pointer-events-none absolute -inset-[3px] rounded-full border-2 border-accent" />}
                       <span className="relative flex"><PlayerFace player={p} team={opp} size={36} /></span>
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm text-ink">{p?.name}</span>
-                      <span className="block truncate text-[11px] text-ink-3">{r.reason.startsWith("Started") ? "Starter" : "Bench"} · <Num>{r.minutes.toFixed(0)}</Num> min</span>
-                      {r.prof?.tier && <span className="mt-1 flex"><TierChip tier={r.prof.tier} /></span>}
-                    </span>
-                    {r.vs && r.vs.fga > 0 && (
-                      <span className="shrink-0 text-right">
-                        <span className={cn("block text-sm", easeTone(dd))}><Num>{`${(r.vs.fgPct * 100).toFixed(1)}%`}</Num> <span className="text-[10px] text-ink-3">FG</span></span>
-                        <span className="block text-[10px] text-ink-3"><Num className={easeTone(dd)}>{`${dd > 0 ? "+" : ""}${dd.toFixed(1)}`}</Num> v usual</span>
+                      <span className="mt-0.5 block truncate text-[11px] text-ink-3">
+                        {r.reason.startsWith("Started") ? "Starter" : "Bench"} <Num>{`${r.minutes.toFixed(0)}m`}</Num>
+                        {r.prof?.tier && <> · <span className={TIER_TEXT[r.prof.tier]}>{tierWord(r.prof.tier)} defender</span></>}
                       </span>
-                    )}
+                      {sh && myAvgMin ? (
+                        <span className="mt-1.5 flex items-center gap-2" title={`On the floor together ${sh.min.toFixed(1)} minutes a game, ${Math.round(sh.share * 100)}% of his minutes`}>
+                          <span className="relative h-1 flex-1 overflow-hidden rounded-full bg-card-3">
+                            <span className={cn("absolute inset-y-0 left-0 rounded-full", first ? "bg-accent" : "bg-ink-3")} style={{ width: `${Math.min(100, sh.share * 100)}%` }} />
+                          </span>
+                          <span className="shrink-0 text-[10px] text-ink-3"><Num className="text-ink-2">{sh.min.toFixed(0)}</Num> of <Num>{myAvgMin.toFixed(0)}</Num> min together</span>
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="w-[64px] shrink-0 text-right">
+                      {sh && sh.fga ? <>
+                        <span className={cn("block text-sm", fgTone(sh.fgm, sh.fga))}><Num>{`${Math.round((sh.fgm / sh.fga) * 100)}%`}</Num></span>
+                        <span className="block text-[10px] text-ink-3"><Num>{`${sh.fgm}/${sh.fga}`}</Num> FG</span>
+                      </> : r.vs && r.vs.fga > 0 ? <>
+                        <span className={cn("block text-sm", easeTone(dd))}><Num>{`${(r.vs.fgPct * 100).toFixed(1)}%`}</Num></span>
+                        <span className="block text-[10px] text-ink-3"><Num>{`${dd > 0 ? "+" : ""}${dd.toFixed(1)}`}</Num> v avg</span>
+                      </> : <span className="text-[10px] text-ink-3">-</span>}
+                    </span>
                     <ChevronRight size={14} className={cn("shrink-0 text-ink-3 transition-transform", isOpen && "rotate-90")} />
                   </button>
                   {isOpen && (
-                    <div className="px-4 pb-3">
-                      <p className="mb-2 flex flex-wrap gap-x-3 text-[11px] text-ink-3">
-                        {me && them ? <span><Num className="text-ink">{inches(them)}</Num> v <Num>{inches(me)}</Num></span> : null}
-                        {fga > 0 && <span>His FG v {opp.abbr} with him on court: <Num className="text-ink">{`${fgm}/${fga}`}</Num> <Num>{`(${Math.round((fgm / fga) * 100)}%)`}</Num></span>}
-                      </p>
+                    <div className="space-y-2.5 px-4 pb-3">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-3">
+                        {r.prof?.tier && <TierChip tier={r.prof.tier} />}
+                        {me && them ? <span><Num className="text-ink">{inches(them)}</Num> v his <Num>{inches(me)}</Num></span> : null}
+                      </div>
+                      {sh && (
+                        <div className="overflow-hidden rounded-md border border-line">
+                          <div className="grid grid-cols-[44px_1fr_52px_40px] gap-2 bg-card-2 px-2.5 py-1 text-[10px] text-ink-3">
+                            <span>Game</span><span>Together</span><span className="text-right">His FG</span><span className="text-right">Pts</span>
+                          </div>
+                          {sh.list.map((t) => {
+                            const g = meetings.find((x) => x.id === t.gameId);
+                            const tot = myMin.get(t.gameId) ?? 0;
+                            return (
+                              <div key={t.gameId} className="grid grid-cols-[44px_1fr_52px_40px] items-center gap-2 border-t border-line px-2.5 py-1.5 text-xs">
+                                <span className="text-ink-3"><Num>{g ? shortDate(g.date, tz) : ""}</Num></span>
+                                <span className="flex items-center gap-1.5">
+                                  <span className="relative h-1 w-14 overflow-hidden rounded-full bg-card-3"><span className="absolute inset-y-0 left-0 rounded-full bg-ink-3" style={{ width: `${tot ? Math.min(100, (t.min / tot) * 100) : 0}%` }} /></span>
+                                  <span className="text-ink-2"><Num>{t.min.toFixed(0)}</Num><span className="text-ink-3">/<Num>{String(tot)}</Num>m</span></span>
+                                </span>
+                                <span className={cn("text-right", fgTone(t.fgm, t.fga))}><Num>{`${t.fgm}/${t.fga}`}</Num></span>
+                                <span className="text-right text-ink"><Num>{String(t.pts)}</Num></span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                       {r.prof && <DefenderBody d={r.prof} focus={grp} compact />}
-                      <div className="mt-2.5 grid grid-cols-2 gap-2 text-xs">
-                        <Split label={`With ${p?.name.split(" ").slice(-1)[0] ?? ""} playing`} s={sw} line={line} />
+                      <div className="grid grid-cols-2 gap-2 text-xs">
+                        <Split label={`With ${p ? surnameOf(p.name) : ""} playing`} s={sw} line={line} />
                         <Split label="Without" s={swo} line={line} />
                       </div>
                     </div>
@@ -177,12 +251,30 @@ export function LikelyDefendersSection() {
               );
             })}
           </ul>
-          {adapter.getDefenderProfile && <p className="border-t border-line px-4 py-2 text-[10px] text-ink-3" title={DEF_NOTE}><span className="text-pos">Green</span> is easier to score on, <span className="text-neg">red</span> is tougher. Estimated from box scores and minutes. Tap a defender for more.</p>}
+          {adapter.getDefenderProfile && (
+            <p className="border-t border-line px-4 py-2 text-[10px] leading-snug text-ink-3" title={DEF_NOTE}>
+              {anyShared ? "Together: minutes both were on the floor, from play-by-play. FG is his shooting while that defender was on. " : ""}
+              <span className="text-pos">Green</span> is easier to score on, <span className="text-neg">red</span> is tougher.
+            </p>
+          )}
         </>
       )}
     </Card>
   );
 }
+
+function Cell({ k, children }: { k: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0 bg-card px-2.5 py-2">
+      <div className="mb-1 truncate text-[10px] text-ink-3">{k}</div>
+      {children}
+    </div>
+  );
+}
+
+const surnameOf = (name: string) => { const parts = name.split(" "); const last = parts[parts.length - 1]; return /^(Jr\.?|Sr\.?|II|III|IV)$/.test(last) && parts.length > 2 ? parts[parts.length - 2] : last; };
+const TIER_TEXT: Record<string, string> = { Lockdown: "text-neg", Strong: "text-neg", Average: "text-ink-2", Weak: "text-pos", Target: "text-pos" };
+const tierWord = (t: string) => ({ Lockdown: "tough", Strong: "tough", Average: "average", Weak: "weaker", Target: "weak" })[t] ?? t.toLowerCase();
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 const grpLetter = (pos: string) => (pos[0] === "C" ? "C" : pos[0] === "F" ? "F" : "G") as "G" | "F" | "C";

@@ -14,6 +14,7 @@ import { existsSync } from "node:fs";
 const SNAP = "public/data/nba.json";
 const OUT = "public/data/nba-shots.json";
 const PERIODS_OUT = "public/data/nba-periods.json";
+const ONCOURT_OUT = "public/data/nba-oncourt.json";
 const CACHE = ".cache/nba";
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 const HEADERS = { "User-Agent": UA, Referer: "https://www.nba.com/", Origin: "https://www.nba.com", Accept: "application/json, text/plain, */*", "Accept-Language": "en-US,en;q=0.9" };
@@ -112,6 +113,82 @@ export function periodsOf(actions) {
   return { per, fb };
 }
 
+/** Seconds since tip-off for an action: 12-minute quarters, 5-minute overtimes. */
+function elapsed(period, clock) {
+  const m = String(clock ?? "").match(/PT(\d+)M([\d.]+)S/);
+  const rem = m ? Number(m[1]) * 60 + Number(m[2]) : 0;
+  const len = period <= 4 ? 720 : 300;
+  const start = period <= 4 ? (period - 1) * 720 : 2880 + (period - 5) * 300;
+  return { t: start + len - rem, start, end: start + len };
+}
+
+/**
+ * Who was on the floor together. Lineups come from substitutions: a player whose first action in a period is
+ * coming on was on the bench at its start; anyone else who appears was on the floor. A player with no action
+ * in a period keeps his place from the end of the last one when his team is short.
+ * Returns rows [a, b, seconds, aFgm, aFga, aPts, bFgm, bFga, bPts] for each pair of opponents who shared the
+ * floor for a minute or more: a and b are NBA person ids, and each side's shooting is while the other was on.
+ */
+export function onCourtOf(actions) {
+  const teamOf = new Map();
+  for (const a of actions) if (a.personId && a.teamId) teamOf.set(a.personId, a.teamId);
+  const teams = [...new Set(teamOf.values())];
+  if (teams.length !== 2) return [];
+  const [tA, tB] = teams;
+  const people = (a) => [a.personId, a.assistPersonId, a.foulDrawnPersonId, a.blockPersonId, a.stealPersonId].filter((x) => x && teamOf.has(x));
+  const byPeriod = new Map();
+  for (const a of actions) if (a.period) (byPeriod.get(a.period) ?? byPeriod.set(a.period, []).get(a.period)).push(a);
+  const pairs = new Map(); // "a|b" -> [sec, aFgm, aFga, aPts, bFgm, bFga, bPts]
+  const row = (a, b) => pairs.get(`${a}|${b}`) ?? pairs.set(`${a}|${b}`, [0, 0, 0, 0, 0, 0, 0]).get(`${a}|${b}`);
+  let prevEnd = { [tA]: new Set(), [tB]: new Set() };
+  for (const [period, list] of [...byPeriod].sort((x, y) => x[0] - y[0])) {
+    // First involvement of each player in the period.
+    const first = new Map();
+    for (const a of list) for (const pid of people(a)) if (!first.has(pid)) first.set(pid, a.actionType === "substitution" && a.personId === pid ? a.subType : "play");
+    const on = { [tA]: new Set(), [tB]: new Set() };
+    for (const [pid, kind] of first) if (kind !== "in") on[teamOf.get(pid)].add(pid);
+    for (const t of [tA, tB]) for (const pid of prevEnd[t]) if (on[t].size < 5 && !first.has(pid)) on[t].add(pid);
+    const { start, end } = elapsed(period, "PT0M0S");
+    let last = start;
+    const tick = (t) => {
+      const dt = t - last;
+      if (dt > 0) for (const a of on[tA]) for (const b of on[tB]) row(a, b)[0] += dt;
+      if (t > last) last = t;
+    };
+    for (const act of list) {
+      tick(Math.min(end, Math.max(start, elapsed(period, act.clock).t)));
+      const pid = act.personId;
+      const team = teamOf.get(pid);
+      if (!team) continue;
+      if (act.actionType === "substitution") {
+        if (act.subType === "out") on[team].delete(pid);
+        else if (act.subType === "in") on[team].add(pid);
+        continue;
+      }
+      const made = act.shotResult === "Made";
+      const fg = !!act.isFieldGoal;
+      const pts = fg && made ? (act.actionType === "3pt" ? 3 : 2) : act.actionType === "freethrow" && made ? 1 : 0;
+      if (!fg && !pts) continue;
+      const opp = team === tA ? tB : tA;
+      for (const o of on[opp]) {
+        const r = team === tA ? row(pid, o) : row(o, pid);
+        const k = team === tA ? 1 : 4;
+        if (fg) { r[k + 1]++; if (made) r[k]++; }
+        r[k + 2] += pts;
+      }
+    }
+    tick(end);
+    prevEnd = on;
+  }
+  const out = [];
+  for (const [k, r] of pairs) {
+    if (r[0] < 60) continue;
+    const [a, b] = k.split("|").map(Number);
+    out.push([a, b, Math.round(r[0]), ...r.slice(1)]);
+  }
+  return out;
+}
+
 async function getJson(url, ms = 20000) {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), ms);
@@ -141,8 +218,8 @@ export async function main() {
   const status = { pbp: "not run", playTypes: "not run" };
   const snap = JSON.parse(await readFile(SNAP, "utf8"));
   await mkdir(CACHE, { recursive: true });
-  // Older caches (pbp-, pbp2-) lack period lines or fouls; the current one is pbp3-.
-  for (const f of await readdir(CACHE)) if (f.startsWith("pbp-") || f.startsWith("pbp2-")) await unlink(`${CACHE}/${f}`).catch(() => {});
+  // Older caches lack period lines, fouls or floor time; the current one is pbp4-.
+  for (const f of await readdir(CACHE)) if (/^pbp[23]?-/.test(f)) await unlink(`${CACHE}/${f}`).catch(() => {});
 
   // Site ids for NBA ids.
   const byNbaPerson = new Map();
@@ -171,18 +248,18 @@ export async function main() {
   let failed = 0;
   // Cached per game as { s: shots, p: period lines and fouls, fb: first basket }.
   const perGameFull = await pool(finished, 8, async (g) => {
-    const file = `${CACHE}/pbp3-${g.id}.json`;
+    const file = `${CACHE}/pbp4-${g.id}.json`;
     if (existsSync(file)) return JSON.parse(await readFile(file, "utf8"));
     try {
       const pbp = await getJson(`https://cdn.nba.com/static/json/liveData/playbyplay/playbyplay_${g.id}.json`);
       const actions = pbp.game?.actions ?? [];
       const { per, fb } = periodsOf(actions);
-      const out = { s: actions.map(shotOf).filter(Boolean), p: per, fb };
+      const out = { s: actions.map(shotOf).filter(Boolean), p: per, fb, o: onCourtOf(actions) };
       if (out.s.length) await writeFile(file, JSON.stringify(out));
       return out;
     } catch {
       failed++;
-      return { s: [], p: {}, fb: null };
+      return { s: [], p: {}, fb: null, o: [] };
     }
   });
   const perGame = perGameFull.map((x) => x.s);
@@ -190,6 +267,7 @@ export async function main() {
 
   // Period lines keyed by the snapshot's game and player ids.
   const periods = {};
+  const oncourt = {};
   finished.forEach((g, gi) => {
     const full = perGameFull[gi];
     if (!full.s.length) return;
@@ -199,7 +277,12 @@ export async function main() {
     const p = {};
     for (const [person, r] of Object.entries(full.p)) { const pid = byNbaPerson.get(Number(person)); if (pid) p[pid] = r; }
     periods[sg[0]] = { p, fb: full.fb != null ? byNbaPerson.get(full.fb) ?? null : null };
+    const rows = (full.o ?? []).map(([a, b, ...r]) => [byNbaPerson.get(a), byNbaPerson.get(b), ...r]).filter((r) => r[0] && r[1]);
+    if (rows.length) oncourt[sg[0]] = rows;
   });
+  // Shared floor time and shooting by pairs of opponents, read by the Likely defenders card.
+  await writeFile(ONCOURT_OUT, JSON.stringify({ v: 1, generatedAt: new Date().toISOString(), games: oncourt }));
+  console.log(`Wrote ${ONCOURT_OUT}: ${Object.keys(oncourt).length} games.`);
   await writeFile(PERIODS_OUT, JSON.stringify({ v: 1, generatedAt: new Date().toISOString(), games: periods }));
   console.log(`Wrote ${PERIODS_OUT}: ${Object.keys(periods).length} games.`);
   status.pbp = `${withShots} of ${finished.length} games${failed ? `, ${failed} failed` : ""}`;
