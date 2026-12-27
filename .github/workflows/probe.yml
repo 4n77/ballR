@@ -6,10 +6,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          H="Authorization: Token $KEY"; B=https://sports.bzzoiro.com/basketball/api/v2
-          for p in "/events/7583/" "/events/7583/lineups/" "/injuries/" "/injuries/?league=2" "/events/7583/injuries/" "/players/1115/" "/teams/37/injuries/" "/missing-players/?event=7583" ; do
-            echo "=== $p"; curl -s -m 20 -H "$H" "$B$p" | head -c 1500; echo; done
-          echo "=== ESPN WNBA"; curl -s -m 20 "https://site.api.espn.com/apis/site/v2/sports/basketball/wnba/injuries" | head -c 1500; echo
-          echo "=== root"; curl -s -m 20 -H "$H" "$B/" | head -c 2000; echo
-        env:
-          KEY: ${{ secrets.BZZ_API_KEY }}
+          UA="Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+          S=https://api.sofascore.com/api/v1
+          echo "=== seasons"; curl -s -m 20 -A "$UA" "$S/unique-tournament/138/seasons" | head -c 400; echo
+          SID=$(curl -s -m 20 -A "$UA" "$S/unique-tournament/138/seasons" | jq -r '.seasons[0].id')
+          echo "=== next $SID"; curl -s -m 20 -A "$UA" "$S/unique-tournament/138/season/$SID/events/next/0" | jq -c '.events[:3][] | {id, h:.homeTeam.name, a:.awayTeam.name, t:.startTimestamp}'
+          EID=$(curl -s -m 20 -A "$UA" "$S/unique-tournament/138/season/$SID/events/next/0" | jq -r '.events[0].id')
+          echo "=== lineups $EID"; curl -s -m 20 -A "$UA" "$S/event/$EID/lineups" | jq -c '{confirmed, hm:.home.missingPlayers, am:.away.missingPlayers}' | head -c 2500; echo
+          LID=$(curl -s -m 20 -A "$UA" "$S/unique-tournament/138/season/$SID/events/last/0" | jq -r '.events[-1].id')
+          echo "=== last lineups $LID"; curl -s -m 20 -A "$UA" "$S/event/$LID/lineups" | jq -c '{hm:.home.missingPlayers, am:.away.missingPlayers}' | head -c 1500; echo
+          echo "=== wnba sofa"; curl -s -m 20 -A "$UA" -o /dev/null -w "%{http_code}\n" "$S/unique-tournament/486/seasons"
