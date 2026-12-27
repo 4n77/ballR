@@ -40,7 +40,8 @@ export interface DvpCell { allowed: number; rank: number; vsLeague: number }
 export interface DvpRow { team: number; games: number; stats: Record<string, DvpCell> }
 
 /** What each team gives up to a position, per game. Rank 1 allows the least. */
-export function dvpTable(w: NhlWorld, pos: PosKey, last: number | null = null): DvpRow[] {
+/** `each`: per opposing player of the position with a real role (5+ minutes, a goalie 20+), not the position's combined total. */
+export function dvpTable(w: NhlWorld, pos: PosKey, last: number | null = null, each = false): DvpRow[] {
   const stats = DVP_STATS.filter((s) => s.pos.includes(pos)).map((s) => s.key);
   const rows: DvpRow[] = [];
   // Per game, what the opponents of each team put up.
@@ -53,7 +54,7 @@ export function dvpTable(w: NhlWorld, pos: PosKey, last: number | null = null): 
     r[k] = (r[k] ?? 0) + v;
   };
   if (pos === "G") {
-    for (const list of w.goalieGames.values()) for (const x of list) { bump(x.game, x.opp, "saves", x.saves); bump(x.game, x.opp, "ga", x.ga); bump(x.game, x.opp, "so", x.started && x.ga === 0 && x.toi >= 58 ? 1 : 0); }
+    for (const list of w.goalieGames.values()) for (const x of list) { bump(x.game, x.opp, "saves", x.saves); bump(x.game, x.opp, "ga", x.ga); bump(x.game, x.opp, "so", x.started && x.ga === 0 && x.toi >= 58 ? 1 : 0); bump(x.game, x.opp, "_n", x.toi >= 20 ? 1 : 0); }
   } else if (pos === "T") {
     for (const g of w.games) for (const [team, s] of [[g.h, 1], [g.a, 0]] as const) {
       const [rh, ra] = reg(g);
@@ -64,6 +65,7 @@ export function dvpTable(w: NhlWorld, pos: PosKey, last: number | null = null): 
     for (const list of w.skates.values()) for (const x of list) {
       if (posKey(x.pos) !== pos) continue;
       for (const k of stats) bump(x.game, x.opp, k, x[k as keyof Skate] as number);
+      bump(x.game, x.opp, "_n", x.toi >= 5 ? 1 : 0);
     }
   }
   for (const [team, games] of w.byTeam) {
@@ -72,9 +74,10 @@ export function dvpTable(w: NhlWorld, pos: PosKey, last: number | null = null): 
     const sums: Record<string, number> = {};
     for (const g of gs) {
       const r = byGame.get(g.id)?.get(team) ?? {};
-      for (const k of stats) sums[k] = (sums[k] ?? 0) + (r[k] ?? 0);
+      for (const k of [...stats, "_n"]) sums[k] = (sums[k] ?? 0) + (r[k] ?? 0);
     }
-    rows.push({ team, games: gs.length, stats: Object.fromEntries(stats.map((k) => [k, { allowed: sums[k] / gs.length, rank: 0, vsLeague: 0 }])) });
+    const per = each && pos !== "T" && sums._n ? sums._n : gs.length;
+    rows.push({ team, games: gs.length, stats: Object.fromEntries(stats.map((k) => [k, { allowed: sums[k] / per, rank: 0, vsLeague: 0 }])) });
   }
   for (const k of stats) {
     const lg = rows.reduce((s, r) => s + r.stats[k].allowed, 0) / (rows.length || 1);

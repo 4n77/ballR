@@ -117,10 +117,11 @@ const dvpCache = new WeakMap<SoccerWorld, Map<string, DvpRow[]>>();
  * Per match, what each team allows to opposing players of one position (or as a side, "T"),
  * in one competition or all of them. Rank 1 allows the least.
  */
-export function dvpTable(w: SoccerWorld, league: number | null, pos: Pos | "T", last: number | null = null): DvpRow[] {
+/** `each`: per opposing player of the position who played 30+ minutes, not the position's combined total. */
+export function dvpTable(w: SoccerWorld, league: number | null, pos: Pos | "T", last: number | null = null, each = false): DvpRow[] {
   let c = dvpCache.get(w);
   if (!c) dvpCache.set(w, (c = new Map()));
-  const key = `${league}|${pos}|${last}`;
+  const key = `${league}|${pos}|${last}|${each}`;
   const hit = c.get(key);
   if (hit) return hit;
   const { byMatch } = index(w);
@@ -146,12 +147,14 @@ export function dvpTable(w: SoccerWorld, league: number | null, pos: Pos | "T", 
       const opp = byMatch.get(m.id)?.get(home ? m.a : m.h);
       if (!opp?.length) continue;
       games++;
+      const role = opp.filter(({ pid, a }) => w.players.get(pid)?.pos === pos && a.min >= 30).length;
+      if (each && !role) continue;
       for (const k of keys) {
         let v = 0;
         for (const { pid, a } of opp) if (w.players.get(pid)?.pos === pos) v += a.stats[k as keyof App["stats"]] ?? 0;
         if (!Number.isFinite(v)) continue; // no shot map for this match
         sums[k] = (sums[k] ?? 0) + v;
-        n[k] = (n[k] ?? 0) + 1;
+        n[k] = (n[k] ?? 0) + (each ? role : 1);
       }
     }
     if (games >= 3) rows.push({ team, games, sums, n });

@@ -4,7 +4,7 @@ import { useAdapter, useAsync } from "@/data/hooks";
 import { sportUi } from "@/data/sportUi";
 import { DVP_FOR } from "@/data/adapters/nfl/markets";
 import { cn } from "@/lib/cn";
-import { formatLine, shortDate, shortName } from "@/lib/format";
+import { formatLine, oneOf, shortDate, shortName } from "@/lib/format";
 import { useTimeZone } from "@/store/settings";
 import { summarise } from "@/stats/engine";
 import { useView } from "./view";
@@ -52,7 +52,7 @@ export function NextGameCard() {
   const yes = market.kind === "yesno";
   const chance = side === "over" ? v.probs.over : v.probs.under;
   const posName = adapter.positionNames[pos] ?? `${pos}s`;
-  const styleName = adapter.dvpGroups?.style?.find((g) => rel.data?.some((r) => r.scope === "style" && r.label.toLowerCase().endsWith(g.label.toLowerCase())))?.label;
+  const styleName = adapter.dvpGroups?.style?.find((g) => rel.data?.some((r) => r.scope === "style" && r.label.toLowerCase().endsWith(g.label.toLowerCase().replace(/s$/, ""))))?.label;
   // One overall read: the average spot across every ranked number, 0 toughest to 1 softest.
   const relRows = rel.data ?? [];
   const grade = relRows.length ? relRows.reduce((a, r) => a + (r.rank - 1) / Math.max(1, r.n - 1), 0) / relRows.length : null;
@@ -61,8 +61,8 @@ export function NextGameCard() {
   const restText = (c: { backToBack: boolean; restDays: number } | null | undefined) => (!c ? "-" : c.backToBack ? "B2B" : nfl && c.restDays >= 10 ? "Bye" : `${c.restDays}d`);
   const teamTotal = total != null && spread != null ? total / 2 - spread / 2 : null;
   const SECTIONS: [MatchupScope, string, number][] = [
-    ["pos", `Allowed to ${posName}`, 5],
-    ["style", `Allowed to ${styleName ? styleName.toLowerCase() : "his type of player"}`, 4],
+    ["pos", `Allowed per ${oneOf(posName)}`, 5],
+    ["style", `Allowed per ${styleName ? oneOf(styleName.toLowerCase()) : "player of his type"}`, 4],
     ["shots", "At the spots he shoots from", 4],
     ["team", "Allowed to everyone", 3],
     ["them", `${opp.abbr}'s own game`, 2],
@@ -141,7 +141,7 @@ export function NextGameCard() {
                       const good = (r.up ?? true) ? diff > 0 : diff < 0;
                       return (
                         <li key={r.key} className={cn("flex items-center gap-2 rounded px-1 py-px", sc === "pos" && i === 0 && "bg-card-2")}>
-                          <span className={cn("min-w-0 flex-1 truncate", sc === "pos" && i === 0 ? "text-ink" : "text-ink-2")}>{r.label.replace(" to his position", "").replace(/ against them$/, "").replace(/ allowed to .*$/, "").replace(/ allowed( |$)/, "$1").replace("Defensive rating (pts per 100)", "Def rating (per 100)").replace(/^Def rebounds/, "Def rebounds").replace("Pts per shot at his spots", "Pts per shot")}</span>
+                          <span className={cn("min-w-0 flex-1 truncate", sc === "pos" && i === 0 ? "text-ink" : "text-ink-2")}>{r.label.replace(" to his position", "").replace(/ against them$/, "").replace(/ allowed (to|per) .*$/, "").replace(/ allowed( |$)/, "$1").replace("Defensive rating (pts per 100)", "Def rating (per 100)").replace(/^Def rebounds/, "Def rebounds").replace("Pts per shot at his spots", "Pts per shot")}</span>
                           <Num className="w-10 text-right text-ink-2">{r.fmt === "pct" ? `${r.value.toFixed(1)}%` : r.value.toFixed(1)}</Num>
                           <Num className={cn("w-9 text-right text-[10px]", Math.abs(diff) < 0.03 ? "text-ink-3" : good ? "text-pos" : "text-neg")}>{r.avg ? `${diff > 0 ? "+" : ""}${Math.round(diff * 100)}%` : ""}</Num>
                           <RankChip rank={r.rank} n={r.n} />

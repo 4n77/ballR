@@ -76,7 +76,7 @@ export function SoccerPlayerView({ w, pid, fixture }: { w: SoccerWorld; pid: num
     return (league: number) => {
       let m = cache.get(league);
       if (m) return m;
-      const rows = dvpTable(w, league, pos).map((r) => ({
+      const rows = dvpTable(w, league, pos, null, true).map((r) => ({
         team: r.team,
         allowed: stat.key === "ga" ? (r.stats.goals?.allowed ?? 0) + (r.stats.assists?.allowed ?? 0) : r.stats[stat.key]?.allowed ?? 0,
       }));

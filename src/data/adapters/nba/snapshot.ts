@@ -293,6 +293,8 @@ function build(snap: Snapshot, league: BasketLeague, periods: Periods | null = n
           pos[p][key] = (pos[p][key] ?? 0) + row.stats[key];
           sty[st][key] = (sty[st][key] ?? 0) + row.stats[key];
         }
+        // Players with a real role, to turn the group's total into a figure per player.
+        if ((row.stats.min ?? 0) >= ROLE_MIN) { pos[p]._n = (pos[p]._n ?? 0) + 1; sty[st]._n = (sty[st]._n ?? 0) + 1; }
       }
       for (const key of POSITIONS) allowed.pos[team][key].push(pos[key]);
       for (const s of STYLE_GROUPS) allowed.style[team][s.key].push(sty[s.key]);
@@ -335,6 +337,14 @@ function build(snap: Snapshot, league: BasketLeague, periods: Periods | null = n
 
 type Window = "szn" | "l10" | "l5";
 
+/** Minutes that count as a real role when splitting a group's total per player. */
+const ROLE_MIN = 12;
+/** What a team allowed each player of the group with a real role, not the group's combined total. */
+function allowedEach(w: World, by: DvpGroupBy, team: string, group: string, stat: string) {
+  const list = w.allowed[by][team]?.[group] ?? [];
+  const n = list.reduce((a, s) => a + (s._n ?? 0), 0);
+  return n ? list.reduce((a, s) => a + (s[stat] ?? 0), 0) / n : 0;
+}
 function allowedAvg(w: World, by: DvpGroupBy, team: string, group: string, stat: string, window: Window) {
   const list = w.allowed[by][team]?.[group] ?? [];
   const n = window === "l10" ? 10 : window === "l5" ? 5 : list.length;
@@ -1530,7 +1540,12 @@ function teamSums(w: World): Record<string, TeamSums> {
       t.games++;
       for (const r of rows) {
         if (r.team === team) add(t.own, r.stats);
-        else { add(t.opp, r.stats); add(t.pos[w.players[r.pid]?.position ?? "F"] ??= {}, r.stats); }
+        else {
+          add(t.opp, r.stats);
+          const into = (t.pos[w.players[r.pid]?.position ?? "F"] ??= {});
+          add(into, r.stats);
+          if ((r.stats.min ?? 0) >= ROLE_MIN) into._n = (into._n ?? 0) + 1;
+        }
       }
     }
     out[team] = t;
@@ -1541,7 +1556,8 @@ function teamSums(w: World): Record<string, TeamSums> {
 
 type Metric = { key: string; label: string; scope: MatchupStat["scope"]; fmt?: "pct"; /** Higher helps the over. */ up: boolean; get: (t: TeamSums, pos: string) => number | null };
 const per = (k: string) => (t: TeamSums) => (t.games ? (t.opp[k] ?? 0) / t.games : null);
-const perPos = (k: string) => (t: TeamSums, pos: string) => (t.games ? (t.pos[pos]?.[k] ?? 0) / t.games : null);
+/** Per opposing player of his position with a real role, not the position's combined total. */
+const perPos = (k: string) => (t: TeamSums, pos: string) => (t.pos[pos]?._n ? (t.pos[pos][k] ?? 0) / t.pos[pos]._n : null);
 const own = (k: string) => (t: TeamSums) => (t.games ? (t.own[k] ?? 0) / t.games : null);
 const ratio = (src: "opp" | "own", a: string, b: string) => (t: TeamSums) => ((t[src][b] ?? 0) ? (t[src][a] ?? 0) / t[src][b] : null);
 const posRatio = (a: string, b: string) => (t: TeamSums, pos: string) => ((t.pos[pos]?.[b] ?? 0) ? t.pos[pos][a] / t.pos[pos][b] : null);
@@ -1634,8 +1650,8 @@ export async function getMatchupTable(pos: string, marketId: string, playerId?: 
     const LBL: Record<string, string> = { pts: "Points", reb: "Rebounds", ast: "Assists", fg3m: "Threes", stl: "Steals", blk: "Blocks", tov: "Turnovers", pf: "Fouls", fta: "FTA", ftm: "FTM", fgm: "FGM" };
     for (const k of stats) {
       if (!LBL[k]) continue;
-      res.push({ key: `sty_${k}`, label: `${LBL[k]} allowed to ${stLabel.toLowerCase()}`, fmt: "dec", up: true, scope: "style",
-        values: Object.fromEntries(teams.map((t) => [t, allowedAvg(w, "style", t, st, k, "szn")])) });
+      res.push({ key: `sty_${k}`, label: `${LBL[k]} allowed per ${stLabel.toLowerCase().replace(/s$/, "")}`, fmt: "dec", up: true, scope: "style",
+        values: Object.fromEntries(teams.map((t) => [t, allowedEach(w, "style", t, st, k)])) });
     }
   }
   return res;

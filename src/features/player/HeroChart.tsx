@@ -1,6 +1,6 @@
 import { leagueTeams, r30 } from "@/components/ui";
-import { useMemo, useRef, useState } from "react";
-import { ChevronDown, BarChart3, BedDouble, CloudSun, MapPin, Swords, Timer, Trophy, Bookmark, BookmarkCheck, Layers, LineChart, Minus, Plus, RotateCcw, Shield, SlidersHorizontal, Sigma, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import { ChevronDown, BarChart3, BedDouble, CloudSun, MapPin, Swords, Timer, Trophy, Bookmark, BookmarkCheck, Layers, LineChart, Minus, Plus, RotateCcw, Shield, SlidersHorizontal, X } from "lucide-react";
 import { GradeBadge, Num, PANEL, Segmented } from "@/components/ui";
 import { useAdapter, useAsync } from "@/data/hooks";
 import { ordinal } from "@/lib/format";
@@ -8,7 +8,7 @@ import { TeamLogo } from "@/components/media";
 import { Sheet } from "@/components/Sheet";
 import { cn } from "@/lib/cn";
 import { SKY_FILTERS, skyKinds } from "@/lib/weather";
-import { formatLine, shortDate } from "@/lib/format";
+import { formatLine, oneOf, shortDate } from "@/lib/format";
 import { useTimeZone } from "@/store/settings";
 import { useChartPrefs, type ChartType, type Overlay } from "@/store/player";
 import { foulText, foulTrouble, sportUi } from "@/data/sportUi";
@@ -18,7 +18,7 @@ import { useFavourites, pickKey } from "@/store/favourites";
 import { useUi } from "@/store/ui";
 import { RANGES, activeChips, applyFilter, summarise, type GameRecord, type RestKey } from "@/stats/engine";
 import type { MarketDef } from "@/data/types";
-import { BarChart, SideToggle, STEP_PX } from "./BarChart";
+import { BarChart, SideToggle } from "./BarChart";
 import { gradeProp } from "@/stats/grade";
 import { GradeWhy } from "@/components/GradeWhy";
 import { useView } from "./view";
@@ -29,8 +29,6 @@ import { ChoiceButton, MinutesButton, OpponentButton, type OppTeam } from "./Fil
 
 const PLOT_H = 280;
 const DASH = ["", "4 3", "1.5 2.5", "7 3 1.5 3", "2 5"];
-const TEXT = { over: "text-pos", under: "text-neg", push: "text-ink-3" } as const;
-const FILL = { over: "bg-pos", under: "bg-neg", push: "bg-ink-3" } as const;
 
 /**
  * The page's main picture: each game in the filtered set against a line you can drag.
@@ -98,7 +96,7 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
   const selected = sel !== null && sel < chronological.length ? chronological[sel] : null;
 
   const overlays = prefs.overlays.filter((o) => OVERLAYS.some((x) => x.key === o));
-  const overlayOn = prefs.type !== "dist" && overlays.length > 0;
+  const overlayOn = overlays.length > 0;
 
   // Defence line: what each opponent allows this stat to his position group, scaled to his own
   // season average so it sits on the bars' scale. Above his average = a softer defence than usual.
@@ -137,7 +135,7 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
     const axis: [string, string, string] = [f(bot), f((lo + hi) / 2), f(top)];
     return { byTeam, axis };
   }, [dvp.data, market, metric]);
-  const defOn = prefs.def && !yes && prefs.type !== "dist" && !!def;
+  const defOn = prefs.def && !yes && !!def;
   const groupName = adapter.positionNames[group] ?? ({ G: "guards", F: "forwards", C: "centres" } as Record<string, string>)[group] ?? `${group}s`;
   const tonightDef = def?.byTeam.get(v.data.opponent.id);
 
@@ -196,7 +194,7 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
           </button>
           <span className="hidden text-xs whitespace-nowrap text-ink-3 sm:inline"><Num>{`${games.length}/${pool.length}`}</Num></span>
           <div className="ml-auto flex items-center gap-1.5">
-            {!yes && prefs.type !== "dist" && (
+            {!yes && (
               <button
                 onClick={() => prefs.set({ def: !prefs.def })}
                 aria-pressed={prefs.def}
@@ -206,11 +204,11 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
                 <Shield size={13} /> {!(prefs.def && (table.data?.length ?? 0) > 1) && <span className="hidden max-w-40 truncate min-[400px]:inline">{prefs.def && metric ? metric.label : `${market.short.replace(/^(Q1|1H) /, "")} allowed`}</span>}
               </button>
             )}
-            {!yes && prefs.type !== "dist" && prefs.def && (table.data?.length ?? 0) > 1 && (
+            {!yes && prefs.def && (table.data?.length ?? 0) > 1 && (
               <label className="relative inline-flex h-8 items-center rounded-[6px] border border-def/60 text-xs text-def">
                 <span className="sr-only">Defence line stat</span>
                 <select value={metric?.key ?? ""} onChange={(e) => setDefPick(e.target.value)} className="h-full w-7 cursor-pointer appearance-none bg-transparent pl-1 text-transparent outline-none sm:w-auto sm:max-w-44 sm:pr-6 sm:pl-2 sm:text-def">
-                  {table.data!.map((m) => <option key={m.key} value={m.key} className="bg-card text-ink">{m.label}{m.scope === "team" ? " (team)" : m.scope === "pos" ? ` (${groupName})` : ""}</option>)}
+                  {table.data!.map((m) => <option key={m.key} value={m.key} className="bg-card text-ink">{m.label}{m.scope === "team" ? " (team)" : m.scope === "pos" && m.fmt !== "pct" ? ` (per ${oneOf(groupName)})` : m.scope === "pos" ? ` (${groupName})` : ""}</option>)}
                 </select>
                 <ChevronDown size={13} className="pointer-events-none absolute right-1.5" />
               </label>
@@ -230,7 +228,6 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
               options={[
                 { value: "bar", label: <span aria-label="Bar chart"><BarChart3 size={13} /></span> },
                 { value: "line", label: <span aria-label="Line chart"><LineChart size={13} /></span> },
-                { value: "dist", label: <span aria-label="Distribution"><Sigma size={13} /></span> },
               ]}
             />
           </div>
@@ -291,7 +288,7 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
 
         {options && (
           <div className="anim-fade mx-3.5 mt-2.5 space-y-2 rounded-lg bg-card-2 p-2.5">
-            {prefs.type !== "dist" && (
+            {(
               <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
                 <span className="w-14 shrink-0 text-[11px] text-ink-3">Overlay</span>
                 {OVERLAYS.map((o, i) => {
@@ -335,8 +332,6 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
               <p className="text-sm text-ink">No games match these filters</p>
               <button onClick={v.reset} className="mt-3 h-8 rounded-[6px] border border-line-2 px-3 text-xs text-ink hover:border-accent">Reset filters</button>
             </div>
-          ) : prefs.type === "dist" ? (
-            <Distribution values={values} />
           ) : (
             <BarChart
               pick={side}
@@ -389,7 +384,7 @@ export function HeroChart({ onOpenFilters }: { onOpenFilters: () => void }) {
             <p className="mt-2 flex items-start gap-2 text-[11px] leading-snug text-ink-3">
               <span aria-hidden className="mt-1.5 h-0.5 w-4 shrink-0 rounded-full bg-def" />
               <span>
-                {metric ? <>Def: each opponent's <span className="text-ink-2">{metric.label.toLowerCase()}</span>{metric.scope === "pos" ? ` (${groupName})` : metric.scope === "team" ? " (whole team)" : ""}, this season. Bottom is the toughest spot for the over, top the softest.</>
+                {metric ? <>Def: each opponent's <span className="text-ink-2">{metric.label.toLowerCase()}</span>{metric.scope === "pos" && metric.fmt !== "pct" ? ` per ${oneOf(groupName)}, not all ${groupName} added together` : metric.scope === "pos" ? ` (${groupName})` : metric.scope === "team" ? " (whole team)" : ""}, this season. Bottom is the toughest spot for the over, top the softest.</>
                   : <>Def: what each opponent allows {groupName} in {market.short}. Bottom is the toughest defence, top the softest.</>}
                 {tonightDef ? <> {v.data.opponent.abbr}: <Num className="text-ink-2">{metric?.fmt === "pct" ? `${tonightDef.allowed.toFixed(1)}%` : tonightDef.allowed.toFixed(1)}</Num>, <span className="text-ink-2">{rankWords(tonightDef.rank, def.byTeam.size)}</span>.</> : null}
               </span>
@@ -739,79 +734,6 @@ function overlayValue(o: Overlay, g: GameRecord, oppRank: (t: string) => number)
   if (o === "min") return g.minutes;
   if (o === "dvp") return oppRank(g.opp);
   return g.stats[o] ?? 0;
-}
-
-/** Drag handler for the distribution chart: half a point per STEP_PX of sideways travel, from where the press started. */
-function useDragX() {
-  const v = useView();
-  const el = useRef<HTMLDivElement>(null);
-  const start = useRef<{ x: number; line: number; last: number } | null>(null);
-  const move = (e: React.PointerEvent) => {
-    const s = start.current;
-    if (!s) return;
-    // Quicker than the bar chart's pace, with a dead zone around each step so it doesn't flicker.
-    const px = STEP_PX * 0.6;
-    const raw = (e.clientX - s.x) / px;
-    if (Math.abs(raw - s.last) < 0.5 + 2 / px) return;
-    s.last = Math.round(raw);
-    v.setLine(s.line + s.last * 0.5);
-  };
-  return {
-    ref: el,
-    handlers: v.market.kind === "yesno" ? {} : {
-      onPointerDown: (e: React.PointerEvent) => { start.current = { x: e.clientX, line: v.line, last: 0 }; el.current?.setPointerCapture(e.pointerId); },
-      onPointerMove: move,
-      onPointerUp: () => { start.current = null; },
-      onPointerCancel: () => { start.current = null; },
-    },
-  };
-}
-
-function Distribution({ values }: { values: number[] }) {
-  const v = useView();
-  const { line } = v;
-  const lo = Math.floor(Math.min(...values, line));
-  // The line is capped at the market ceiling, so the range cannot run away with it.
-  const hi = Math.ceil(Math.max(...values, Math.min(line, v.market.max)));
-  const step = Math.max(1, Math.ceil((hi - lo + 1) / 24));
-  const buckets: { from: number; to: number; n: number }[] = [];
-  for (let x = lo; x <= hi; x += step) buckets.push({ from: x, to: x + step - 1, n: 0 });
-  for (const val of values) {
-    const b = buckets[Math.min(buckets.length - 1, Math.floor((Math.floor(val) - lo) / step))];
-    if (b) b.n++;
-  }
-  const top = Math.max(1, ...buckets.map((b) => b.n));
-  const span = buckets.length;
-  const drag = useDragX();
-  const linePos = ((line - lo + 0.5) / (span * step)) * 100;
-
-  return (
-    <div>
-      <div ref={drag.ref} {...drag.handlers} className="relative flex touch-pan-y items-end gap-[3px] select-none" style={{ height: PLOT_H, cursor: "ew-resize" }}>
-        {buckets.map((b) => {
-          const raw = b.from > line ? "over" : b.to < line ? "under" : "push";
-          // Green for the side being bet.
-          const side = raw === "push" || v.side === "over" ? raw : raw === "over" ? "under" : "over";
-          return (
-            <div key={b.from} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end">
-              {b.n > 0 && <span className={cn("mb-0.5 text-[10px] leading-3", TEXT[side])}><Num>{String(b.n)}</Num></span>}
-              <span className={cn("w-full rounded-[2px]", b.n ? FILL[side] : "bg-card-2")} style={{ height: `${Math.max(1.5, (b.n / top) * 88)}%` }} />
-            </div>
-          );
-        })}
-        <div className="pointer-events-none absolute inset-y-0 z-10 border-l border-dashed border-accent" style={{ left: `${linePos}%` }}>
-          <span className="absolute -top-1 left-1 bg-card px-1 text-[10px] leading-4 text-accent"><Num>{formatLine(line)}</Num></span>
-        </div>
-      </div>
-      <div className="mt-1.5 flex gap-[3px]">
-        {buckets.map((b, i) => (
-          <div key={b.from} className="min-w-0 flex-1 text-center text-[9px] text-ink-3">
-            {i % Math.ceil(span / 12) === 0 ? <Num>{step === 1 ? String(b.from) : `${b.from}+`}</Num> : null}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
 }
 
 function PresetSheet({ open, onClose }: { open: boolean; onClose: () => void }) {

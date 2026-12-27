@@ -68,7 +68,7 @@ function Page({ w, pid }: { w: NhlWorld; pid: number }) {
   const defMap = useMemo(() => {
     const key = stat.key;
     if (key === "toi") return new Map<number, DefCell>();
-    const rows = dvpTable(w, pos).map((r) => ({ team: r.team, allowed: r.stats[key]?.allowed })).filter((r): r is { team: number; allowed: number } => r.allowed != null);
+    const rows = dvpTable(w, pos, null, true).map((r) => ({ team: r.team, allowed: r.stats[key]?.allowed })).filter((r): r is { team: number; allowed: number } => r.allowed != null);
     if (!rows.length) return new Map<number, DefCell>();
     const lo = Math.min(...rows.map((r) => r.allowed)), hi = Math.max(...rows.map((r) => r.allowed));
     const lg = rows.reduce((a, r) => a + r.allowed, 0) / rows.length;

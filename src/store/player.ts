@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { EMPTY_FILTER, type GameFilter, type Range } from "@/stats/engine";
 
-export type ChartType = "bar" | "line" | "dist";
+export type ChartType = "bar" | "line";
 /** Basketball: min, usg, fga, fg3a; NFL: min, tgt, car, att; both: dvp. See sportUi. */
 export type Overlay = string;
 
@@ -64,6 +64,14 @@ export const useChartPrefs = create<ChartPrefs>()(
       savePreset: (p) => set({ presets: [...get().presets.filter((x) => x.name !== p.name), p] }),
       deletePreset: (name) => set({ presets: get().presets.filter((x) => x.name !== name) }),
     }),
-    { name: "ballr.chart", version: 1, partialize: ({ type, overlays, presets, teammateMinutes, def }) => ({ type, overlays, presets, teammateMinutes, def }) },
+    {
+      name: "ballr.chart", version: 2,
+      // The distribution view was removed: anything saved on it opens as bars.
+      migrate: (old) => {
+        const o = (old ?? {}) as { type?: string; presets?: ChartPreset[] };
+        const fix = (t?: string): ChartType => (t === "line" ? "line" : "bar");
+        return { ...o, type: fix(o.type), presets: (o.presets ?? []).map((x) => ({ ...x, type: fix(x.type) })) } as unknown as ChartPrefs;
+      },
+      partialize: ({ type, overlays, presets, teammateMinutes, def }) => ({ type, overlays, presets, teammateMinutes, def }) },
   ),
 );

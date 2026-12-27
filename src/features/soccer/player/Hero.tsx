@@ -5,12 +5,12 @@ import { dvpTable } from "@/data/soccer/analysis";
 import { Face, modelFor, propsFor } from "../common";
 import { PlayerSwitch, type SwitchPlayer } from "@/features/common/PlayerSwitch";
 import { Link } from "react-router-dom";
-import { ChevronDown, BarChart3, BedDouble, Layers, MapPin, Shirt, Swords, Timer, Trophy, LineChart, Minus, Plus, RotateCcw, Shield, SlidersHorizontal, Sigma, X } from "lucide-react";
+import { ChevronDown, BarChart3, BedDouble, Layers, MapPin, Shirt, Swords, Timer, Trophy, LineChart, Minus, Plus, RotateCcw, Shield, SlidersHorizontal, X } from "lucide-react";
 import { Num, PANEL, Segmented } from "@/components/ui";
 import { defAxisFrom } from "@/features/common/ModelCells";
 import { TeamLogo } from "@/components/media";
 import { cn } from "@/lib/cn";
-import { formatLine, shortDate, tipOff } from "@/lib/format";
+import { formatLine, shortDate, tipOff, oneOf } from "@/lib/format";
 import { useSettings, useTimeZone } from "@/store/settings";
 import { useChartPrefs, type ChartType } from "@/store/player";
 import { formatOdds } from "@/lib/format";
@@ -80,8 +80,8 @@ export function Hero({ onOpenFilters }: { onOpenFilters: () => void }) {
 
   const chronological = useMemo(() => games.slice().reverse(), [games]);
   const selected = sel !== null && sel < chronological.length ? chronological[sel] : null;
-  const overlayOn = chartType !== "dist" && overlays.length > 0;
-  const defOn = prefs.def && chartType !== "dist";
+  const overlayOn = overlays.length > 0;
+  const defOn = prefs.def;
   const posName = POSITIONS.find((p) => p.key === v.pos)?.plural ?? "players";
   const nextDef = v.next && v.nextOpp != null ? v.def(v.nextOpp, v.next.l) : null;
   const label = (s: "over" | "under") => (s === "over" ? "Over" : "Under");
@@ -132,7 +132,7 @@ export function Hero({ onOpenFilters }: { onOpenFilters: () => void }) {
           </button>
           <span className="hidden text-xs whitespace-nowrap text-ink-3 sm:inline"><Num>{`${games.length}/${pool.length}`}</Num></span>
           <div className="ml-auto flex items-center gap-1.5">
-            {chartType !== "dist" && (
+            {(
               <button
                 onClick={() => prefs.set({ def: !prefs.def })}
                 aria-pressed={prefs.def}
@@ -157,7 +157,6 @@ export function Hero({ onOpenFilters }: { onOpenFilters: () => void }) {
               options={[
                 { value: "bar", label: <span aria-label="Bar chart"><BarChart3 size={13} /></span> },
                 { value: "line", label: <span aria-label="Line chart"><LineChart size={13} /></span> },
-                { value: "dist", label: <span aria-label="Distribution"><Sigma size={13} /></span> },
               ]}
             />
           </div>
@@ -214,7 +213,7 @@ export function Hero({ onOpenFilters }: { onOpenFilters: () => void }) {
           </div>
         )}
 
-        {options && chartType !== "dist" && (
+        {options && (
           <div className="anim-fade mx-3.5 mt-2.5 rounded-lg bg-card-2 p-2.5">
             <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
               <span className="w-14 shrink-0 text-[11px] text-ink-3">Overlay</span>
@@ -242,8 +241,6 @@ export function Hero({ onOpenFilters }: { onOpenFilters: () => void }) {
               <p className="text-sm text-ink">No games match these filters</p>
               <button onClick={v.reset} className="mt-3 h-8 rounded-[6px] border border-line-2 px-3 text-xs text-ink hover:border-accent">Reset filters</button>
             </div>
-          ) : chartType === "dist" ? (
-            <Distribution values={values} />
           ) : (
             <BarChart
               pick={side}
@@ -301,8 +298,8 @@ export function Hero({ onOpenFilters }: { onOpenFilters: () => void }) {
             <p className="mt-2 flex items-start gap-2 text-[11px] leading-snug text-ink-3">
               <span aria-hidden className="mt-1.5 h-0.5 w-4 shrink-0 rounded-full bg-def" />
               <span>
-                Def: what each opponent allows {posName} in {lc(stat.label)} in that competition. Bottom is the toughest defence, top the softest.
-                {nextDef && v.nextOpp != null ? <> {v.asTeam(v.nextOpp).abbr} allows <Num className="text-ink-2">{nextDef.allowed.toFixed(2)}</Num> a game, <span className="text-ink-2">{rankWords(nextDef.rank, nextDef.n)}</span>.</> : null}
+                Def: what each opponent allows in {lc(stat.label)} per {oneOf(posName)} in that competition, not all {posName} added together. Bottom is the toughest defence, top the softest.
+                {nextDef && v.nextOpp != null ? <> {v.asTeam(v.nextOpp).abbr} allows <Num className="text-ink-2">{nextDef.allowed.toFixed(2)}</Num> per {oneOf(posName)}, <span className="text-ink-2">{rankWords(nextDef.rank, nextDef.n)}</span>.</> : null}
               </span>
             </p>
           )}
@@ -385,7 +382,7 @@ function MatchupStrip() {
       </button>
       </div>
       <p className={cn("mt-1.5 text-xs text-ink-2", open ? "block" : "hidden sm:block")}>
-        {d ? <>Allows <Num>{d.allowed.toFixed(2)}</Num> {lc(v.stat.label)} to {posName} a game{vs ? <>, <span className={vs > 0 ? "text-pos" : "text-neg"}><Num>{`${Math.abs(vs)}%`}</Num> {vs > 0 ? "more" : "less"}</span> than average</> : null}. <span className="text-ink-3">{rankWords(d.rank, d.n)}.</span>{" "}</> : <span className="text-ink-3">Not enough games in this competition to rank them. </span>}
+        {d ? <>Allows <Num>{d.allowed.toFixed(2)}</Num> {lc(v.stat.label)} per {oneOf(posName)} a game{vs ? <>, <span className={vs > 0 ? "text-pos" : "text-neg"}><Num>{`${Math.abs(vs)}%`}</Num> {vs > 0 ? "more" : "less"}</span> than average</> : null}. <span className="text-ink-3">{rankWords(d.rank, d.n)}.</span>{" "}</> : <span className="text-ink-3">Not enough games in this competition to rank them. </span>}
         <span className={helps ? "text-pos" : hurts ? "text-neg" : "text-ink-2"}>{verdict}.</span>
       </p>
     </div>
@@ -435,35 +432,6 @@ function Cell({ k, val, tone }: { k: string; val: string; tone?: string }) {
   );
 }
 
-/** How often each count happened, with the line between. */
-function Distribution({ values }: { values: number[] }) {
-  const v = useSv();
-  const hi = Math.max(Math.ceil(v.line), ...values);
-  const buckets = Array.from({ length: hi + 1 }, (_, k) => ({ k, n: values.filter((x) => x === k).length }));
-  const top = Math.max(1, ...buckets.map((b) => b.n));
-  const linePos = ((v.line + 0.5) / buckets.length) * 100;
-  return (
-    <div>
-      <div className="relative flex items-end gap-[3px]" style={{ height: PLOT_H }}>
-        {buckets.map((b) => {
-          const s = (b.k > v.line) === (v.side === "over") ? "over" : "under";
-          return (
-            <div key={b.k} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end">
-              {b.n > 0 && <span className={cn("mb-0.5 text-[10px] leading-3", TEXT[s])}><Num>{String(b.n)}</Num></span>}
-              <span className={cn("w-full rounded-[2px]", b.n ? (s === "over" ? "bg-pos" : "bg-neg") : "bg-card-2")} style={{ height: `${Math.max(1.5, (b.n / top) * 88)}%` }} />
-            </div>
-          );
-        })}
-        <div className="pointer-events-none absolute inset-y-0 z-10 border-l border-dashed border-accent" style={{ left: `${linePos}%` }}>
-          <span className="absolute -top-1 left-1 bg-card px-1 text-[10px] leading-4 text-accent"><Num>{formatLine(v.line)}</Num></span>
-        </div>
-      </div>
-      <div className="mt-1.5 flex gap-[3px]">
-        {buckets.map((b) => <div key={b.k} className="min-w-0 flex-1 text-center text-[9px] text-ink-3"><Num>{String(b.k)}</Num></div>)}
-      </div>
-    </div>
-  );
-}
 
 /** The coming match: the pick, the model's goals and how the opponent defends every stat against his position. */
 function NextGameCard() {

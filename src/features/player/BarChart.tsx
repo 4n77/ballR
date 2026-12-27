@@ -406,9 +406,13 @@ export function BarChart({
           )}
         </div>
               {defAxis && !compact && (
-          <div aria-hidden className="relative shrink-0 border-l-2 border-def/60" style={{ width: defW, height }}>
+          // The defence line's own scale: three marks, styled like the left axis but in the line's colour.
+          <div aria-hidden className="relative shrink-0" style={{ width: defW, height }}>
             {defAxis.map((t, j) => (
-              <span key={j} className="absolute left-1 translate-y-1/2 text-[10px] leading-none text-def" style={{ bottom: `${3 + j * 47}%` }}><Num>{t}</Num></span>
+              <span key={j} className="absolute right-0 left-1 flex translate-y-1/2 items-center gap-1 text-[10px] leading-none text-def/80" style={{ bottom: `${3 + j * 47}%` }}>
+                <span className="h-px w-1.5 shrink-0 bg-def/50" />
+                <Num>{t}</Num>
+              </span>
             ))}
           </div>
         )}

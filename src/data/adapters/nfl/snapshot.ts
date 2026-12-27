@@ -262,6 +262,8 @@ function build(raw: Raw): World {
           pos[p][key] = (pos[p][key] ?? 0) + row.stats[key];
           if (st && sty[st]) sty[st][key] = (sty[st][key] ?? 0) + row.stats[key];
         }
+        // Players with a real role (a quarter of the snaps), to turn the group's total into a figure per player.
+        if ((row.stats.snap ?? 0) >= 25) pos[p]._n = (pos[p]._n ?? 0) + 1;
       }
       for (const p of NFL_POSITIONS) allowed.pos[team][p].push(pos[p]);
       for (const s of NFL_STYLE_GROUPS) allowed.style[team][s.key].push(sty[s.key]);
@@ -340,6 +342,12 @@ function build(raw: Raw): World {
 /* ---------------------------------------------------------------- defence */
 
 type Window = "szn" | "l10" | "l5";
+/** What a defence allowed each player of the position with a real role, not the position's combined total. */
+function allowedEach(w: World, team: string, group: string, stat: string) {
+  const list = w.allowed.pos[team]?.[group] ?? [];
+  const n = list.reduce((a, s) => a + (s._n ?? 0), 0);
+  return n ? list.reduce((a, s) => a + (s[stat] ?? 0), 0) / n : 0;
+}
 function allowedAvg(w: World, by: DvpGroupBy, team: string, group: string, stat: string, window: Window) {
   const list = w.allowed[by][team]?.[group] ?? [];
   const n = window === "l10" ? 10 : window === "l5" ? 5 : list.length;
@@ -1144,7 +1152,7 @@ export async function getMatchupTable(pos: string, marketId: string): Promise<Ma
     seen.add(k);
     // Sacks and interceptions hurt a quarterback's yards; for their own markets more is the over.
     const up = !(["int", "sk"].includes(k) && !stats.includes(k));
-    out.push({ key: k, label: DEF_MADE.has(k) ? (k === "sk" ? "Sacks" : "INT") : `${NFL_LABEL[k] ?? k} allowed`, fmt: "dec", up, scope: "pos", values: Object.fromEntries(teams.map((t) => [t, allowedAvg(w, "pos", t, pos, k, "szn")])) });
+    out.push({ key: k, label: DEF_MADE.has(k) ? (k === "sk" ? "Sacks" : "INT") : `${NFL_LABEL[k] ?? k} allowed`, fmt: "dec", up, scope: "pos", values: Object.fromEntries(teams.map((t) => [t, allowedEach(w, t, pos, k)])) });
   }
   if (NFL_DEF.has(pos)) return out;
   // The game around it: points they allow, and how much their own offence scores.

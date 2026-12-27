@@ -86,3 +86,8 @@ export function whenNext(iso: string, tz: string, now = new Date()) {
   if (days < 14) return `Next ${weekday} ${time}`;
   return new Intl.DateTimeFormat("en-AU", { weekday: "short", day: "numeric", month: "short", timeZone: tz }).format(d);
 }
+
+/** One of a plural group name: "receivers" to "receiver", "defensive linemen" to "defensive lineman". */
+export function oneOf(plural: string) {
+  return plural.endsWith("men") ? plural.slice(0, -3) + "man" : plural.endsWith("s") ? plural.slice(0, -1) : plural;
+}
