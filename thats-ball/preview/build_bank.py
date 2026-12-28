@@ -286,7 +286,12 @@ fp = lambda r: f"{r.team_display_name}, {int(r.season)} Finals"
 played("finals", "Name a player who played in the NBA Finals since 2015-16", isfin, fp, TIP, weight=3)
 played("finals", "Name a player who played in an NBA Finals for the winning team since 2015-16", iswin, fp, TIP, weight=3)
 for y in range(2016, 2027):
-    played("finals", f"Name a player who played in the {y} NBA Finals", lambda d: isfin(d) & (d.season == y), fp, TIP, weight=2)
+    # Name both teams, champions first, so the prompt says who was playing.
+    tms = P[(P.season == y) & P.team_id.isin(fin[y])].drop_duplicates("team_id").set_index("team_id").team_display_name
+    pair = [tms[champ[y]]] + [tms[t] for t in tms.index if t != champ[y]]
+    played("finals", f"Name a player who played in the {y} NBA Finals, {pair[0]} v {pair[1]}", lambda d: isfin(d) & (d.season == y), fp, TIP, weight=2)
+    for tm in pair:
+        played("finals_team", f"Name a player who played for the {tm} in the {y} NBA Finals", lambda d: isfin(d) & (d.season == y) & (d.team_display_name == tm), fp, TIP, team=tm, weight=2)
 gp = R[R.minutes > 0].groupby(["pid", "season"]).agg(g=("game_id", "nunique"), **{c: (c, "sum") for c, *_ in STAT}).reset_index()
 for col, label, marks in (("points", "points", [20, 25, 15]), ("rebounds", "rebounds", [10, 8]), ("assists", "assists", [7, 5, 8]), ("blocks", "blocks", [1.5, 2]), ("steals", "steals", [1.5])):
     for v in marks:
@@ -359,4 +364,8 @@ ap = apps[apps.stage_name == "final"]
 fb.add("final_played", "Name a player who played in a World Cup final, 1970 to 2022", ap, lambda r: f"{r.match_name}, {r.season}", AT, weight=3) if ap.pid.nunique() <= MAX else None
 for a, z in ((1970, 1990), (1994, 2006), (2010, 2022), (2002, 2022)):
     fb.add("final_played", f"Name a player who played in a World Cup final, {a} to {z}", cut(ap, a, z), lambda r: f"{r.match_name}, {r.season}", AT, weight=3)
+for y, g in ap.groupby("season"):
+    fb.add("final_played", f"Name a player who played in the {y} World Cup final, {g.match_name.iloc[0].replace(' vs ', ' v ')}", g, lambda r: f"{r.team_name}, {r.season} final", AT, weight=2)
+    for c, x in g.groupby("team_name"):
+        fb.add("final_team", f"Name a player who played for {the(c)} in the {y} World Cup final", x, lambda r: f"{r.team_name}, {r.season} final", AT, team=one(pd.Series([c]))[0], weight=2)
 fb.save()

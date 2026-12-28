@@ -3,104 +3,118 @@
 <head>
 <meta charset="utf-8">
 <title>that's ball!</title>
-<meta name="claude:search" content="A sports trivia game for NFL, NBA and World Cup football. Players type an answer to an open question, and the rarer the correct answer, the deeper their fish dives. Dark pixel-art ocean look with lime numbers. Has a 7-prompt dive, an endless mode and untimed practice.">
+<meta name="claude:search" content="A sports trivia game for NFL, NBA and World Cup football. Players type an answer to an open question, and the rarer the correct answer, the deeper their fish dives. Dark pixel-art ocean under a floodlit stadium, with lime numbers. Has a 7-prompt dive, an endless mode and untimed practice.">
 <meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jersey+10&family=VT323&display=swap">
 <style>
-:root{color-scheme:dark;--navy:#050d1c;--deep:#0a1830;--line:#24405f;--ink:#eaf6f4;--soft:#a9c3cf;--lime:#b8f53d;--gold:#ffcf3f;--red:#ff8a75}
+:root{color-scheme:dark;--navy:#040a16ee;--deep:#091527;--line:#28506b;--ink:#eaf6f4;--soft:#a9c3cf;--lime:#b8f53d;--gold:#ffcf3f;--red:#ff8a75;--head:"Jersey 10",VT323,Impact,sans-serif;--body:VT323,ui-monospace,Menlo,monospace}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:#050d1c;color:var(--ink);font:16px/1.5 "DM Mono",ui-monospace,Menlo,monospace;overflow-x:clip}
-h1,h2,h3,.big{font-family:"Bebas Neue",Impact,sans-serif;font-weight:400;line-height:1;margin:0}
+body{margin:0;background:#02060e;color:var(--ink);font:20px/1.3 var(--body);overflow-x:clip}
+h1,h2,h3,.big{font-family:var(--head);font-weight:400;line-height:1;margin:0}
 p{margin:0}
 button,input,select{font:inherit;color:inherit}
-button{min-height:46px;padding:8px 16px;border:2px solid var(--line);background:var(--deep);cursor:pointer}
-button:hover{border-color:var(--lime)}
-button.go{background:var(--lime);border-color:var(--lime);color:#0c1a05;font-family:"Bebas Neue",Impact,sans-serif;font-size:25px;line-height:1}
+button{min-height:46px;padding:6px 16px;border:0;margin:4px;background:var(--deep);cursor:pointer;--e:var(--line);box-shadow:0 -4px 0 var(--e),0 4px 0 var(--e),-4px 0 0 var(--e),4px 0 0 var(--e),inset 0 -4px 0 #0006}
+button:hover{--e:var(--lime)}
+button.go{background:var(--lime);--e:#5f8f14;color:#0c1a05;font-family:var(--head);font-size:30px;line-height:1}
 button.go:hover{background:#d0ff66}
-button.text{border:0;background:none;padding:8px 4px;text-decoration:underline;text-underline-offset:4px;color:var(--soft)}
+button.text{box-shadow:none;background:none;padding:8px 4px;text-decoration:underline;text-underline-offset:4px;color:var(--soft)}
 :focus-visible{outline:3px solid var(--lime);outline-offset:2px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 [hidden]{display:none!important}
-#sea{position:fixed;inset:0;overflow:hidden;z-index:-1}
-#water{position:absolute;inset:0 0 auto;height:700%;background:linear-gradient(#25a9b4,#14839f 9%,#0f5d8c 24%,#0b3a68 42%,#071f43 62%,#040e22 82%,#020712);transition:transform 1.6s cubic-bezier(.3,.1,.2,1)}
-#rays{position:absolute;inset:0 0 auto;height:100vh;background:linear-gradient(105deg,transparent 18%,#ffffff1c 18% 25%,transparent 25% 41%,#ffffff17 41% 53%,transparent 53% 70%,#ffffff12 70% 76%,transparent 76%);clip-path:polygon(0 0,100% 0,82% 100%,8% 100%)}
-.bub{position:absolute;bottom:-20px;border:2px solid #d8fbff99;border-radius:50%;animation:up 2.4s ease-in forwards}
-@keyframes up{to{transform:translateY(-110vh)}}
+#sea{position:fixed;inset:0;width:100%;height:100%;z-index:-1;display:block}
+/* Faint screen lines over everything */
+body::after{content:"";position:fixed;inset:0;z-index:9;pointer-events:none;background:repeating-linear-gradient(#0000 0 3px,#00081433 3px 4px)}
+.prompt h2 span{animation:word .22s steps(3) both;animation-delay:calc(var(--i)*28ms + .12s)}@keyframes word{from{opacity:0;transform:translateY(10px)}}
+.prompt h2 span{display:inline-block}
 main{max-width:760px;margin:auto;padding:0 16px;min-height:100%}
-.mu{font:500 .5em "DM Mono",monospace}
+.mu{font:400 .6em var(--body)}
 svg.px{shape-rendering:crispEdges;display:block;height:auto}
 /* Home */
 #home{padding-block:18px 40px;display:grid;gap:22px}
-.hero{position:relative;height:clamp(300px,46vh,400px)}
-.hero h1{font-size:clamp(72px,19vw,142px);line-height:.86;color:#f6fff0;text-shadow:0 5px 0 #0b4a63}
-.hero p{max-width:24em;margin-top:12px;font-weight:500;color:#f2fffd}
-.hero .k{position:absolute;right:2%;bottom:20px;width:clamp(150px,34vw,230px);animation:bob 4s ease-in-out infinite}
-.hero .f{position:absolute;left:4%;bottom:24px;width:58px}.hero .f2{left:24%;bottom:2px;width:44px}
-@keyframes bob{50%{transform:translateY(-10px)}}
-.card{background:var(--navy);border:2px solid var(--line);padding:18px}
-.sports{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.sports button{display:grid;justify-items:center;align-content:center;gap:8px;padding:12px 4px;font-size:14px}
-.sports svg{width:34px}.sports small{font-size:13px;color:var(--soft)}
-.sports [aria-pressed=true]{border-color:var(--lime);background:#17301f}
+.hero{position:relative;height:clamp(330px,50vh,430px)}
+.hero h1{font-size:clamp(84px,21vw,150px);line-height:.74;color:#f4ffe4;text-shadow:4px 4px 0 #3f6b12,8px 8px 0 #02060e}
+.hero p{max-width:19em;margin-top:16px;font-size:22px;line-height:1.1;color:#dcefee;text-shadow:0 2px 0 #02060e}
+.hero .k{position:absolute;right:3%;bottom:0;width:clamp(150px,34vw,240px);height:150px}
+.card,.prompt,.res{background:var(--navy);margin:4px;--e:var(--line);box-shadow:0 -4px 0 var(--e),0 4px 0 var(--e),-4px 0 0 var(--e),4px 0 0 var(--e)}
+.card{padding:16px}
+.sports{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.sports button{display:grid;justify-items:center;align-content:center;gap:8px;padding:10px 2px;line-height:1;font-size:18px}
+.sports svg{width:34px}.sports small{font-size:17px;color:var(--soft)}
+.sports [aria-pressed=true]{--e:var(--lime);background:#17301f}
 .modes{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px;margin-top:12px}
-.modes .go{min-height:58px;font-size:29px}
+.modes .go{min-height:60px;font-size:36px}
 .filters{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;align-items:end}
-label{font-size:14px;color:var(--soft)}
-select,input{width:100%;min-height:46px;background:#081427;border:2px solid var(--line);padding:8px 10px;border-radius:0}
+label{font-size:18px;color:var(--soft)}
+select,input{width:100%;min-height:48px;caret-color:var(--lime);background:#071120;border:4px solid var(--line);padding:8px 10px;border-radius:0}
 .how h2,.log h2{font-size:30px;margin-bottom:10px}
-.ladder{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;text-align:center;font-size:13px;margin-top:16px}
+.ladder{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;text-align:center;font-size:17px;margin-top:16px}
 .ladder svg{width:52px;margin:auto}.ladder div{display:grid;grid-template-rows:46px auto auto;align-items:center}
-.ladder b{font:400 24px "Bebas Neue",Impact;color:var(--lime)}.ladder div:last-child b{color:var(--gold)}
-.stats{display:flex;flex-wrap:wrap;gap:12px 34px}.stats b{display:block;font:400 34px/1 "Bebas Neue",Impact;color:var(--lime)}
-footer{font-size:13px;color:var(--soft)}footer p+p{margin-top:8px}footer a{color:inherit}
+.ladder b{font:400 24px var(--head);color:var(--lime)}.ladder div:last-child b{color:var(--gold)}
+.stats{display:flex;flex-wrap:wrap;gap:12px 34px}.stats b{display:block;font:400 34px/1 var(--head);color:var(--lime)}
+footer{font-size:17px;color:var(--soft)}footer p+p{margin-top:8px}footer a{color:inherit}
 .bed{position:relative;height:118px;margin-top:10px}.bed svg{position:absolute;bottom:0;left:0;width:100%;height:100%}
 /* Game */
 #game{display:grid;grid-template-columns:30px minmax(0,1fr);gap:12px;padding-block:8px 20px;align-content:start}
-.meter{grid-row:1/9;position:sticky;top:8px;height:min(620px,calc(100dvh - 24px));border-left:4px solid #ffffff55;margin-left:8px}
+.meter{opacity:.9;grid-row:1/9;position:sticky;top:8px;height:min(620px,calc(100dvh - 24px));border-left:4px solid #ffffff55;margin-left:8px}
 .meter i{position:absolute;left:-10px;width:16px;height:4px;background:var(--lime);transition:top 1.6s cubic-bezier(.3,.1,.2,1)}
-.meter span{position:absolute;left:5px;font-size:13px;line-height:1;transform:translateY(-50%);opacity:.8}
+.meter span{position:absolute;left:5px;font-size:17px;line-height:1;transform:translateY(-50%);opacity:.8}
 .top{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .top button{min-height:44px;background:#050d1ccc}
-.depth{font:400 38px/1 "Bebas Neue",Impact;color:var(--lime);text-shadow:0 2px 0 #050d1c}
+.depth{font:400 44px/1 var(--head);color:var(--lime);text-shadow:0 2px 0 #050d1c}
 .tanks{display:flex;gap:5px}.tanks i{width:13px;height:26px;background:var(--lime);border:2px solid #050d1c;border-radius:4px 4px 1px 1px}.tanks i.off{background:#35506a}
-.prompt{background:var(--navy);border:2px solid var(--line);padding:14px 16px 16px}
-.meta{display:flex;justify-content:space-between;gap:10px;font-size:14px;color:var(--soft)}
-.prompt h2{font:500 clamp(18px,4.7vw,23px)/1.35 "DM Mono",monospace;margin:8px 0 10px;text-wrap:pretty}
-.tip{font-size:13px;color:var(--soft)}
-.time{height:12px;background:#132743;margin-top:12px}.time i{display:block;height:100%;background:var(--lime);transform-origin:left}
-.time.low i{background:var(--red)}
+.prompt{padding:14px 16px 16px}
+.meta{display:flex;justify-content:space-between;gap:10px;font-size:18px;color:var(--soft)}
+.prompt h2{font:400 clamp(25px,6.7vw,33px)/1.12 var(--body);margin:8px 0 10px;text-wrap:pretty}
+.tip{font-size:17px;color:var(--soft)}
+.time{height:14px;background:#10243a;margin-top:12px}.time i{display:block;height:100%;background:repeating-linear-gradient(90deg,var(--c,var(--lime)) 0 10px,transparent 10px 13px)}
+.time.low{--c:var(--red)}
 form.ans{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:10px}
-form.ans input{font-size:18px;border-color:#4d7397}
-.say{min-height:26px;margin-top:8px;color:var(--red);font-size:15px}
+form.ans input{font-size:24px;border-color:#4d8fa0}
+.say{min-height:26px;margin-top:8px;color:var(--red);font-size:19px}
 .shake{animation:sh .35s}@keyframes sh{20%,60%{transform:translateX(-7px)}40%,80%{transform:translateX(7px)}}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.swim{height:130px;position:relative;overflow:hidden}
-.swim svg{position:absolute;top:16px;width:120px;animation:swim 3.4s linear both}
-@keyframes swim{from{left:-130px}to{left:105%}}
-.res{background:var(--navy);border:2px solid var(--line);padding:18px;display:grid;gap:14px}
+#spot{flex:1;height:116px}
+/* The dive itself: everything but the ocean gets out of the way. Tap to skip. */
+#fx{position:fixed;inset:0;z-index:5;cursor:pointer;text-align:center;padding-top:15vh}
+#fx p{font-family:var(--head);line-height:1;text-shadow:0 4px 0 #050d1c}
+#fxn{font-size:clamp(92px,27vw,170px);color:var(--lime);font-variant-numeric:tabular-nums}#fxt{font-size:clamp(34px,10vw,60px)}
+#fx.g p{color:var(--gold)}
+.in{animation:rise .5s cubic-bezier(.2,1.35,.4,1) both}
+@keyframes rise{from{opacity:0;transform:translateY(70px) scale(.94)}}
+.gone{animation:gone .32s cubic-bezier(.5,0,.9,.4) forwards;pointer-events:none}
+@keyframes gone{25%{transform:scale(1.025)}to{opacity:0;transform:translateY(-120px) scale(.9)}}
+.pop{animation:pop .45s cubic-bezier(.2,1.8,.4,1) both;animation-delay:calc(var(--i)*70ms + .15s)}
+@keyframes pop{from{opacity:0;transform:scale(.3)}}
+.slip{animation:slip .4s ease-out both;animation-delay:calc(var(--i)*70ms + .25s)}
+@keyframes slip{from{opacity:0;transform:translateX(36px)}}
+.bob{animation:bob 2.6s ease-in-out infinite}@keyframes bob{50%{transform:translateY(-7px) rotate(-4deg)}}
+.time.low{animation:beat .5s ease-in-out infinite alternate}@keyframes beat{to{transform:scaleY(1.5)}}
+button{transition:transform .12s,border-color .15s,background .15s}button:active{transform:translateY(3px) scale(.98)}
+.res{padding:18px;display:grid;gap:14px}
 .res .hd{display:grid;grid-template-columns:minmax(0,1fr) 130px;align-items:center;gap:12px}
 .res .hd svg{width:100%}.res h2{font-size:clamp(38px,10vw,58px)}.res .m{font-size:30px;color:var(--lime)}
-.gold{border-color:var(--gold);box-shadow:0 0 0 6px #ffcf3f33,0 0 90px #ffcf3f66}.gold h2,.gold .m{color:var(--gold)}
+.gold{--e:var(--gold)}.gold h2,.gold .m{color:var(--gold)}
 .eg{display:grid;gap:0;border-top:1px solid var(--line)}
 .eg div{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
-.eg svg{width:34px}.eg small{display:block;font-size:13px;color:var(--soft)}
-dialog{width:min(680px,calc(100vw - 20px));height:min(720px,calc(100dvh - 20px));background:var(--navy);color:var(--ink);border:2px solid var(--line);padding:16px}
+.eg svg{width:34px}.eg small{display:block;font-size:17px;color:var(--soft)}
+dialog{margin:auto;width:min(680px,calc(100vw - 20px));height:min(720px,calc(100dvh - 20px));background:var(--navy);color:var(--ink);border:4px solid var(--line);padding:16px}
 dialog::backdrop{background:#020712cc}
 dialog[open]{display:flex;flex-direction:column;gap:12px}#list{overflow:auto;flex:1}#list h3{font-size:24px;color:var(--lime);margin:14px 0 4px}
-#list p{padding:7px 0;border-bottom:1px solid var(--line)}#list small{display:block;font-size:13px;color:var(--soft)}
+#list p{padding:7px 0;border-bottom:1px solid var(--line)}#list small{display:block;font-size:17px;color:var(--soft)}
 .sum .big{font-size:clamp(76px,22vw,150px);color:var(--lime)}
-.haul{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}.haul svg{width:100%;max-width:70px;margin:auto}.haul span{font-size:13px;color:var(--soft);display:grid;align-items:center;min-height:44px;text-align:center}
+.haul{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}.haul svg{width:100%;max-width:70px;margin:auto}.haul span{font-size:17px;color:var(--soft);display:grid;align-items:center;min-height:44px;text-align:center}
 pre{margin:0;padding:12px;background:#081427;font:inherit;white-space:pre-wrap}
-@media(max-width:480px){.sports{grid-template-columns:1fr 1fr}.modes{grid-template-columns:1fr 1fr}.modes .go{grid-column:1/-1}.ladder{gap:4px}.ladder svg{width:44px}.filters{grid-template-columns:1fr}.hero{height:322px}.hero h1{font-size:64px}.hero .k{width:128px;bottom:6px}.hero p{font-size:15px}.res .hd{grid-template-columns:minmax(0,1fr) 96px}}
-@media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}.swim svg{left:35%}.bub{display:none}}
+@media(min-width:640px){.hero h1 br{display:none}.hero h1{font-size:176px}.hero{height:390px}}
+@media(max-width:480px){.modes{grid-template-columns:1fr 1fr}.modes .go{grid-column:1/-1}.ladder{gap:4px}.ladder svg{width:44px}.filters{grid-template-columns:1fr}.hero{height:336px}.hero h1{font-size:88px}.hero .k{height:104px;bottom:0}.hero p{font-size:20px;max-width:none}.sports button{font-size:17px}.res .hd{grid-template-columns:minmax(0,1fr) 96px}}
+@media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<div id="sea" aria-hidden="true"><div id="water"><div id="rays"></div></div></div>
+<canvas id="sea" aria-hidden="true"></canvas>
 <main>
 <section id="home">
-  <div class="hero"><h1>that's<br>ball!</h1><p>Name an answer nobody else would. The rarer it is, the deeper you dive.</p><div class="f" data-s="1"></div><div class="f f2" data-s="1"></div><div class="k" data-s="k"></div></div>
+  <div class="hero"><h1>that's <br>ball!</h1><p>Name an answer nobody else would. The rarer it is, the deeper you dive.</p><div class="k" data-spot></div></div>
   <div class="card">
     <div class="sports" id="sports" role="group" aria-label="Sport"></div>
     <div class="modes"><button class="go" id="m-dive">Begin descent</button><button id="m-endless">Endless</button><button id="m-practice" aria-expanded="false">Practice</button></div>
@@ -120,6 +134,7 @@ pre{margin:0;padding:12px;background:#081427;font:inherit;white-space:pre-wrap}
   </footer>
 </section>
 <section id="game" hidden></section>
+<div id="fx" hidden><p id="fxn"></p><p id="fxt"></p></div>
 </main>
 <dialog id="all" aria-label="Every answer"><div class="row" style="flex-wrap:nowrap"><input id="find" placeholder="Search answers" aria-label="Search answers"><button id="close">Close</button></div><div id="list"></div></dialog>
 <script src="matcher.js"></script>
@@ -139,9 +154,9 @@ const ART={k:KRILL,
 nfl:['....nnnn....','..nnoooonn..','.nooooooWon.','nooooWWoooon','nooWWooooon.','.noooooonn..','..nnnnnn....'].map(r=>r.replace(/W/g,'w')),
 nba:['...nnnnnn...','..noooknoo..','.nookoooknn.','.nkoooookon.','.kkkkkkkkkk.','.nkoooookon.','.nookoookon.','..noookoon..','...nnnnnn...'],
 football:['...uuuuuu...','..uwwkkwwu..','.uwwkkkkwwu.','.ukwwkkwwku.','.kkwwwwwwkk.','.ukwwwwwwku.','.uwwkwwkwwu.','..ukkkwkku..','...uuuuuu...'],
+j:['....zzzzzz....','..zzaaaaaazz..','.zaaazzzzaaaz.','.zazzzzzzzzaz.','zzzzzzzzzzzzzz','zzvzzvzzvzzvzz','.z..z..z..z...','..z..z..z..z..','.z..z..z..z...','..z..z..z..z..','.z.....z..z...','........z.....'],
 all:['..l......l..','.lll....lll.','lllll..lllll','..l......l..','..l.llll.l..','..l.llll.l..','..l..ll..l..','..l......l..','..llllllll..']};
 const art=k=>{const g=ART[k];let o='';g.forEach((r,y)=>{for(let x=0;x<r.length;){const c=r[x];let n=1;while(r[x+n]===c)n++;if(c!=='.')o+=`<rect x="${x}" y="${y}" width="${n}" height="1" fill="${INK[c]}"/>`;x+=n}});return `<svg class="px" viewBox="0 0 ${Math.max(...g.map(r=>r.length))} ${g.length}" aria-hidden="true">${o}</svg>`};
-document.querySelectorAll('[data-s]').forEach(e=>e.innerHTML=art(e.dataset.s));
 
 /* Storage: one browser only. */
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('tb-'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('tb-'+k,JSON.stringify(v))}catch{}}};
@@ -165,13 +180,138 @@ function choose(s,opt={}){
 function plan(s){if(s!=='all')return Array(7).fill(s);const a=['nfl','nfl','nba','nba','football','football',pick(['nfl','nba','football'])];for(let i=6;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 
 function save(){store.set('game',g)}
-function sea(){const d=g?Math.min(1,g.depth/7000):0;$('#water').style.transform=`translateY(${-d*6/7*100}%)`}
-function bubbles(n=9){for(let i=0;i<n;i++){const b=document.createElement('i'),z=6+Math.random()*18;b.className='bub';b.style.cssText=`left:${Math.random()*100}%;width:${z}px;height:${z}px;animation-delay:${Math.random()*.5}s`;$('#sea').append(b);setTimeout(()=>b.remove(),3200)}}
+
+/* The ocean. One canvas behind the page. "shown" is the depth on screen, in metres. */
+const calm=matchMedia('(prefers-reduced-motion:reduce)'),cv=$('#sea'),cx=cv.getContext('2d'),rnd=(a,b)=>a+Math.random()*(b-a),clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v)),ease=t=>t<.5?4*t**3:1-(2-2*t)**3/2;
+let W=1,H=1,shown=0,goal=0,speed=0,job=null,was=0,flash=0,panic=0,hurt=0;
+let PX=1.15;const krill={x:-80,y:400,a:0,beat:0};let bubs=[],fauna=[];
+const snow=Array.from({length:80},()=>({x:Math.random(),y:Math.random(),z:rnd(.3,1.2)}));
+const WATER=[[0,8,48,64],[700,6,36,58],[1800,5,24,47],[3200,3,15,34],[5000,3,11,26],[7000,1,4,11]];
+const TINT=Array.from({length:801},(_,n)=>{const d=Math.min(6999,n*10);let i=0;while(WATER[i+1][0]<=d)i++;const a=WATER[i],b=WATER[i+1],k=(d-a[0])/(b[0]-a[0]);return[1,2,3].map(j=>a[j]+(b[j]-a[j])*k)});
+/* Water, worked out one chunky pixel at a time: a swell, slanting light, and a net of ripples near the
+   surface. An ordered dither turns the smooth sums into pixel-art bands. */
+const SL=Float32Array.from({length:1024},(_,i)=>Math.sin(i/1024*Math.PI*2)),S=a=>SL[(a*162.97)&1023],BAYER=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5].map(v=>(v+.5)/16);
+const wet=document.createElement('canvas'),wx=wet.getContext('2d');let img=null,PIX=4,wetAt=0;
+const wave=(x,T)=>S(x*.031+T*1.5)*4+S(x*.012-T*.9)*4+S(x*.07+T*2.3)*1.5;
+function water(T){
+  const w=Math.ceil(W/PIX),h=Math.ceil(H/PIX);if(wet.width!==w||wet.height!==h){wet.width=w;wet.height=h;img=null}img??=wx.createImageData(w,h);
+  const a=img.data,sy=8-shown*PX,off=shown*PX/PIX;const edge=new Float32Array(w);for(let x=0;x<w;x++)edge[x]=sy+wave(x*PIX,T);
+  let p=0;for(let y=0;y<h;y++){const py=y*PIX,d=Math.max(0,shown+(py-8)/PX),c=TINT[Math.min(800,Math.round(d/10))],near=clamp(1-d/1500),mid=clamp(1-d/2900),yy=y+off,bend=S(yy*.19+T*.7)*1.7,roll=S(yy*.055-T*.55)*1.4;
+    for(let x=0;x<w;x++,p+=4){const e=py-edge[x];if(e<0){a[p+3]=0;continue}
+      if(e<PIX*1.4){a[p]=168;a[p+1]=226;a[p+2]=214;a[p+3]=255;continue}
+      let v=S(x*.035+roll+T*.25)*5*(.35+mid);
+      if(mid>0){const ray=S((x+yy*.34)*.052+S(T*.13)*1.3)+S((x+yy*.34)*.021-T*.11)*.6;if(ray>.5)v+=(ray-.5)*34*mid}
+      if(near>0){const n=Math.abs(S(x*.12+bend+T*.8)+S((x*.7+yy)*.1-T*.62)+S(yy*.23-x*.06+T*.45));if(n<.34)v+=(1-n/.34)*44*near*near}
+      v=Math.floor(v/8+BAYER[(y&3)*4+(x&3)])*8;
+      a[p]=c[0]+v*.5;a[p+1]=c[1]+v;a[p+2]=c[2]+v*1.02;a[p+3]=255}}
+  wx.putImageData(img,0,0)}
+/* Above the line: a floodlit ground at night. Only the home screen shows it. */
+const stars=Array.from({length:70},()=>[Math.random(),Math.random(),Math.random()]);
+function sky(sy,T){const q=cx.createLinearGradient(0,sy-420,0,sy);q.addColorStop(0,'#02050d');q.addColorStop(.6,'#081527');q.addColorStop(1,'#14384a');cx.fillStyle=q;cx.fillRect(0,0,W,sy+12);
+  for(const [a,b,c] of stars){cx.globalAlpha=.25+.6*Math.abs(Math.sin(T*.6+c*9))*c;cx.fillStyle='#dff';cx.fillRect(Math.round(a*W/4)*4,Math.round((sy-90-b*420)/4)*4,c>.8?4:3,c>.8?4:3)}cx.globalAlpha=1;
+  const u=W<520?4:6,cxm=W*.5,box=(x,y,w,h,c)=>{cx.fillStyle=c;cx.fillRect(Math.round(cxm+x*u),Math.round(sy+6+y*u),w*u,h*u)};
+  // Stands: a stepped bowl, with a few phone lights in the crowd
+  for(let i=0;i<7;i++)box(-34-i*1.5,-2-i,68+i*3,1.2,i%2?'#071323':'#091a2c');box(-46,-9,92,1,'#1b4152');
+  for(let i=0;i<26;i++)if(Math.sin(T*2+i*7.3)>.55)box(-32+((i*37)%64),-3-(i*5%6),.6,.6,'#ffeeb0');
+  for(const x of W<520?[-41,34]:[-52,50]){box(x,-26,1.4,24,'#0c2235');box(x-3,-31,7.5,5.5,'#0c2235');for(let i=0;i<8;i++)box(x-2.4+(i%4)*1.7,-30.2+(i>3)*2.3,1.1,1.3,'#f3ffd6');halo('226,255,190',cxm+(x+.8)*u,sy+6-28*u,W<520?210:330,.62+.05*Math.sin(T*9+x))}}
+function shine(sy,T){const u=W<520?4:6;for(const x of W<520?[-40,35]:[-51,51])for(let i=0;i<15;i++){const w=(9-i*.45)*u*(.55+.45*Math.sin(T*2.2+i*1.9+x));if(w<4)continue;cx.globalAlpha=.34*(1-i/15);cx.fillStyle='#e6ffc4';cx.fillRect(W/2+x*u-w/2+Math.sin(T*1.5+i)*6,sy+12+i*9,w,4)}cx.globalAlpha=1}
+/* Depth is marked like a pitch: a chalk line every 1,000 m, halfway at 3,500. */
+function chalk(){for(let n=1;n<14;n++){const d=n*500,half=d===3500;if(!half&&d%1000)continue;const y=H*.52+(d-shown)*PX;if(y<-20||y>H+20)continue;cx.globalAlpha=.42;cx.fillStyle='#dff5ee';for(let x=0;x<W;x+=24)cx.fillRect(x,y,14,3);cx.font='22px VT323,monospace';cx.textAlign='right';cx.fillText(half?'Halfway line, 3,500 m':fmt(d)+' m',W-14,y-7)}cx.globalAlpha=1}
+/* Each sprite gets eight frames. A wave runs down its columns, strongest at the tail, so it swims. */
+const SPR={};
+function spr(k){return SPR[k]??=(()=>{const g=ART[k],w=Math.max(...g.map(r=>r.length)),h=g.length,up=k==='j';
+  return {w,h:h+4,f:Array.from({length:8},(_,f)=>{const c=document.createElement('canvas');c.width=w+4;c.height=h+4;const x=c.getContext('2d');
+    g.forEach((r,y)=>{for(let i=0;i<r.length;i++)if(r[i]!=='.'){const t=f/8*Math.PI*2;x.fillStyle=INK[r[i]];
+      if(up)x.fillRect(i+2+(y>5?Math.round(Math.sin(t+y*.8)*1.2):0),y+2,1,1);
+      else x.fillRect(i+2,y+2+Math.round(Math.sin(t+i*.42)*1.7*(1-i/w)**.8),1,1)}});return c})}})()}
+const GLOW={};function glow(col){return GLOW[col]??=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d'),q=x.createRadialGradient(64,64,0,64,64,64);q.addColorStop(0,`rgba(${col},.75)`);q.addColorStop(.35,`rgba(${col},.25)`);q.addColorStop(1,`rgba(${col},0)`);x.fillStyle=q;x.fillRect(0,0,128,128);return c})()}
+function halo(col,x,y,s,a){cx.globalAlpha=a;cx.drawImage(glow(col),x-s/2,y-s/2,s,s);cx.globalAlpha=1}
+function put(k,x,y,scale,t,o={}){const s=spr(k),f=s.f[Math.floor(t*8)%8];cx.save();cx.translate(x,y);if(o.left)cx.scale(-1,1);if(o.a)cx.rotate(o.a);cx.globalAlpha=o.o??1;cx.drawImage(f,-(s.w+4)*scale/2,-s.h*scale/2,(s.w+4)*scale,s.h*scale);cx.restore()}
+function burst(x,y,n,o={}){if(calm.matches)return;for(let i=0;i<n;i++){const a=rnd(0,6.3),v=rnd(.2,1)*(o.v??190);bubs.push({x:x+Math.cos(a)*v*.12,y:y+Math.sin(a)*v*.12,vx:Math.cos(a)*v,vy:Math.sin(a)*v-40,r:rnd(2,o.r??11),c:o.c||'#d8fbff',t:rnd(0,6),life:rnd(.9,2.6)})}if(bubs.length>260)bubs.splice(0,bubs.length-260)}
+/* Pixel bubbles: a ring with a glint, drawn once for each size and colour */
+const RING={};function ring(n,c){return RING[n+c]??=(()=>{const e=document.createElement('canvas');e.width=e.height=2*n+1;const x=e.getContext('2d');x.fillStyle=c;for(let a=0;a<64;a++)x.fillRect(Math.round(n+Math.cos(a/32*Math.PI)*n),Math.round(n+Math.sin(a/32*Math.PI)*n),1,1);if(n>2)x.fillRect(n-1-(n>4),n-1-(n>4),1,1);return e})()}
+const mid=e=>{const b=e.getBoundingClientRect();return[b.left+b.width/2,b.top+b.height/2]};
+/* Sunken sports gear on rock ledges, each at its own depth. Drawn in chunky pixels. */
+const GEAR=[['goal',1150,0],['hoop',2500,1],['boot',3900,0],['board',5400,1]];
+function ledge(y,right,kind){const u=W<520?4:6,bx=(x,yy,w,h,c)=>{cx.fillStyle=c;cx.fillRect(right?W-(x+w)*u:x*u,y+yy*u,w*u,h*u)};
+  const rock=shown>3500?'#050f1d':'#082234',top=shown>3500?'#12293d':'#1d5560';
+  [34,33,30,26,24,19,13,8,4].forEach((w,i)=>bx(0,i*3,w,3,rock));bx(0,0,34,1,top);bx(25,1,6,1,top);
+  if(kind==='goal'){const c='#d9d9a0';bx(15,-14,2,14,c);bx(8,-15,16,2,c);bx(8,-30,2,15,c);bx(22,-26,2,11,c);bx(8,-22,3,3,'#4f8a63');bx(21,-19,3,2,'#4f8a63');bx(15,-6,3,3,'#3f9f78')}
+  if(kind==='hoop'){bx(8,-22,3,22,'#6d8794');bx(6,-34,18,12,'#9db4bf');bx(12,-30,7,6,'#c7532f');bx(13,-29,5,4,'#9db4bf');bx(11,-23,10,1,'#e8743c');[0,1,2].forEach(i=>bx(12+i*3,-22,1,5-i%2,'#dfe9e6'));bx(6,-26,3,3,'#c9d6a0');bx(21,-33,2,2,'#c9d6a0')}
+  if(kind==='boot'){const c='#8a5434';bx(8,-13,7,8,c);bx(8,-14,7,2,'#c08a5e');bx(8,-6,18,5,c);bx(15,-8,6,2,c);bx(14,-11,2,1,'#f0e5cf');bx(15,-9,2,1,'#f0e5cf');bx(17,-7,2,1,'#f0e5cf');[9,13,19,23].forEach(x=>bx(x,-1,2,2,'#d9d9d9'))}
+  if(kind==='board'){bx(6,-20,24,14,'#7a3550');bx(8,-18,20,10,'#0a1526');bx(10,-16,1,6,'#b8f53d');bx(14,-16,3,1,'#b8f53d');bx(14,-13,3,1,'#b8f53d');bx(14,-10,3,1,'#b8f53d');bx(22,-16,1,6,'#ffcf3f');bx(9,-6,2,6,'#7a3550');bx(25,-6,2,6,'#7a3550');bx(4,-24,3,5,'#e0603f');bx(28,-23,3,4,'#e0603f')}
+}
+function stock(d){const p=d<1400?['1','1','1','0']:d<3000?['1','2','j','0']:d<5000?['2','j','3','j']:['3','3','j','0'];return pick(p)}
+function spawn(any){const k=stock(shown),left=Math.random()<.5,z=rnd(.45,1),sc=(k==='1'?2.2:k==='2'?3.6:k==='3'?3.8:3)*z*(W<520?.85:1.15);
+  const yy=any?rnd(0,H):speed>60?rnd(H,H*1.5):rnd(H*.05,H*.95),n=k==='1'?Math.floor(rnd(3,7)):1;
+  if(shown<0&&yy<8-shown*PX+40)return;fauna.push({k,z,sc,left,x:any?rnd(0,W):left?W+90:-90,y:yy,v:(k==='2'?72:k==='1'?44:k==='3'?20:9)*rnd(.8,1.3)*(left?-1:1),t:rnd(0,9),kids:Array.from({length:n},(_,i)=>[i?rnd(-60,60):0,i?rnd(-34,34):0,rnd(0,1)])})}
+function size(){const R=Math.min(devicePixelRatio||1,2);W=innerWidth;H=cv.clientHeight||innerHeight;PIX=W<520?4:W<900?5:7;cv.width=W*R;cv.height=H*R;cx.setTransform(R,0,0,R,0,0);cx.imageSmoothingEnabled=false}
+new ResizeObserver(()=>{size();if(calm.matches)frame(performance.now())}).observe(cv);
+
+function frame(now){
+  const dt=Math.min(.05,(now-was)/1000||.016),T=now/1000;was=now;const before=shown;
+  if(!g&&!job){const b=$('.hero').getBoundingClientRect();goal=(8-(b.top+b.height*(W<640?.66:.6)))/PX}
+  if(job)step(now);else if(calm.matches)shown=goal;else shown+=(goal-shown)*(1-Math.exp(-dt*(g?2.4:goal<shown-150?3:9)));
+  speed=(shown-before)/dt;const move=(shown-before)*PX;
+  const sy=8-shown*PX;if(sy>0)sky(sy,T);
+  if(job||now-wetAt>38){wetAt=now;water(T)}cx.drawImage(wet,0,0,wet.width*PIX,wet.height*PIX);if(sy>0)shine(sy,T);
+  if((before<-40&&shown>=-40)&&g)burst(W*.6,40,46,{v:420,r:13});
+  chalk();
+  // Creatures, far ones first
+  fauna=fauna.filter(f=>f.x>-160&&f.x<W+160&&f.y>-H*.7&&f.y<H*1.8);for(let i=0;i<3&&fauna.length<(W<520?6:10)&&!calm.matches;i++)spawn(now<1500);
+  fauna.sort((a,b)=>a.z-b.z);
+  for(const f of fauna){f.x+=f.v*dt*(Math.abs(speed)>300?1.8:1);f.y-=move*f.z;f.t+=dt;const y=f.y+(f.k==='j'?Math.sin(f.t*1.2)*16:Math.sin(f.t)*5);
+    if(f.k==='3')halo('184,245,61',f.x+(f.left?-9:9)*f.sc,y-5*f.sc,70*f.z,.5+.25*Math.sin(f.t*3));
+    if(f.k==='j'&&shown>2500)halo('139,98,173',f.x,y,110*f.z,.4);
+    for(const [ox,oy,p] of f.kids)put(f.k,f.x+ox*f.z,y+oy*f.z,f.sc*(ox?.8:1),f.t*(f.k==='j'?.6:1.5)+p,{left:f.left,o:.3+f.z*.55})}
+  for(const [k,d,right] of GEAR){const base=g?.mode==='endless'?Math.floor(Math.max(0,shown)/6200)*6200:0;for(const o of base?[base]:[0,...(g?.mode==='endless'?[6200]:[])]){const y=H*.62+(d+o-shown)*PX;if(y>-160&&y<H+240)ledge(y,right,k)}}
+  if(g?.mode==='dive'){const y=H*.8+(7000-shown)*PX;if(y<H+40)for(let x=0,u=10;x<W;x+=u){const h=Math.round((Math.sin(x*.012)*14+Math.sin(x*.04)*6)/5)*5;cx.fillStyle='#0a1a2a';cx.fillRect(x,y+h,u,H);cx.fillStyle='#23465c';cx.fillRect(x,y+h,u,5)}}
+  // Marine snow stretches into streaks when you sink fast
+  cx.fillStyle='#d8fbff';for(const p of snow){p.y-=(move*p.z*1.5+dt*5*p.z)/H;p.x+=Math.sin(T+p.z*9)*dt*.004;if(p.y<-.1){p.y+=1.15;p.x=Math.random()}if(p.y>1.1)p.y-=1.15;cx.globalAlpha=.16+p.z*.25;const s=Math.ceil(p.z*2.4);cx.fillRect(p.x*W,p.y*H,s,s+Math.min(130,Math.abs(speed)*PX*p.z*.07))}cx.globalAlpha=1;
+  // The krill swims to whichever spot the page gives it
+  const spot=document.querySelector('section:not([hidden]) [data-spot]');let tx=W*.72,ty=H*.8,ta=0,big=W<520?4:6;
+  if(job){tx=W*.5+Math.sin(T*3)*18;ty=H*.52;ta=job.done?0:1.05;big*=1.35}else if(spot){[tx,ty]=mid(spot);ty+=Math.sin(T*1.6)*7;tx+=Math.sin(T*.8)*9}else ty=H+130;
+  const kx=krill.x,pull=1-Math.exp(-dt*(job?5:3.4));krill.x+=(tx-krill.x)*pull;krill.y+=(ty-krill.y)*pull;const drift=clamp((krill.x-kx)/dt/500,-1,1);
+  krill.a+=((ta||drift*.3)-krill.a)*(1-Math.exp(-dt*7));krill.s=(krill.s||big)+(big-(krill.s||big))*pull;krill.beat+=dt*(job&&!job.done?4.2:panic?2.8:1.2);hurt=Math.max(0,hurt-dt);
+  const hx=krill.x+(hurt?Math.sin(T*60)*7*hurt:0);
+  if(shown>2200)halo('216,251,255',hx,krill.y,W<520?300:440,clamp((shown-2200)/2500)*.42);
+  if(!job||!job.done||job.tier<0)put('k',hx,krill.y,krill.s,krill.beat,{a:krill.a});
+  if(job&&!job.done&&Math.random()<dt*46)bubs.push({x:krill.x+rnd(-26,26),y:krill.y-40,vx:rnd(-20,20),vy:-rnd(180,460),r:rnd(2,9),c:'#d8fbff',t:rnd(0,6),life:1.5});
+  else if(!job&&!calm.matches&&Math.random()<dt*.9)bubs.push({x:krill.x+krill.s*9,y:krill.y,vx:4,vy:-30,r:rnd(2,5),c:'#d8fbff',t:rnd(0,6),life:3});
+  if(job?.done){const u=(now-job.done)/1000,x=W*.5+(1-clamp(u/.55))**3*-(W*.5+220),sc=(job.tier===2?6.4:job.tier===4?9:8)*(W<520?1:1.5);
+    if(job.tier===4){cx.save();cx.translate(W/2,H*.52);cx.rotate(u*.5);cx.fillStyle=`rgba(255,207,63,${.13*clamp(u*3)})`;for(let i=0;i<12;i++){cx.rotate(Math.PI/6);cx.beginPath();cx.moveTo(0,0);cx.lineTo(-H*.16,-H);cx.lineTo(H*.16,-H);cx.fill()}cx.restore();halo('255,207,63',W/2,H*.52,Math.max(W,H)*.95,.6*clamp(u*3));if(Math.random()<dt*60)burst(rnd(0,W),rnd(H*.2,H),2,{c:'#ffcf3f',v:60})}
+    else halo('184,245,61',x,H*.52,W<520?330:560,.55*clamp(u*2));
+    put(String(job.tier),x,H*.52+Math.sin(u*5)*6,sc*(1+.16*Math.sin(clamp(u/.7)*Math.PI)),u*1.8)}
+  bubs=bubs.filter(b=>(b.life-=dt)>0&&b.y>-30);cx.lineWidth=2;
+  for(const b of bubs){b.vx*=1-dt*2;b.vy+=(-120-b.vy)*dt*1.5;b.t+=dt*5;b.x+=(b.vx+Math.sin(b.t)*16)*dt;b.y+=b.vy*dt-move*.35;cx.globalAlpha=clamp(b.life*1.6)*.85;const n=clamp(Math.round(b.r/2.4),1,6),c=ring(n,b.c),k=b.r>8?3:2.4;cx.drawImage(c,Math.round(b.x-c.width*k/2),Math.round(b.y-c.height*k/2),c.width*k,c.height*k)}cx.globalAlpha=1;
+  if(flash>0){flash=Math.max(0,flash-dt*1.8);cx.fillStyle=`rgba(${job?.tier===4?'255,220,110':'220,255,235'},${flash*(job?.tier===4?.38:.5)})`;cx.fillRect(0,0,W,H)}
+  if(!calm.matches)requestAnimationFrame(frame);
+}
+/* The dive: sink for longer the more you score, and climb the tiers on the way down. */
+function dive(m,tier){
+  if(calm.matches)return Promise.resolve();
+  const from=goal,dur=m?800+m*1.9:350,hold=tier===4?2100:1150;$('#fxn').textContent=m?'0 m':'';$('#fxt').textContent='';$('#fx').className='';
+  return new Promise(res=>{const j={from,m,tier,dur,hold,t0:performance.now()+260,at:-1,done:0,end:()=>{if(job!==j)return;job=null;shown=goal=from+m;$('#fx').hidden=true;res()}};job=j;shown=from;
+    setTimeout(()=>{if(job===j)$('#fx').hidden=false},260);setTimeout(j.end,260+dur+hold+500)});
+}
+function bump(e,k=1.3){e.animate([{transform:`scale(${k})`},{transform:'scale(.95)',offset:.6},{transform:'scale(1)'}],{duration:320,easing:'ease-out'})}
+function step(now){
+  const t=now-job.t0;if(t<0)return;const k=ease(clamp(t/job.dur)),got=job.m*k;shown=job.from+got;
+  if(job.m){$('#fxn').innerHTML='+'+mt(Math.round(got));const d=$('#dep'),p=$('.meter i');if(d)d.innerHTML=mt(Math.round(shown));if(p)p.style.top=Math.min(100,shown/70)+'%'}
+  let at=-1;if(job.m)TIERS.forEach((x,i)=>{if(i<=job.tier&&got>=x[1]-1)at=i});else if(k===1)at=job.tier;
+  if(at>job.at){job.at=at;$('#fxt').textContent=TIERS[at][0];bump($('#fxt'),1.5);burst(krill.x,krill.y,7,{v:260})}
+  if(k===1&&!job.done){job.done=now;flash=job.tier===4?1:.35;if(job.tier===4)$('#fx').className='g';bump($('#fxn'),1.25);burst(W/2,H*.52,18+job.tier*14,{v:420,r:15,c:job.tier===4?'#ffcf3f':'#d8fbff'})}
+  if(job.done&&now-job.done>job.hold)job.end();
+}
+$('#fx').onclick=()=>job?.end();
+function sea(){if(g)goal=g.depth;if(calm.matches)frame(performance.now())}
+size();requestAnimationFrame(frame);
 
 async function start(mode,opt={}){
   const say=$('#homesay');say.textContent='Loading prompts...';
   try{await need(sport)}catch{say.textContent='The prompts did not load. Check your connection and try again.';return}
   say.textContent='';
+  if(!calm.matches){$('#home').classList.add('gone');burst(W/2,H*.7,34,{v:420});await new Promise(r=>setTimeout(r,300));$('#home').classList.remove('gone')}
   g={mode,sp:sport,opt,plan:mode==='dive'?plan(sport):null,n:0,depth:0,o2:3,used:[],teams:[],names:[],haul:[]};next();
 }
 function next(){
@@ -181,7 +321,7 @@ function next(){
   if(!q&&g.sp==='all')for(const s of ['nfl','nba','football'])if(!q&&(q=choose(s,o)))g.s=s;
   if(!q){dry();return}
   seen[q.id]=1;seen[q.t+q.h]=1;store.set('seen',seen);
-  g.id=q.id;g.used.push(g.s+q.t);if(q.team)g.teams.push(q.team);g.typed='';g.hint=0;g.res=null;g.which=null;g.end=g.mode==='practice'?0:Date.now()+25000;
+  g.id=q.id;g.used.push(g.s+q.t);if(q.team)g.teams.push(q.team);g.typed='';g.hint=0;g.res=null;g.which=null;g.end=g.mode==='practice'?0:Date.now()+25400;
   save();draw();
 }
 function dry(){
@@ -193,22 +333,22 @@ function dry(){
 function head(){
   const right=g.mode==='endless'?`<span class="tanks" role="img" aria-label="Oxygen: ${g.o2} of 3">${[0,1,2].map(i=>`<i class="${i<g.o2?'':'off'}"></i>`).join('')}</span>`:'';
   return `<div class="meter" aria-hidden="true"><i style="top:${Math.min(100,g.depth/70)}%"></i>${[1,2,3,4,5,6].map(k=>`<span style="top:${k/7*100}%">${k}k</span>`).join('')}</div>
-  <div class="top"><button id="quit">Surface</button>${right}<span class="depth">${g.mode==='practice'?'Practice':mt(g.depth)}</span></div>`;
+  <div class="top"><button id="quit">Surface</button>${right}<span class="depth" id="dep">${g.mode==='practice'?'Practice':mt(g.depth)}</span></div>`;
 }
 function draw(){
   clearInterval(tick);$('#home').hidden=true;const el=$('#game');el.hidden=false;sea();
   if(g.over){drawSum(el);return}
   const q=Q();
   if(g.res){drawRes(el,q);return}
-  el.innerHTML=head()+`<div><div class="prompt"><div class="meta"><span>${SPORT[g.s]}</span><span>${g.mode==='dive'?`Prompt ${g.n+1} of 7`:`Prompt ${g.n+1}`}</span></div><h2>${esc(q.q)}</h2><p class="tip">${esc(q.tip)}</p>${g.end?'<div class="time" id="time" role="timer" aria-label="Time left"><i></i></div>':''}
+  el.innerHTML=head()+`<div id="pane"><div class="prompt in"><div class="meta"><span>${SPORT[g.s]}</span><span>${g.mode==='dive'?`Prompt ${g.n+1} of 7`:`Prompt ${g.n+1}`}</span></div><h2 aria-label="${esc(q.q)}">${q.q.split(' ').map((w,i)=>`<span style="--i:${i}">${esc(w)}</span>`).join(' ')}</h2><p class="tip">${esc(q.tip)}</p>${g.end?'<div class="time" id="time" role="timer" aria-label="Time left"><i></i></div>':''}
   <form class="ans" id="ans"><input id="in" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="60" placeholder="Type a name" aria-label="Your answer"><button class="go">Dive</button></form><p class="say" id="say" role="status"></p><div class="row" id="which"></div></div>
-  <div class="row" style="margin-top:10px">${g.mode==='practice'?'<button id="hint">Hint</button><button id="reveal">Reveal all answers</button>':''}<button id="skip">Skip</button></div></div>`;
+  <div class="row" style="margin-top:10px;align-items:flex-start">${g.mode==='practice'?'<button id="hint">Hint</button><button id="reveal">Reveal all answers</button>':''}<button id="skip">Skip</button><div id="spot" data-spot></div></div></div>`;
   const inp=$('#in');inp.value=g.typed||'';inp.focus({preventScroll:true});scrollTo(0,0);
-  inp.oninput=()=>{g.typed=inp.value;save()};
+  inp.oninput=()=>{burst(krill.x+krill.s*9,krill.y,1,{v:30,r:6});g.typed=inp.value;save()};
   $('#ans').onsubmit=e=>{e.preventDefault();guess(inp.value)};
   $('#skip').onclick=()=>done(null,'Skipped');$('#quit').onclick=quit;
   if(g.mode==='practice'){$('#hint').onclick=hint;$('#reveal').onclick=()=>{done(null,'Revealed');list(Q(),g.s)}}
-  if(g.end){const bar=$('#time'),f=()=>{const l=g.end-Date.now();bar.firstChild.style.transform=`scaleX(${Math.max(0,Math.min(1,l/25000))})`;bar.classList.toggle('low',l<7000);if(l<=-1000){clearInterval(tick);done(null,'Out of time')}};f();tick=setInterval(f,100)}
+  if(g.end){const bar=$('#time'),f=()=>{const l=g.end-Date.now();bar.firstChild.style.width=Math.max(0,Math.min(100,l/250))+'%';bar.classList.toggle('low',l<7000);panic=l<7000?1:0;if(l<=-1000){clearInterval(tick);done(null,'Out of time')}};f();tick=setInterval(f,50)}
 }
 function guess(text){
   if(!text.trim()||g.res)return;if(g.end&&Date.now()>g.end+1000){done(null,'Out of time');return}
@@ -226,27 +366,29 @@ function guess(text){
     $('#which').onclick=e=>{const b=e.target.closest('[data-i]');if(!b)return;const ids=b.dataset.i.split(',').map(Number);if(ids.length===1)done(ids[0]);else{say(`There is more than one ${b.textContent} Type the full name.`);$('#in').focus()}};
     return;
   }
-  say('Not in these waters');const f=$('#ans');f.classList.remove('shake');void f.offsetWidth;f.classList.add('shake');
+  say('Not in these waters');hurt=.5;burst(...mid($('#in')),14,{c:'#ff8a75',v:240});const f=$('#ans');f.classList.remove('shake');void f.offsetWidth;f.classList.add('shake');
   const b=document.createElement('button');b.className='text';b.textContent='This should count';b.onclick=()=>{reports.push({id:q.id,prompt:q.q,typed:text,at:new Date().toString()});store.set('reports',reports);b.replaceWith('Thanks, saved in your dive log.');$('#in').focus()};
   $('#which').append(b);$('#in').select();
 }
 const say=t=>$('#say').textContent=t;
 function hint(){const q=Q(),a=q.a[Math.floor(q.a.length*.2)];g.hint++;const n=name(a[0]);say(g.hint===1?`One answer: ${a[2]}`:`One answer: ${n.split(' ').map(w=>w[0]+'.'.repeat(Math.max(0,w.length-1))).join(' ')}`);save()}
 function done(i,why){
-  clearInterval(tick);const q=Q(),a=i==null?null:q.a.find(x=>x[0]===i),tier=a?a[1]:-1;
+  clearInterval(tick);panic=0;const q=Q(),a=i==null?null:q.a.find(x=>x[0]===i),tier=a?a[1]:-1;
   if(a)g.names.push(g.s+name(i));
   const m=a&&g.mode!=='practice'?TIERS[tier][1]:0;g.depth+=m;g.haul.push(tier);g.n++;if(!a&&g.mode==='endless')g.o2--;
   g.res={i:a?i:null,tier,why,m,eg:[0,1,2,3,4].map(t=>{const o=q.a.filter(x=>x[1]===t&&x[0]!==i);return o.length?pick(o)[0]:null})};
   g.last=(g.mode==='dive'&&g.n===7)||(g.mode==='endless'&&g.o2<=0);
-  save();if(a)bubbles(8+tier*4);draw();
+  save();if(!a){hurt=.7;burst(krill.x,krill.y,26,{v:260});draw();return}
+  const now=g;$('#in')?.blur();burst(...mid($('#ans .go')),16,{v:300,c:'#b8f53d'});if(!calm.matches)$('#pane').classList.add('gone');
+  dive(m,tier).then(()=>{if(g===now)draw()});
 }
 function drawRes(el,q){
   const r=g.res,a=r.i==null?null:q.a.find(x=>x[0]===r.i),t=a?TIERS[r.tier]:null;
-  el.innerHTML=head()+`<div>${a?`<div class="swim" aria-hidden="true">${art(r.tier)}</div>`:''}<div class="res ${r.tier===4?'gold':''}">
-  <div class="hd"><div><p class="big m">${a?(g.mode==='practice'?'Correct':'+'+mt(t[1])):mt(0)}</p><h2>${a?t[0]:esc(r.why)}</h2></div>${a?art(r.tier):art('k')}</div>
+  el.innerHTML=head()+`<div><div class="res in ${r.tier===4?'gold':''}">
+  <div class="hd"><div><p class="big m">${a?(g.mode==='practice'?'Correct':'+'+mt(t[1])):mt(0)}</p><h2>${a?t[0]:esc(r.why)}</h2></div><div class="bob">${a?art(r.tier):art('k')}</div></div>
   ${a?`<p><strong>${esc(name(r.i))}</strong><br>${esc(a[2])}</p>`:''}<p class="tip">${esc(q.q)}</p>
   <div class="row"><button class="go" id="next">${g.last?'See your dive':'Next prompt'}</button><button id="every">See all ${q.a.length} answers</button></div>
-  <div class="eg">${r.eg.map((i,k)=>i==null?'':`<div>${art(k)}<span>${esc(name(i))}<small>${TIERS[k][0]}, ${esc(q.a.find(x=>x[0]===i)[2])}</small></span></div>`).join('')}</div></div></div>`;
+  <div class="eg">${r.eg.map((i,k)=>i==null?'':`<div class="slip" style="--i:${k}">${art(k)}<span>${esc(name(i))}<small>${TIERS[k][0]}, ${esc(q.a.find(x=>x[0]===i)[2])}</small></span></div>`).join('')}</div></div><div id="spot" data-spot></div></div>`;
   scrollTo(0,0);$('#next').onclick=()=>g.last?finish():next();$('#every').onclick=()=>list(q,g.s);$('#quit').onclick=quit;$('#next').focus({preventScroll:true});
 }
 function list(q,s){
@@ -260,9 +402,10 @@ function finish(){
 }
 function drawSum(el){
   const hit=g.haul.filter(t=>t>=0).length,emo=g.haul.map(t=>t<0?MISS:TIERS[t][2]).join(''),text=`THAT'S BALL! ${SPORT[g.sp]}${g.mode==='endless'?' Endless':''}\n${fmt(g.depth)} m 🤿\n${emo}`;
-  el.innerHTML=head()+`<div class="res sum"><h2>${g.mode==='endless'?'Out of oxygen':'Dive complete'}</h2><p class="big">${mt(g.depth)}</p><p>${hit} of ${g.haul.length} prompts answered${g.mode==='dive'?'. The deepest possible dive is 7,000 m.':'.'}</p>
-  <div class="haul">${g.haul.map(t=>`<span>${t<0?'miss':art(t)}</span>`).join('')}</div><pre>${esc(text)}</pre><p class="tip" id="cp" role="status"></p><div class="row"><button class="go" id="again">Dive again</button><button id="copy">Copy result</button><button id="hm">Home</button></div></div>`;
-  scrollTo(0,0);const m=g.mode;$('#again').onclick=()=>{sport=g.sp;start(m)};$('#hm').onclick=$('#quit').onclick=home;
+  el.innerHTML=head()+`<div class="res sum in"><h2>${g.mode==='endless'?'Out of oxygen':'Dive complete'}</h2><p class="big" id="total">${mt(g.depth)}</p><p>${hit} of ${g.haul.length} prompts answered${g.mode==='dive'?'. The deepest possible dive is 7,000\u00a0m.':'.'}</p>
+  <div class="haul">${g.haul.map((t,i)=>`<span class="pop" style="--i:${Math.min(i,20)}">${t<0?'miss':art(t)}</span>`).join('')}</div><pre>${esc(text)}</pre><p class="tip" id="cp" role="status"></p><div class="row"><button class="go" id="again">Dive again</button><button id="copy">Copy result</button><button id="hm">Home</button></div></div>`;
+  scrollTo(0,0);if(!calm.matches){const t0=performance.now(),D=g.depth,up=()=>{const e=$('#total');if(!e)return;const k=clamp((performance.now()-t0)/1300);e.innerHTML=mt(Math.round(D*(1-(1-k)**3)));if(k<1)requestAnimationFrame(up)};up();burst(W/2,H*.4,40,{v:460})}
+  const m=g.mode;$('#again').onclick=()=>{sport=g.sp;start(m)};$('#hm').onclick=$('#quit').onclick=home;
   $('#copy').onclick=()=>copy(text,$('#cp'));
 }
 async function copy(t,out){try{await navigator.clipboard.writeText(t);out.textContent='Copied.'}catch{out.textContent='Copying was blocked here. Select the text above to copy it.'}}
@@ -271,7 +414,7 @@ function quit(){
   const b=$('#quit');if(b.dataset.sure)home();else{b.dataset.sure=1;b.textContent='End this dive?';setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent='Surface'}},3000)}
 }
 function home(){
-  clearInterval(tick);g=null;save();sea();$('#game').hidden=true;$('#game').innerHTML='';$('#home').hidden=false;$('#homesay').textContent='';drawHome();scrollTo(0,0);
+  clearInterval(tick);g=null;save();sea();panic=0;$('#game').hidden=true;$('#game').innerHTML='';$('#home').hidden=false;$('#homesay').textContent='';drawHome();scrollTo(0,0);
 }
 function drawHome(){
   $('#sports').innerHTML=Object.keys(SPORT).map(s=>`<button data-sp="${s}" aria-pressed="${s===sport}">${art(s)}<span>${SPORT[s]}${s==='football'?'<br><small>World Cups</small>':''}</span></button>`).join('');
@@ -288,7 +431,7 @@ $('#f-go').onclick=()=>start('practice',{kind:$('#f-type').value,size:$('#f-size
 $('#copyrep').onclick=async e=>{try{await navigator.clipboard.writeText(reports.map(r=>`${r.prompt} | typed: ${r.typed} | ${r.id}`).join('\n'));e.target.textContent='Copied'}catch{e.target.textContent='Copying was blocked here'}};
 /* A dive survives a refresh: the deadline is a clock time, so the timer picks up where it should. */
 async function boot(){
-  drawHome();const old=store.get('game',null);
+  drawHome();const old=store.get('game',null);if(old&&!old.over)shown=goal=old.depth||0;
   if(old&&!old.over){try{await need(old.sp);g=old;if(!Q())throw 0;draw()}catch{home()}}
   else need(sport).then(kinds,()=>{});
 }
