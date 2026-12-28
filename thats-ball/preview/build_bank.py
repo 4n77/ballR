@@ -47,7 +47,7 @@ class Bank:
     def __init__(self, sport, names, fame, alias=None, shift=0):
         self.shift = shift  # NBA seasons are numbered by the year they end, but belong to the decade they start in
         self.sport, self.fame, self.alias = sport, fame, alias or {}
-        self.names = {p: n for p, n in names.items() if isinstance(n, str) and n.strip()}
+        self.names = {p: " ".join(n.split()) for p, n in names.items() if isinstance(n, str) and n.strip()}
         self.q, self.hashes = {}, set()
 
     def add(self, template, text, ev, proof, tip="", team=None, weight=1, order=None, unit="times", noun=None, mix=.75):
@@ -701,6 +701,9 @@ def build_nba():
     info = core[core.pid.notna()].groupby("pid").agg({c: "last" for c in ("birth_state", "birth_country", "college_id", "draft_year", "draft_selection")})
     dr = pd.read_csv(D / "nba" / "draft.csv")
     dr = dr[dr.athlete_display_name.notna()].copy()
+    dr["athlete_display_name"] = [" ".join(html.unescape(n).split()) for n in dr.athlete_display_name]
+    dr["team_display_name"] = dr.team_display_name.str.replace(r"^NO/Oklahoma City\s+Hornets$", "New Orleans Hornets", regex=True).replace({"Los Angeles Clippers": "LA Clippers"})
+    assert set(dr.team_display_name) <= set(A.club), set(dr.team_display_name) - set(A.club)
     flat = lambda t: re.sub(r"(jr|sr|iii|ii|iv)$", "", re.sub("[^a-z]", "", unicodedata.normalize("NFD", t.lower())))
     slot = {(int(y), int(k)): int(p) for p, y, k in info[info.draft_selection.notna()][["draft_year", "draft_selection"]].itertuples(name=None)}
     byname = {}
@@ -709,7 +712,7 @@ def build_nba():
     pids, odd = [], []
     debut = A.groupby("pid").season.min()
     for r in dr.itertuples():
-        nm = " ".join(html.unescape(r.athlete_display_name).split())
+        nm = r.athlete_display_name
         p = slot.get((r.season, r.overall_pick))
         near = [q for q in byname.get(flat(nm), []) if q in debut.index and debut[q] > r.season - 1]
         if p is not None and flat(nba.names[p]) != flat(nm) and flat(nm)[-4:] != flat(nba.names[p])[-4:]:

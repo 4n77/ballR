@@ -15,6 +15,7 @@ for (const s of ['nfl', 'nba', 'football']) {
     if (q.a.filter(a => a[1] === 4).length !== 1) fail(q.q, 'needs exactly one top answer');
     if (/\b(undefined|nan|NaT|None)\b/.test(q.a.map(a => a[2]).join())) fail(q.q, 'broken proof');
     if (!q.k) fail(q.q, 'no kind');
+    if (/[\r\n\\]|&#|  /.test(q.q + q.tip + q.a.map(a => people[a[0]][0] + a[2]).join('|'))) fail(q.q, 'stray characters', q.a.map(a => people[a[0]][0] + a[2]).find(x => /[\r\n\\]|&#|  /.test(x)));
     // Prompts are about an era, never one season: a year only appears in a range or as a limit.
     const loose = q.q.replace(/\([^)]*\)|(since|up to|from|to|after|before)( the)? (19|20)\d\d(-\d\d)?|(19|20)\d0s/g, '');
     if (/\b(19|20)\d\d/.test(loose)) fail(q.q, 'about a single year');
