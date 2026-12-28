@@ -12,3 +12,4 @@ public/fonts/*.woff2
 *.tsbuildinfo
 public/data/
 .cache/
+thats-ball/.data

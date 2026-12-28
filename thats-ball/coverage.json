@@ -1,0 +1,1611 @@
+{
+ "rule": "Only status 'ready' may be used by the question generator.",
+ "entries": [
+  {
+   "sport": "nfl",
+   "competition": "regular_season",
+   "stat": "passing_yards",
+   "status": "ready",
+   "first": "2001",
+   "last": "2025",
+   "competition_started": "1920",
+   "needs_since": true,
+   "in_progress": "2026",
+   "incomplete_seasons": [
+    "1999",
+    "2000"
+   ],
+   "note": ""
+  },
+  {
+   "sport": "nfl",
+   "competition": "regular_season",
+   "stat": "passing_tds",
+   "status": "ready",
+   "first": "2001",
+   "last": "2025",
+   "competition_started": "1920",
+   "needs_since": true,
+   "in_progress": "2026",
+   "incomplete_seasons": [
+    "1999",
+    "2000"
+   ],
+   "note": ""
+  },
+  {
+   "sport": "nfl",
+   "competition": "regular_season",
+   "stat": "passing_interceptions",
+   "status": "ready",
+   "first": "2001",
+   "last": "2025",
+   "competition_started": "1920",
+   "needs_since": true,
+   "in_progress": "2026",
+   "incomplete_seasons": [
+    "1999",
+    "2000"
+   ],
+   "note": ""
+  },
+  {
+   "sport": "nfl",
+   "competition": "regular_season",
+   "stat": "completions",
+   "status": "ready",
+   "first": "2001",
+   "last": "2025",
+   "competition_started": "1920",
+   "needs_since": true,
+   "in_progress": "2026",
+   "incomplete_seasons": [
+    "1999",
+    "2000"
+   ],
+   "note": ""
+  },
+  {
+   "sport": "nfl",
+   "competition": "regular_season",
+   "stat": "attempts",
+   "status": "ready",
+   "first": "2001",
+   "last": "2025",
+   "competition_started": "1920",
+   "needs_since": true,
+   "in_progress": "2026",
+   "incomplete_seasons": [
+    "1999",
+    "2000"
+   ],
+   "note": ""
+  },
+  {
+   "sport": "nfl",
+   "competition": "regular_season",
+   "stat": "carries",
+   "status": "ready",
+   "first": "2001",
+   "last": "2025",
+   "competition_started": "1920",
+   "needs_since": true,
+   "in_progress": "2026",
+   "incomplete_seasons": [
+    "1999",
+    "2000"
+   ],
+   "note": ""
+  },
+  {
+   "sport": "nfl",
+   "competition": "regular_season",
+   "stat": "rushing_yards",
+   "status": "ready",
+   "first": "2001",
+   "last": "2025",
+   "competition_started": "1920",
+   "needs_since": true,
+   "in_progress": "2026",
+   "incomplete_seasons": [
+    "1999",
+    "2000"
+   ],
+   "note": ""
+  },
+  {
+   "sport": "nfl",
+   "competition": "regular_season",
+   "stat": "rushing_tds",
+   "status": "ready",
+   "first": "2001",
+   "last": "2025",
+   "competition_started": "1920",
+   "needs_since": true,
+   "in_progress": "2026",
+   "incomplete_seasons": [
+    "1999",
+    "2000"
+   ],
+   "note": ""
+  },
+  {
+   "sport": "nfl",
+   "competition": "regular_season",
+   "stat": "receptions",
+   "status": "ready",
+   "first": "2001",
+   "last": "2025",
+   "competition_started": "1920",
+   "needs_since": true,
+   "in_progress": "2026",
+   "incomplete_seasons": [
+    "1999",
+    "2000"
+   ],
+   "note": ""
+  },
+  {
+   "sport": "nfl",
+   "competition": "regular_season",
+   "stat": "targets",
+   "status": "ready",
+   "first": "2009",
+   "last": "2025",
+   "competition_started": "1920",
+   "needs_since": true,
+   "in_progress": "2026",
+   "incomplete_seasons": [
+    "1999",
+    "2000",
+    "2003",
+    "2004",
+    "2005",
+    "2006",
+    "2007",
+    "2008"
+   ],
+   "note": ""
+  },
+  {
+   "sport": "nfl",
+   "competition": "regular_season",
+   "stat": "receiving_yards",
+   "status": "ready",
+   "first": "2001",
+   "last": "2025",
+   "competition_started": "1920",
+   "needs_since": true,
+   "in_progress": "2026",
+   "incomplete_seasons": [
+    "1999",
+    "2000"
+   ],
+   "note": ""
+  },
+  {
+   "sport": "nfl",
+   "competition": "regular_season",
+   "stat": "receiving_tds",
+   "status": "ready",
+   "first": "2001",
+   "last": "2025",
+   "competition_started": "1920",
+   "needs_since": true,
+   "in_progress": "2026",
+   "incomplete_seasons": [
+    "1999",
+    "2000"
+   ],
+   "note": ""
+  },
+  {
+   "sport": "nfl",
+   "competition": "regular_season",
+   "stat": "def_sacks",
+   "status": "ready",
+   "first": "2001",
+   "last": "2025",
+   "competition_started": "1920",
+   "needs_since": true,
+   "in_progress": "2026",
+   "incomplete_seasons": [
+    "1999",
+    "2000"
+   ],
+   "note": ""
+  },
+  {
+   "sport": "nfl",
+   "competition": "regular_season",
+   "stat": "def_interceptions",
+   "status": "ready",
+   "first": "2001",
+   "last": "2025",
+   "competition_started": "1920",
+   "needs_since": true,
+   "in_progress": "2026",
+   "incomplete_seasons": [
+    "1999",
+    "2000"
+   ],
+   "note": ""
+  },
+  {
+   "sport": "nfl",
+   "competition": "regular_season",
+   "stat": "def_tackles_solo",
+   "status": "unverified",
+   "first": "2001",
+   "last": "2025",
+   "competition_started": "1920",
+   "needs_since": true,
+   "in_progress": "2026",
+   "incomplete_seasons": [
+    "1999",
+    "2000"
+   ],
+   "note": "Counted from play-by-play. Not checked against official tackle totals."
+  },
+  {
+   "sport": "nfl",
+   "competition": "regular_season",
+   "stat": "fg_made",
+   "status": "ready",
+   "first": "2001",
+   "last": "2025",
+   "competition_started": "1920",
+   "needs_since": true,
+   "in_progress": "2026",
+   "incomplete_seasons": [
+    "1999",
+    "2000"
+   ],
+   "note": ""
+  },
+  {
+   "sport": "nfl",
+   "competition": "playoffs",
+   "stat": "passing_yards",
+   "status": "ready",
+   "first": "1999",
+   "last": "2025",
+   "competition_started": "1933",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [],
+   "note": ""
+  },
+  {
+   "sport": "nfl",
+   "competition": "playoffs",
+   "stat": "passing_tds",
+   "status": "ready",
+   "first": "1999",
+   "last": "2025",
+   "competition_started": "1933",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [],
+   "note": ""
+  },
+  {
+   "sport": "nfl",
+   "competition": "playoffs",
+   "stat": "passing_interceptions",
+   "status": "ready",
+   "first": "1999",
+   "last": "2025",
+   "competition_started": "1933",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [],
+   "note": ""
+  },
+  {
+   "sport": "nfl",
+   "competition": "playoffs",
+   "stat": "completions",
+   "status": "ready",
+   "first": "1999",
+   "last": "2025",
+   "competition_started": "1933",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [],
+   "note": ""
+  },
+  {
+   "sport": "nfl",
+   "competition": "playoffs",
+   "stat": "attempts",
+   "status": "ready",
+   "first": "1999",
+   "last": "2025",
+   "competition_started": "1933",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [],
+   "note": ""
+  },
+  {
+   "sport": "nfl",
+   "competition": "playoffs",
+   "stat": "carries",
+   "status": "ready",
+   "first": "1999",
+   "last": "2025",
+   "competition_started": "1933",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [],
+   "note": ""
+  },
+  {
+   "sport": "nfl",
+   "competition": "playoffs",
+   "stat": "rushing_yards",
+   "status": "ready",
+   "first": "1999",
+   "last": "2025",
+   "competition_started": "1933",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [],
+   "note": ""
+  },
+  {
+   "sport": "nfl",
+   "competition": "playoffs",
+   "stat": "rushing_tds",
+   "status": "ready",
+   "first": "1999",
+   "last": "2025",
+   "competition_started": "1933",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [],
+   "note": ""
+  },
+  {
+   "sport": "nfl",
+   "competition": "playoffs",
+   "stat": "receptions",
+   "status": "ready",
+   "first": "1999",
+   "last": "2025",
+   "competition_started": "1933",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [],
+   "note": ""
+  },
+  {
+   "sport": "nfl",
+   "competition": "playoffs",
+   "stat": "targets",
+   "status": "ready",
+   "first": "2009",
+   "last": "2025",
+   "competition_started": "1933",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [
+    "2003",
+    "2004",
+    "2005",
+    "2006",
+    "2007",
+    "2008"
+   ],
+   "note": ""
+  },
+  {
+   "sport": "nfl",
+   "competition": "playoffs",
+   "stat": "receiving_yards",
+   "status": "ready",
+   "first": "1999",
+   "last": "2025",
+   "competition_started": "1933",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [],
+   "note": ""
+  },
+  {
+   "sport": "nfl",
+   "competition": "playoffs",
+   "stat": "receiving_tds",
+   "status": "ready",
+   "first": "1999",
+   "last": "2025",
+   "competition_started": "1933",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [],
+   "note": ""
+  },
+  {
+   "sport": "nfl",
+   "competition": "playoffs",
+   "stat": "def_sacks",
+   "status": "ready",
+   "first": "1999",
+   "last": "2025",
+   "competition_started": "1933",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [],
+   "note": ""
+  },
+  {
+   "sport": "nfl",
+   "competition": "playoffs",
+   "stat": "def_interceptions",
+   "status": "ready",
+   "first": "1999",
+   "last": "2025",
+   "competition_started": "1933",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [],
+   "note": ""
+  },
+  {
+   "sport": "nfl",
+   "competition": "playoffs",
+   "stat": "def_tackles_solo",
+   "status": "unverified",
+   "first": "1999",
+   "last": "2025",
+   "competition_started": "1933",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [],
+   "note": "Counted from play-by-play. Not checked against official tackle totals."
+  },
+  {
+   "sport": "nfl",
+   "competition": "playoffs",
+   "stat": "fg_made",
+   "status": "ready",
+   "first": "1999",
+   "last": "2025",
+   "competition_started": "1933",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [],
+   "note": ""
+  },
+  {
+   "sport": "nfl",
+   "competition": "regular_season",
+   "stat": "played_for_team",
+   "status": "ready",
+   "first": "2013",
+   "last": "2025",
+   "competition_started": "1920",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [
+    "2012"
+   ],
+   "note": "Proven by snap counts. Before this, linemen and others with no stats cannot be shown to have played."
+  },
+  {
+   "sport": "nfl",
+   "competition": "draft",
+   "stat": "pick",
+   "status": "ready",
+   "first": "1980",
+   "last": "2026",
+   "competition_started": "1936",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [],
+   "note": ""
+  },
+  {
+   "sport": "nba",
+   "competition": "regular_season",
+   "stat": "points",
+   "status": "ready",
+   "first": "2021-22",
+   "last": "2024-25",
+   "competition_started": "1946-47",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [
+    "1993-94",
+    "1994-95",
+    "1995-96",
+    "1996-97",
+    "1997-98",
+    "1999-00",
+    "2001-02",
+    "2002-03",
+    "2004-05",
+    "2005-06",
+    "2006-07",
+    "2007-08",
+    "2008-09",
+    "2009-10",
+    "2010-11",
+    "2011-12",
+    "2012-13",
+    "2013-14",
+    "2014-15",
+    "2015-16",
+    "2016-17",
+    "2017-18",
+    "2018-19",
+    "2019-20",
+    "2020-21",
+    "2025-26"
+   ],
+   "note": "ESPN box scores only. A fuller source is needed; see DATA_SOURCES.md."
+  },
+  {
+   "sport": "nba",
+   "competition": "playoffs",
+   "stat": "points",
+   "status": "ready",
+   "first": "2015-16",
+   "last": "2025-26",
+   "competition_started": "1946-47",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [
+    "1994-95",
+    "1995-96",
+    "1996-97",
+    "1997-98",
+    "2000-01",
+    "2005-06",
+    "2009-10",
+    "2010-11",
+    "2014-15"
+   ],
+   "note": "ESPN box scores only. A fuller source is needed; see DATA_SOURCES.md."
+  },
+  {
+   "sport": "nba",
+   "competition": "regular_season",
+   "stat": "rebounds",
+   "status": "ready",
+   "first": "2021-22",
+   "last": "2024-25",
+   "competition_started": "1946-47",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [
+    "1993-94",
+    "1994-95",
+    "1995-96",
+    "1996-97",
+    "1997-98",
+    "1999-00",
+    "2001-02",
+    "2002-03",
+    "2004-05",
+    "2005-06",
+    "2006-07",
+    "2007-08",
+    "2008-09",
+    "2009-10",
+    "2010-11",
+    "2011-12",
+    "2012-13",
+    "2013-14",
+    "2014-15",
+    "2015-16",
+    "2016-17",
+    "2017-18",
+    "2018-19",
+    "2019-20",
+    "2020-21",
+    "2025-26"
+   ],
+   "note": "ESPN box scores only. A fuller source is needed; see DATA_SOURCES.md."
+  },
+  {
+   "sport": "nba",
+   "competition": "playoffs",
+   "stat": "rebounds",
+   "status": "ready",
+   "first": "2015-16",
+   "last": "2025-26",
+   "competition_started": "1946-47",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [
+    "1994-95",
+    "1995-96",
+    "1996-97",
+    "1997-98",
+    "2000-01",
+    "2005-06",
+    "2009-10",
+    "2010-11",
+    "2014-15"
+   ],
+   "note": "ESPN box scores only. A fuller source is needed; see DATA_SOURCES.md."
+  },
+  {
+   "sport": "nba",
+   "competition": "regular_season",
+   "stat": "assists",
+   "status": "ready",
+   "first": "2021-22",
+   "last": "2024-25",
+   "competition_started": "1946-47",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [
+    "1993-94",
+    "1994-95",
+    "1995-96",
+    "1996-97",
+    "1997-98",
+    "1999-00",
+    "2001-02",
+    "2002-03",
+    "2004-05",
+    "2005-06",
+    "2006-07",
+    "2007-08",
+    "2008-09",
+    "2009-10",
+    "2010-11",
+    "2011-12",
+    "2012-13",
+    "2013-14",
+    "2014-15",
+    "2015-16",
+    "2016-17",
+    "2017-18",
+    "2018-19",
+    "2019-20",
+    "2020-21",
+    "2025-26"
+   ],
+   "note": "ESPN box scores only. A fuller source is needed; see DATA_SOURCES.md."
+  },
+  {
+   "sport": "nba",
+   "competition": "playoffs",
+   "stat": "assists",
+   "status": "ready",
+   "first": "2015-16",
+   "last": "2025-26",
+   "competition_started": "1946-47",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [
+    "1994-95",
+    "1995-96",
+    "1996-97",
+    "1997-98",
+    "2000-01",
+    "2005-06",
+    "2009-10",
+    "2010-11",
+    "2014-15"
+   ],
+   "note": "ESPN box scores only. A fuller source is needed; see DATA_SOURCES.md."
+  },
+  {
+   "sport": "nba",
+   "competition": "regular_season",
+   "stat": "steals",
+   "status": "ready",
+   "first": "2021-22",
+   "last": "2024-25",
+   "competition_started": "1946-47",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [
+    "1993-94",
+    "1994-95",
+    "1995-96",
+    "1996-97",
+    "1997-98",
+    "1999-00",
+    "2001-02",
+    "2002-03",
+    "2004-05",
+    "2005-06",
+    "2006-07",
+    "2007-08",
+    "2008-09",
+    "2009-10",
+    "2010-11",
+    "2011-12",
+    "2012-13",
+    "2013-14",
+    "2014-15",
+    "2015-16",
+    "2016-17",
+    "2017-18",
+    "2018-19",
+    "2019-20",
+    "2020-21",
+    "2025-26"
+   ],
+   "note": "ESPN box scores only. A fuller source is needed; see DATA_SOURCES.md."
+  },
+  {
+   "sport": "nba",
+   "competition": "playoffs",
+   "stat": "steals",
+   "status": "ready",
+   "first": "2015-16",
+   "last": "2025-26",
+   "competition_started": "1946-47",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [
+    "1994-95",
+    "1995-96",
+    "1996-97",
+    "1997-98",
+    "2000-01",
+    "2005-06",
+    "2009-10",
+    "2010-11",
+    "2014-15"
+   ],
+   "note": "ESPN box scores only. A fuller source is needed; see DATA_SOURCES.md."
+  },
+  {
+   "sport": "nba",
+   "competition": "regular_season",
+   "stat": "blocks",
+   "status": "ready",
+   "first": "2021-22",
+   "last": "2024-25",
+   "competition_started": "1946-47",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [
+    "1993-94",
+    "1994-95",
+    "1995-96",
+    "1996-97",
+    "1997-98",
+    "1999-00",
+    "2001-02",
+    "2002-03",
+    "2004-05",
+    "2005-06",
+    "2006-07",
+    "2007-08",
+    "2008-09",
+    "2009-10",
+    "2010-11",
+    "2011-12",
+    "2012-13",
+    "2013-14",
+    "2014-15",
+    "2015-16",
+    "2016-17",
+    "2017-18",
+    "2018-19",
+    "2019-20",
+    "2020-21",
+    "2025-26"
+   ],
+   "note": "ESPN box scores only. A fuller source is needed; see DATA_SOURCES.md."
+  },
+  {
+   "sport": "nba",
+   "competition": "playoffs",
+   "stat": "blocks",
+   "status": "ready",
+   "first": "2015-16",
+   "last": "2025-26",
+   "competition_started": "1946-47",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [
+    "1994-95",
+    "1995-96",
+    "1996-97",
+    "1997-98",
+    "2000-01",
+    "2005-06",
+    "2009-10",
+    "2010-11",
+    "2014-15"
+   ],
+   "note": "ESPN box scores only. A fuller source is needed; see DATA_SOURCES.md."
+  },
+  {
+   "sport": "nba",
+   "competition": "regular_season",
+   "stat": "turnovers",
+   "status": "ready",
+   "first": "2021-22",
+   "last": "2024-25",
+   "competition_started": "1946-47",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [
+    "1993-94",
+    "1994-95",
+    "1995-96",
+    "1996-97",
+    "1997-98",
+    "1999-00",
+    "2001-02",
+    "2002-03",
+    "2004-05",
+    "2005-06",
+    "2006-07",
+    "2007-08",
+    "2008-09",
+    "2009-10",
+    "2010-11",
+    "2011-12",
+    "2012-13",
+    "2013-14",
+    "2014-15",
+    "2015-16",
+    "2016-17",
+    "2017-18",
+    "2018-19",
+    "2019-20",
+    "2020-21",
+    "2025-26"
+   ],
+   "note": "ESPN box scores only. A fuller source is needed; see DATA_SOURCES.md."
+  },
+  {
+   "sport": "nba",
+   "competition": "playoffs",
+   "stat": "turnovers",
+   "status": "ready",
+   "first": "2015-16",
+   "last": "2025-26",
+   "competition_started": "1946-47",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [
+    "1994-95",
+    "1995-96",
+    "1996-97",
+    "1997-98",
+    "2000-01",
+    "2005-06",
+    "2009-10",
+    "2010-11",
+    "2014-15"
+   ],
+   "note": "ESPN box scores only. A fuller source is needed; see DATA_SOURCES.md."
+  },
+  {
+   "sport": "nba",
+   "competition": "regular_season",
+   "stat": "three_point_field_goals_made",
+   "status": "ready",
+   "first": "2021-22",
+   "last": "2024-25",
+   "competition_started": "1946-47",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [
+    "1993-94",
+    "1994-95",
+    "1995-96",
+    "1996-97",
+    "1997-98",
+    "1999-00",
+    "2001-02",
+    "2002-03",
+    "2004-05",
+    "2005-06",
+    "2006-07",
+    "2007-08",
+    "2008-09",
+    "2009-10",
+    "2010-11",
+    "2011-12",
+    "2012-13",
+    "2013-14",
+    "2014-15",
+    "2015-16",
+    "2016-17",
+    "2017-18",
+    "2018-19",
+    "2019-20",
+    "2020-21",
+    "2025-26"
+   ],
+   "note": "ESPN box scores only. A fuller source is needed; see DATA_SOURCES.md."
+  },
+  {
+   "sport": "nba",
+   "competition": "playoffs",
+   "stat": "three_point_field_goals_made",
+   "status": "ready",
+   "first": "2015-16",
+   "last": "2025-26",
+   "competition_started": "1946-47",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [
+    "1994-95",
+    "1995-96",
+    "1996-97",
+    "1997-98",
+    "2000-01",
+    "2005-06",
+    "2009-10",
+    "2010-11",
+    "2014-15"
+   ],
+   "note": "ESPN box scores only. A fuller source is needed; see DATA_SOURCES.md."
+  },
+  {
+   "sport": "nba",
+   "competition": "regular_season",
+   "stat": "played_for_team",
+   "status": "ready",
+   "first": "2021-22",
+   "last": "2024-25",
+   "competition_started": "1946-47",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [
+    "1993-94",
+    "1994-95",
+    "1995-96",
+    "1996-97",
+    "1997-98",
+    "1999-00",
+    "2001-02",
+    "2002-03",
+    "2004-05",
+    "2005-06",
+    "2006-07",
+    "2007-08",
+    "2008-09",
+    "2009-10",
+    "2010-11",
+    "2011-12",
+    "2012-13",
+    "2013-14",
+    "2014-15",
+    "2015-16",
+    "2016-17",
+    "2017-18",
+    "2018-19",
+    "2019-20",
+    "2020-21",
+    "2025-26"
+   ],
+   "note": "ESPN box scores only. A fuller source is needed; see DATA_SOURCES.md."
+  },
+  {
+   "sport": "nba",
+   "competition": "playoffs",
+   "stat": "played_for_team",
+   "status": "ready",
+   "first": "2015-16",
+   "last": "2025-26",
+   "competition_started": "1946-47",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [
+    "1994-95",
+    "1995-96",
+    "1996-97",
+    "1997-98",
+    "2000-01",
+    "2005-06",
+    "2009-10",
+    "2010-11",
+    "2014-15"
+   ],
+   "note": "ESPN box scores only. A fuller source is needed; see DATA_SOURCES.md."
+  },
+  {
+   "sport": "football",
+   "competition": "mens_world_cup",
+   "stat": "goals",
+   "status": "ready",
+   "first": "1930",
+   "last": "2022",
+   "competition_started": "1930",
+   "needs_since": false,
+   "in_progress": null,
+   "incomplete_seasons": [],
+   "note": "Stops at 2022. Questions must say \"up to 2022\" until the 2026 tournament is added."
+  },
+  {
+   "sport": "football",
+   "competition": "mens_world_cup",
+   "stat": "played_in_match",
+   "status": "ready",
+   "first": "1970",
+   "last": "2022",
+   "competition_started": "1930",
+   "needs_since": true,
+   "in_progress": null,
+   "incomplete_seasons": [
+    "1930",
+    "1934",
+    "1938",
+    "1950",
+    "1954",
+    "1958",
+    "1962",
+    "1966"
+   ],
+   "note": "Stops at 2022. Questions must say \"up to 2022\" until the 2026 tournament is added."
+  },
+  {
+   "sport": "football",
+   "competition": "mens_world_cup",
+   "stat": "in_squad",
+   "status": "unverified",
+   "first": "1930",
+   "last": "2022",
+   "competition_started": "1930",
+   "needs_since": false,
+   "in_progress": null,
+   "incomplete_seasons": [],
+   "note": "Stops at 2022. Questions must say \"up to 2022\" until the 2026 tournament is added."
+  },
+  {
+   "sport": "football",
+   "competition": "champions_league",
+   "stat": "*",
+   "status": "blocked",
+   "first": null,
+   "last": null,
+   "competition_started": null,
+   "needs_since": null,
+   "in_progress": null,
+   "incomplete_seasons": [],
+   "note": "No source downloaded yet."
+  },
+  {
+   "sport": "football",
+   "competition": "premier_league",
+   "stat": "*",
+   "status": "blocked",
+   "first": null,
+   "last": null,
+   "competition_started": null,
+   "needs_since": null,
+   "in_progress": null,
+   "incomplete_seasons": [],
+   "note": "No source downloaded yet."
+  },
+  {
+   "sport": "football",
+   "competition": "la_liga",
+   "stat": "*",
+   "status": "blocked",
+   "first": null,
+   "last": null,
+   "competition_started": null,
+   "needs_since": null,
+   "in_progress": null,
+   "incomplete_seasons": [],
+   "note": "No source downloaded yet."
+  },
+  {
+   "sport": "football",
+   "competition": "serie_a",
+   "stat": "*",
+   "status": "blocked",
+   "first": null,
+   "last": null,
+   "competition_started": null,
+   "needs_since": null,
+   "in_progress": null,
+   "incomplete_seasons": [],
+   "note": "No source downloaded yet."
+  },
+  {
+   "sport": "football",
+   "competition": "bundesliga",
+   "stat": "*",
+   "status": "blocked",
+   "first": null,
+   "last": null,
+   "competition_started": null,
+   "needs_since": null,
+   "in_progress": null,
+   "incomplete_seasons": [],
+   "note": "No source downloaded yet."
+  },
+  {
+   "sport": "football",
+   "competition": "ligue_1",
+   "stat": "*",
+   "status": "blocked",
+   "first": null,
+   "last": null,
+   "competition_started": null,
+   "needs_since": null,
+   "in_progress": null,
+   "incomplete_seasons": [],
+   "note": "No source downloaded yet."
+  },
+  {
+   "sport": "football",
+   "competition": "euros",
+   "stat": "*",
+   "status": "blocked",
+   "first": null,
+   "last": null,
+   "competition_started": null,
+   "needs_since": null,
+   "in_progress": null,
+   "incomplete_seasons": [],
+   "note": "No source downloaded yet."
+  },
+  {
+   "sport": "nfl",
+   "competition": "awards_and_finals",
+   "stat": "*",
+   "status": "blocked",
+   "first": null,
+   "last": null,
+   "competition_started": null,
+   "needs_since": null,
+   "in_progress": null,
+   "incomplete_seasons": [],
+   "note": "Needs Wikidata and Wikipedia."
+  },
+  {
+   "sport": "nba",
+   "competition": "awards_and_finals",
+   "stat": "*",
+   "status": "blocked",
+   "first": null,
+   "last": null,
+   "competition_started": null,
+   "needs_since": null,
+   "in_progress": null,
+   "incomplete_seasons": [],
+   "note": "Needs Wikidata and Wikipedia."
+  },
+  {
+   "sport": "football",
+   "competition": "awards_and_finals",
+   "stat": "*",
+   "status": "blocked",
+   "first": null,
+   "last": null,
+   "competition_started": null,
+   "needs_since": null,
+   "in_progress": null,
+   "incomplete_seasons": [],
+   "note": "Needs Wikidata and Wikipedia."
+  }
+ ],
+ "evidence": {
+  "nfl_missing_games": [
+   "1999_01_BAL_STL",
+   "2000_03_SD_KC",
+   "2000_06_BUF_MIA"
+  ],
+  "nfl_team_scores": {
+   "1999": {
+    "teams": 466,
+    "exact": 449,
+    "wrong": 7
+   },
+   "2000": {
+    "teams": 464,
+    "exact": 458,
+    "wrong": 4
+   },
+   "2001": {
+    "teams": 465,
+    "exact": 459,
+    "wrong": 0
+   },
+   "2002": {
+    "teams": 483,
+    "exact": 477,
+    "wrong": 0
+   },
+   "2003": {
+    "teams": 485,
+    "exact": 475,
+    "wrong": 0
+   },
+   "2004": {
+    "teams": 483,
+    "exact": 478,
+    "wrong": 0
+   },
+   "2005": {
+    "teams": 486,
+    "exact": 484,
+    "wrong": 1
+   },
+   "2006": {
+    "teams": 485,
+    "exact": 481,
+    "wrong": 0
+   },
+   "2007": {
+    "teams": 483,
+    "exact": 477,
+    "wrong": 0
+   },
+   "2008": {
+    "teams": 484,
+    "exact": 472,
+    "wrong": 0
+   },
+   "2009": {
+    "teams": 485,
+    "exact": 482,
+    "wrong": 0
+   },
+   "2010": {
+    "teams": 486,
+    "exact": 482,
+    "wrong": 0
+   },
+   "2011": {
+    "teams": 486,
+    "exact": 479,
+    "wrong": 0
+   },
+   "2012": {
+    "teams": 486,
+    "exact": 483,
+    "wrong": 0
+   },
+   "2013": {
+    "teams": 484,
+    "exact": 478,
+    "wrong": 0
+   },
+   "2014": {
+    "teams": 486,
+    "exact": 478,
+    "wrong": 0
+   },
+   "2015": {
+    "teams": 486,
+    "exact": 481,
+    "wrong": 0
+   },
+   "2016": {
+    "teams": 501,
+    "exact": 487,
+    "wrong": 0
+   },
+   "2017": {
+    "teams": 518,
+    "exact": 511,
+    "wrong": 0
+   },
+   "2018": {
+    "teams": 518,
+    "exact": 513,
+    "wrong": 0
+   },
+   "2019": {
+    "teams": 518,
+    "exact": 511,
+    "wrong": 0
+   },
+   "2020": {
+    "teams": 538,
+    "exact": 532,
+    "wrong": 0
+   },
+   "2021": {
+    "teams": 570,
+    "exact": 565,
+    "wrong": 0
+   },
+   "2022": {
+    "teams": 568,
+    "exact": 564,
+    "wrong": 0
+   },
+   "2023": {
+    "teams": 570,
+    "exact": 559,
+    "wrong": 0
+   },
+   "2024": {
+    "teams": 570,
+    "exact": 562,
+    "wrong": 0
+   },
+   "2025": {
+    "teams": 570,
+    "exact": 565,
+    "wrong": 0
+   },
+   "2026": {
+    "teams": 478,
+    "exact": 474,
+    "wrong": 0
+   }
+  },
+  "nfl_stat_players_not_on_roster": {
+   "1999": "20 of 1725",
+   "2000": "13 of 1683",
+   "2001": "0 of 1687",
+   "2002": "0 of 1740",
+   "2003": "0 of 1765",
+   "2004": "0 of 1816",
+   "2005": "0 of 1808",
+   "2006": "0 of 1778",
+   "2007": "1 of 1817",
+   "2008": "0 of 1802",
+   "2009": "0 of 1831",
+   "2010": "0 of 1873",
+   "2011": "0 of 1845",
+   "2012": "0 of 1851",
+   "2013": "0 of 1843",
+   "2014": "0 of 1899",
+   "2015": "0 of 1902",
+   "2016": "69 of 1905",
+   "2017": "85 of 1930",
+   "2018": "101 of 1962",
+   "2019": "114 of 1961",
+   "2020": "88 of 2045",
+   "2021": "126 of 2169",
+   "2022": "120 of 2081",
+   "2023": "96 of 2008",
+   "2024": "119 of 2082",
+   "2025": "137 of 2115",
+   "2026": "91 of 2020"
+  },
+  "nba_by_season": {
+   "1993-94": {
+    "games": 1102,
+    "expected": 1107,
+    "team_boxes_off": 0,
+    "playoff_series_ok": true,
+    "playoff_boxes_off": 0
+   },
+   "1994-95": {
+    "games": 1107,
+    "expected": 1107,
+    "team_boxes_off": 34,
+    "playoff_series_ok": false,
+    "playoff_boxes_off": 0
+   },
+   "1995-96": {
+    "games": 1184,
+    "expected": 1189,
+    "team_boxes_off": 0,
+    "playoff_series_ok": false,
+    "playoff_boxes_off": 0
+   },
+   "1996-97": {
+    "games": 1183,
+    "expected": 1189,
+    "team_boxes_off": 2,
+    "playoff_series_ok": false,
+    "playoff_boxes_off": 0
+   },
+   "1997-98": {
+    "games": 1185,
+    "expected": 1189,
+    "team_boxes_off": 0,
+    "playoff_series_ok": false,
+    "playoff_boxes_off": 0
+   },
+   "1998-99": {
+    "games": 725,
+    "expected": 725,
+    "team_boxes_off": 0,
+    "playoff_series_ok": true,
+    "playoff_boxes_off": 0
+   },
+   "1999-00": {
+    "games": 1162,
+    "expected": 1189,
+    "team_boxes_off": 0,
+    "playoff_series_ok": true,
+    "playoff_boxes_off": 0
+   },
+   "2000-01": {
+    "games": 1189,
+    "expected": 1189,
+    "team_boxes_off": 0,
+    "playoff_series_ok": false,
+    "playoff_boxes_off": 0
+   },
+   "2001-02": {
+    "games": 1189,
+    "expected": 1189,
+    "team_boxes_off": 8,
+    "playoff_series_ok": true,
+    "playoff_boxes_off": 0
+   },
+   "2002-03": {
+    "games": 1189,
+    "expected": 1189,
+    "team_boxes_off": 7,
+    "playoff_series_ok": true,
+    "playoff_boxes_off": 0
+   },
+   "2003-04": {
+    "games": 1189,
+    "expected": 1189,
+    "team_boxes_off": 0,
+    "playoff_series_ok": true,
+    "playoff_boxes_off": 0
+   },
+   "2004-05": {
+    "games": 1228,
+    "expected": 1230,
+    "team_boxes_off": 0,
+    "playoff_series_ok": true,
+    "playoff_boxes_off": 0
+   },
+   "2005-06": {
+    "games": 1218,
+    "expected": 1230,
+    "team_boxes_off": 3,
+    "playoff_series_ok": false,
+    "playoff_boxes_off": 1
+   },
+   "2006-07": {
+    "games": 1228,
+    "expected": 1230,
+    "team_boxes_off": 4,
+    "playoff_series_ok": true,
+    "playoff_boxes_off": 0
+   },
+   "2007-08": {
+    "games": 1230,
+    "expected": 1230,
+    "team_boxes_off": 5,
+    "playoff_series_ok": true,
+    "playoff_boxes_off": 0
+   },
+   "2008-09": {
+    "games": 1230,
+    "expected": 1230,
+    "team_boxes_off": 3,
+    "playoff_series_ok": true,
+    "playoff_boxes_off": 0
+   },
+   "2009-10": {
+    "games": 1230,
+    "expected": 1230,
+    "team_boxes_off": 2,
+    "playoff_series_ok": true,
+    "playoff_boxes_off": 1
+   },
+   "2010-11": {
+    "games": 1229,
+    "expected": 1230,
+    "team_boxes_off": 4,
+    "playoff_series_ok": true,
+    "playoff_boxes_off": 1
+   },
+   "2011-12": {
+    "games": 990,
+    "expected": 990,
+    "team_boxes_off": 3,
+    "playoff_series_ok": true,
+    "playoff_boxes_off": 0
+   },
+   "2012-13": {
+    "games": 1224,
+    "expected": 1229,
+    "team_boxes_off": 1,
+    "playoff_series_ok": true,
+    "playoff_boxes_off": 0
+   },
+   "2013-14": {
+    "games": 1229,
+    "expected": 1230,
+    "team_boxes_off": 0,
+    "playoff_series_ok": true,
+    "playoff_boxes_off": 0
+   },
+   "2014-15": {
+    "games": 1230,
+    "expected": 1230,
+    "team_boxes_off": 1,
+    "playoff_series_ok": true,
+    "playoff_boxes_off": 1
+   },
+   "2015-16": {
+    "games": 1230,
+    "expected": 1230,
+    "team_boxes_off": 1,
+    "playoff_series_ok": true,
+    "playoff_boxes_off": 0
+   },
+   "2016-17": {
+    "games": 1229,
+    "expected": 1230,
+    "team_boxes_off": 0,
+    "playoff_series_ok": true,
+    "playoff_boxes_off": 0
+   },
+   "2017-18": {
+    "games": 1229,
+    "expected": 1230,
+    "team_boxes_off": 0,
+    "playoff_series_ok": true,
+    "playoff_boxes_off": 0
+   },
+   "2018-19": {
+    "games": 1229,
+    "expected": 1230,
+    "team_boxes_off": 25,
+    "playoff_series_ok": true,
+    "playoff_boxes_off": 0
+   },
+   "2019-20": {
+    "games": 1059,
+    "expected": 1059,
+    "team_boxes_off": 2,
+    "playoff_series_ok": true,
+    "playoff_boxes_off": 0
+   },
+   "2020-21": {
+    "games": 1080,
+    "expected": 1080,
+    "team_boxes_off": 1,
+    "playoff_series_ok": true,
+    "playoff_boxes_off": 0
+   },
+   "2021-22": {
+    "games": 1230,
+    "expected": 1230,
+    "team_boxes_off": 0,
+    "playoff_series_ok": true,
+    "playoff_boxes_off": 0
+   },
+   "2022-23": {
+    "games": 1230,
+    "expected": 1230,
+    "team_boxes_off": 0,
+    "playoff_series_ok": true,
+    "playoff_boxes_off": 0
+   },
+   "2023-24": {
+    "games": 1230,
+    "expected": 1230,
+    "team_boxes_off": 0,
+    "playoff_series_ok": true,
+    "playoff_boxes_off": 0
+   },
+   "2024-25": {
+    "games": 1230,
+    "expected": 1230,
+    "team_boxes_off": 0,
+    "playoff_series_ok": true,
+    "playoff_boxes_off": 0
+   },
+   "2025-26": {
+    "games": 1230,
+    "expected": 1230,
+    "team_boxes_off": 7,
+    "playoff_series_ok": true,
+    "playoff_boxes_off": 0
+   },
+   "2026-27": {
+    "games": 465,
+    "expected": 1230,
+    "team_boxes_off": 0,
+    "playoff_series_ok": false,
+    "playoff_boxes_off": 0
+   }
+  }
+ }
+}
