@@ -135,8 +135,8 @@ pre{margin:0;padding:12px;background:#081427;font:inherit;white-space:pre-wrap}
   <div class="card how"><h2>How to play</h2><p>A dive is 7 prompts, 25 seconds each. Type any correct answer. Wrong guesses only cost time. Endless gives you 3 oxygen tanks, and a miss or skip uses one.</p><div class="ladder" id="ladder"></div></div>
   <div class="card log"><h2>Dive log</h2><div class="stats" id="stats"></div><p id="reports" style="margin-top:14px" hidden><button id="copyrep">Copy my reported answers</button></p></div>
   <footer>
-    <p>Preview build. Prompts cover NFL regular seasons since 2001, playoffs since 1999 and drafts since 1980; NBA regular seasons and playoffs since 1996-97; and men's World Cups from 1930 to 2026. NFL and NBA games are in up to 27 December 2026. Rarity is estimated from career stats, not from real players' picks yet.</p>
-    <p>Data: <a href="https://github.com/nflverse/nflverse-data">nflverse</a> and <a href="https://github.com/sportsdataverse/hoopR-nba-data">SportsDataverse</a>, both <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, reshaped into questions. World Cup data © 2023 Joshua C. Fjelstul, Ph.D., <a href="https://www.github.com/jfjelstul/worldcup">Fjelstul World Cup Database</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/legalcode">CC BY-SA 4.0</a>, filtered and reshaped; the football question file carries the same licence. 2026 World Cup: <a href="https://github.com/openfootball/worldcup.json">openfootball</a>, CC0. Older NBA gaps filled from <a href="https://github.com/shufinskiy/nba_data">nba_data</a>.</p>
+    <p>Preview build. NFL: games since 1999, player stats since 2001, drafts since 1980. NBA: every game since 1996-97, drafts since 2003. Football: men's World Cups from 1930 to 2026, managers to 2022. NFL and NBA games are in up to 27 December 2026. Rarity is estimated, not from real players' picks yet.</p>
+    <p>Data: <a href="https://github.com/nflverse/nflverse-data">nflverse</a> and <a href="https://github.com/sportsdataverse/hoopR-nba-data">SportsDataverse</a>, both <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, reshaped into questions. World Cup data © 2023 Joshua C. Fjelstul, Ph.D., <a href="https://www.github.com/jfjelstul/worldcup">Fjelstul World Cup Database</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/legalcode">CC BY-SA 4.0</a>, filtered and reshaped; the football question file carries the same licence. 2026 World Cup: <a href="https://github.com/openfootball/worldcup.json">openfootball</a>, CC0. Older NBA gaps filled from <a href="https://github.com/shufinskiy/nba_data">nba_data</a>. Birthplaces from <a href="https://www.wikidata.org">Wikidata</a>, CC0.</p>
     <p>Sound effects are CC0 recordings from <a href="https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds">CC0 Public Domain Sounds</a> and <a href="https://github.com/Robj1925/free-sfx-library">free-sfx-library</a>, mixed for this game.</p>
     <div class="bed" aria-hidden="true"><svg viewBox="0 0 700 118" preserveAspectRatio="xMidYMax slice"><path d="M0 88Q120 66 260 84T520 80T700 90V118H0Z" fill="#10263f"/><g fill="none" stroke="#c9d6a0" stroke-width="7"><path d="M96 92V56M66 56H128M66 58V8M128 58V14"/></g><path d="M66 30h6v12h-6zM122 38h6v9h-6z" fill="#4f8a63"/><g transform="rotate(9 360 60)"><path d="M322 16h76v46h-76z" fill="#8fa9b5"/><path d="M344 32h32v22h-32z" fill="none" stroke="#c7532f" stroke-width="4"/><path d="M340 64h40" stroke="#e8743c" stroke-width="6"/><path d="M344 67l6 22h20l6-22M352 67l12 22M368 67l-12 22" stroke="#dfe9e6" stroke-width="2" fill="none"/><path d="M357 88h7v24h-7z" fill="#6d8794"/></g><path d="M560 90l6-42 26 4 4 16 40 12q10 4 6 14z" fill="#7b4a2f"/><path d="M566 48l26 4-1 9-26-4z" fill="#b98055"/><path d="M598 68l10-5M607 72l10-5M616 75l9-5" stroke="#f0e5cf" stroke-width="3"/><path d="M0 98Q180 82 330 98T700 96V118H0Z" fill="#1b3a55"/></svg></div>
   </footer>
@@ -179,16 +179,18 @@ const load=s=>busy[s]??=(async()=>{const [people,qs]=await Promise.all(['people'
 const need=s=>Promise.all((s==='all'?['nfl','nba','football']:[s]).map(load));
 const Q=()=>db[g.s].by.get(g.id),name=i=>db[g.s].people[i][0];
 
-/* Picking: choose a template first, so the biggest template cannot take over. */
-const KIND=q=>/^draft/.test(q.t)?'Draft':/team|versus|country/.test(q.t)?'Teams and countries':/final/.test(q.t)?'Finals':/playoff|knockout|semi/.test(q.t)?'Playoffs and knockouts':/season|tournament|career|average/.test(q.t)?'Season and career totals':q.t==='combined'?'Combined stats':q.t==='surname'?'Surnames':'Single games';
+/* Picking: choose what the prompt is about first, then a template, then a prompt, so no kind can take over.
+   A dive uses a new kind each time while it can, and never has more than two stat prompts. */
+const KIND=q=>q.k;
 function choose(s,want={}){
   const opt=want;
   let pool=db[s].qs.filter(q=>!seen[q.id]&&!seen[q.t+q.h]&&!(opt.used||[]).includes(s+q.t)&&!(q.team&&(opt.teams||[]).includes(q.team))&&!(opt.off||[]).includes(q.e)&&(!opt.era||q.e===opt.era)&&(!opt.kind||KIND(q)===opt.kind)&&(!opt.size||(opt.size==='wide'?q.a.length>=40:q.a.length<20)));
   if(opt.want){const p=pool.filter(q=>q.e===opt.want);if(p.length)pool=p}
-  if(opt.min){const p=pool.filter(q=>q.a.length>=opt.min);if(p.length)pool=p}
+  if(opt.min){const p=pool.filter(q=>q.n||q.a.length>=opt.min);if(p.length)pool=p}
+  if(opt.kinds){const c={};opt.kinds.forEach(k=>c[k]=(c[k]||0)+1);let p=pool.filter(q=>!(q.k==='Stats'&&c.Stats>1));if(p.length)pool=p;const low=Math.min(...pool.map(q=>c[q.k]||0));pool=pool.filter(q=>(c[q.k]||0)===low)}
   if(!pool.length)return null;
-  const by={};pool.forEach(q=>(by[q.t]??=[]).push(q));
   const roll=(a,w)=>{let r=Math.random()*a.reduce((x,y)=>x+w(y),0);for(const v of a)if((r-=w(v))<0)return v;return a[a.length-1]};
+  const kind=opt.kind||pick([...new Set(pool.map(q=>q.k))]),by={};pool.forEach(q=>q.k===kind&&(by[q.t]??=[]).push(q));
   const t=roll(Object.keys(by),k=>Math.max(...by[k].map(q=>q.w))>1?2:1);
   return roll(by[t],q=>q.w**2);
 }
@@ -406,16 +408,16 @@ async function start(mode,filt={}){
   try{await need(sport)}catch{say.textContent='The prompts did not load. Check your connection and try again.';return}
   say.textContent='';Snd.go('enter');
   if(!calm.matches){$('#home').classList.add('gone');burst(W/2,H*.7,34,{v:420});await new Promise(r=>setTimeout(r,300));$('#home').classList.remove('gone')}
-  g={mode,sp:sport,opt:filt,plan:mode==='dive'?plan(sport):null,eras:mode==='dive'?eras():null,n:0,depth:0,o2:3,used:[],teams:[],names:[],haul:[]};next();
+  g={mode,sp:sport,opt:filt,plan:mode==='dive'?plan(sport):null,eras:mode==='dive'?eras():null,n:0,depth:0,o2:3,used:[],kinds:[],teams:[],names:[],haul:[]};next();
 }
 function next(){
   g.s=g.plan?g.plan[g.n]:g.sp==='all'?pick(['nfl','nba','football']):g.sp;
-  const o=g.mode==='practice'?{...g.opt,off:g.opt.era?[]:off()}:{want:g.eras?.[g.n],off:g.mode==='endless'?off():[],used:g.mode==='dive'?g.used:g.used.slice(-6),teams:g.mode==='dive'?g.teams:g.teams.slice(-6),min:g.mode==='endless'&&g.n<6?30:0};
+  const o=g.mode==='practice'?{...g.opt,off:g.opt.era?[]:off()}:{want:g.eras?.[g.n],off:g.mode==='endless'?off():[],used:g.mode==='dive'?g.used:g.used.slice(-6),teams:g.mode==='dive'?g.teams:g.teams.slice(-6),kinds:g.mode==='dive'?g.kinds:g.kinds.slice(-6),min:g.mode==='endless'&&g.n<6?30:0};
   let q=choose(g.s,o);
   if(!q&&g.sp==='all')for(const s of ['nfl','nba','football'])if(!q&&(q=choose(s,o)))g.s=s;
   if(!q){dry();return}
   seen[q.id]=1;seen[q.t+q.h]=1;store.set('seen',seen);
-  g.id=q.id;g.used.push(g.s+q.t);if(q.team)g.teams.push(q.team);g.typed='';g.hint=0;g.res=null;g.which=null;g.end=g.mode==='practice'?0:Date.now()+25400;
+  g.id=q.id;g.used.push(g.s+q.t);g.kinds.push(q.k);if(q.team)g.teams.push(q.team);g.typed='';g.hint=0;g.res=null;g.which=null;g.end=g.mode==='practice'?0:Date.now()+25400;
   save();draw();
 }
 function dry(){
@@ -435,7 +437,7 @@ function draw(){
   const q=Q();
   if(g.res){drawRes(el,q);return}
   el.innerHTML=head()+`<div id="pane"><div class="prompt in"><div class="meta"><span>${SPORT[g.s]}</span><span>${g.mode==='dive'?`Prompt ${g.n+1} of 7`:`Prompt ${g.n+1}`}</span></div><h2 aria-label="${esc(q.q)}">${q.q.split(' ').map((w,i)=>`<span style="--i:${i}">${esc(w)}</span>`).join(' ')}</h2><p class="tip">${esc(q.tip)}</p>${g.end?'<div class="time" id="time" role="timer" aria-label="Time left"><i></i></div>':''}
-  <form class="ans" id="ans"><input id="in" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="60" placeholder="Type a name" aria-label="Your answer"><button class="go">Dive</button></form><p class="say" id="say" role="status"></p><div class="row" id="which"></div></div>
+  <form class="ans" id="ans"><input id="in" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="60" placeholder="Type a ${q.n||'name'}" aria-label="Your answer"><button class="go">Dive</button></form><p class="say" id="say" role="status"></p><div class="row" id="which"></div></div>
   <div class="row" style="margin-top:10px;align-items:flex-start">${g.mode==='practice'?'<button id="hint">Hint</button><button id="reveal">Reveal all answers</button>':''}<button id="skip">Skip</button><div id="spot" data-spot></div></div></div>`;
   const inp=$('#in');inp.value=g.typed||'';inp.focus({preventScroll:true});scrollTo(0,0);
   inp.oninput=()=>{burst(krill.x+krill.s*9,krill.y,1,{v:30,r:6});g.typed=inp.value;save();Snd.go('key')};
@@ -446,13 +448,15 @@ function draw(){
 }
 function guess(text){
   if(!text.trim()||g.res)return;if(g.end&&Date.now()>g.end+1000){done(null,'Out of time');return}
-  const q=Q(),taken=q.a.filter(a=>g.names.includes(g.s+name(a[0]))).map(a=>a[0]),r=Matcher.match(db[g.s].ix,q.a.map(a=>a[0]),text);
+  const q=Q(),taken=q.n?[]:q.a.filter(a=>g.names.includes(g.s+name(a[0]))).map(a=>a[0]),r=Matcher.match(db[g.s].ix,q.a.map(a=>a[0]),text);
   $('#which').innerHTML='';
   if(r.ok!==undefined){if(taken.includes(r.ok))say('You already used that answer this dive.');else done(r.ok);return}
   if(r.which){
     const left=r.which.filter(i=>!taken.includes(i));
     if(left.length===1){done(left[0]);return}
     if(!left.length){say('You already used that answer this dive.');return}
+    // When the name itself is the prompt, or the answer is not a player, no letters are given away.
+    if(q.n||q.t==='surname_is'){say('More than one fits. Type the full name.');$('#in').select();return}
     say('Which one?');
     // Only initials are shown. Two people with the same initial need the full name typed.
     const by={};left.forEach(i=>(by[name(i)[0].toUpperCase()]??=[]).push(i));

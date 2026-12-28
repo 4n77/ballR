@@ -1,0 +1,1 @@
+SELECT ?id (SAMPLE(?cl) AS ?country) (SAMPLE(?pl) AS ?place) (SAMPLE(?b) AS ?born) WHERE { ?p wdt:P3685 ?id . OPTIONAL { ?p wdt:P569 ?b } OPTIONAL { ?p wdt:P19 ?x . ?x rdfs:label ?pl FILTER(LANG(?pl)="en") OPTIONAL { ?x wdt:P17 ?c . ?c rdfs:label ?cl FILTER(LANG(?cl)="en") } } } GROUP BY ?id

@@ -124,3 +124,15 @@ names the player or shows they did not play. NBA Cup finals are left out of regu
 | Bell, low thud | Kenney Impact Sounds | same |
 | Stadium crowd, arena buzzer | SoundKit by Soundza | [free-sfx-library](https://github.com/Robj1925/free-sfx-library) |
 | Deep hum | A few ambient sounds, garsipal | same |
+
+## Added for the wider question mix
+
+| Source | Used for | Licence | Notes |
+|---|---|---|---|
+| nflverse games.csv | Head coaches and starting quarterbacks, every game since 1999 | CC BY 4.0 | No blanks in 7,515 games. "Jim Mora" is two people, split by team. |
+| hoopR player_core and draft | NBA colleges, birthplaces, draft picks since 2003 | CC BY 4.0, built from ESPN | The birthplace country is blank for about 1,200 players, so Wikidata fills it. The college is the last one attended. |
+| [Wikidata](https://www.wikidata.org), query in `pipeline/birthplaces.rq` | Birthplaces of NBA players | CC0 | Three towns were matched to a namesake abroad, and a few players had no country in either source. These are set by hand in `KNOWN` in `build_bank.py`. |
+| NBA play-by-play (listed above) | Whether a player with no recorded minutes got on the court | As above | Written to `nba_seen.csv` by `fill_nba.py`. |
+
+World Cup managers stop at 2022 because the 2026 files do not name them. Those prompts say so.
+2026 matches with no bookings listed are read as having no cards: the file never holds an empty list.

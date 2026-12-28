@@ -35,6 +35,8 @@ export function read(f,cols){const b=fs.readFileSync(f);const ml=b.readUInt32LE(
    if(vals.length!=nn)throw Error(`len ${nm} ${vals.length} ${nn}`);
    let k=0;for(let i=0;i<n;i++)a.push(defs&&!defs[i]?null:vals[k++]);got+=n}}
  return{rows:m[3],cols:out,schema:sch.map(s=>String(s[4]))}}
-const [,,out,cols,...fsx]=process.argv;
+// Only when run directly, so merge_parquet.mjs can use read().
+const direct=process.argv[1]&&path.basename(process.argv[1])==='parquet_to_csv.mjs';
+const [out,cols,...fsx]=direct?process.argv.slice(2):[];
 for(const f of fsx){const r=read(f,cols.split(','));const K=cols.split(',');const q=v=>v==null?'':/[",\n]/.test(v)?'"'+String(v).replace(/"/g,'""')+'"':v;
  const L=[K.join(',')];for(let i=0;i<r.rows;i++)L.push(K.map(k=>q(r.cols[k]?.[i])).join(','));fs.writeFileSync(path.join(out,path.basename(f,'.parquet')+'.csv'),L.join('\n')+'\n')}

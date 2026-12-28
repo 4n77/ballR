@@ -1,7 +1,8 @@
 """Finds NBA games that the ESPN box scores lack or get wrong, and rebuilds them from play-by-play.
 
 Every regular season and playoff game from 1996-97 to 2020-21 is compared with the stats.nba.com play-by-play
-archive (shufinskiy/nba_data). Writes nba_fill.csv: whole games, in the box score layout.
+archive (shufinskiy/nba_data). Writes nba_fill.csv: whole games, in the box score layout. Also writes nba_seen.csv:
+for box score rows with no minutes and no "did not play" mark, whether the play-by-play names the player.
 Usage: python3 -I fill_nba.py <data dir> [season end year ...]
 """
 import re
@@ -63,7 +64,8 @@ def season(year):
     real = n[n > 20].index
     box = box[box.team_id.isin(real) & box.opponent_team_id.isin(real)].copy()
     box["nick"] = box.team_display_name.str.split().str[-1].replace({"Blazers": "Trail Blazers"})
-    fills, check = [], []
+    fills, check, seen = [], [], []
+    unsure = box[box.minutes.isna() & (box.did_not_play == 0) & box.athlete_id.notna()]
     for po in (False, True):
         t, score = lines(year, po)
         t["nick"] = t.nick.replace({"Blazers": "Trail Blazers"})
@@ -92,6 +94,9 @@ def season(year):
         wrong = set(sums[sums.p != sums.s].reset_index().game_id)
         note.append(f"{year} {'PO ' if po else 'REG'} archive {len(teams)} games, box scores {len(g)}, only in archive {len(gone)}, only in box {len(left)}, wrong total {len(wrong)}")
         back = {v: k for k, v in match.items()}
+        named = {(match[g], k, norm(m)) for g, k, m in zip(t.game, t.nick, t.name) if g in match}
+        u = unsure[unsure.game_id.isin(match.values())]
+        seen.append(pd.DataFrame(dict(game_id=u.game_id, athlete_id=u.athlete_id.astype(int), played=[int((g, k, norm(m)) in named) for g, k, m in zip(u.game_id, u.nick, u.athlete_display_name)])))
         # How good is the count? Compare it with every game both sources have.
         j = t.assign(gid=t.game.map(match)).dropna(subset=["gid"])
         j["key"] = j.name.map(norm)
@@ -143,15 +148,17 @@ def season(year):
                 note.append(f"  WRONG AND UNMATCHED {x} {sums.loc[x].to_dict()}")
         for x in left:
             note.append(f"  ONLY IN BOX {x} {g.loc[x].tolist()}")
-    return year, note, pd.DataFrame(fills), check
+    return year, note, pd.DataFrame(fills), check, pd.concat(seen)
 
 
 if __name__ == "__main__":
     years = [int(y) for y in sys.argv[2:]] or range(1997, 2022)
-    allf = []
+    allf, alls = [], []
     with ProcessPoolExecutor(4) as ex:
-        for y, note, f, check in ex.map(season, years):
+        for y, note, f, check, s in ex.map(season, years):
             print("\n".join(note))
             print("   agreement on shared games:", {k: round(float(v), 5) for k, v in check[0].items()})
             allf.append(f)
+            alls.append(s)
     pd.concat(allf).to_csv(D / "nba" / "nba_fill.csv", index=False)
+    pd.concat(alls).to_csv(D / "nba" / "nba_seen.csv", index=False)

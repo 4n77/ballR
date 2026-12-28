@@ -55,7 +55,13 @@
     let known = false;
     for (const k of keys) {
       const hit = ix.full.get(k);
-      if (hit) { known = true; const a = [...hit].filter(i => ok.has(i)); if (a.length) return { ok: a.find(i => ix.people[i].some(n => plain(n) === typedAsIs)) ?? a[0] }; }
+      if (hit) { known = true; const a = [...hit].filter(i => ok.has(i));
+        // The shown name wins. After that, two different answers that share a short form (New York) need the full name.
+        if (a.length) {
+          const exact = a.find(i => plain(ix.people[i][0]) === typedAsIs) ?? a.find(i => norm(ix.people[i][0]) === raw);
+          if (exact === undefined && new Set(a.map(i => norm(ix.people[i][0]))).size > 1) return { which: a };
+          return { ok: exact ?? a.find(i => ix.people[i].some(n => plain(n) === typedAsIs)) ?? a[0] };
+        } }
     }
     const t = tight(raw);
     const bySurname = valid.filter(i => tailHit(ix.forms[i], t));

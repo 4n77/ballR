@@ -15,12 +15,17 @@ base=https://github.com/nflverse/nflverse-data/releases/download
 
 # NBA: hoopR-nba-data (CC BY 4.0, built from ESPN)
 [ -d "$out/hoopr" ] || git clone -q --depth 1 --filter=blob:none --sparse https://github.com/sportsdataverse/hoopr-nba-data "$out/hoopr"
-git -C "$out/hoopr" sparse-checkout set nba/player_box nba/pbp/parquet nba/schedules/parquet
+git -C "$out/hoopr" sparse-checkout set nba/player_box nba/pbp/parquet nba/schedules/parquet nba/player_core/parquet nba/draft/parquet
 cols=game_id,season,season_type,game_date,athlete_id,athlete_display_name,team_id,team_display_name,team_abbreviation,minutes,field_goals_made,three_point_field_goals_made,free_throws_made,offensive_rebounds,rebounds,assists,steals,blocks,turnovers,points,starter,did_not_play,athlete_position_abbreviation,athlete_jersey,team_score,opponent_team_id
 ls "$out"/hoopr/nba/player_box/parquet/*.parquet | xargs -P 4 -n 9 node "$here/parquet_to_csv.mjs" "$out/nba" "$cols"
 # Schedule notes mark the NBA Cup final. Play-by-play fills box score rows that came without a player.
 node "$here/parquet_to_csv.mjs" "$out/nba" game_id,season_type,game_date,notes_headline "$out"/hoopr/nba/schedules/parquet/nba_schedule_202[2-7].parquet
 node "$here/parquet_to_csv.mjs" "$out/nba" game_id,season_type,team_id,athlete_id_1,type_text,scoring_play,score_value,assist_player_id,steal_player_id,block_player_id "$out"/hoopr/nba/pbp/parquet/play_by_play_202[2-7].parquet
+
+# Colleges, birthplaces and draft picks
+node "$here/merge_parquet.mjs" "$out/hoopr/nba/player_core/parquet" "$out/nba/core.csv" athlete_id,display_name,birth_city,birth_state,birth_country,college_id,draft_year,draft_round,draft_selection,height,position_name
+node "$here/merge_parquet.mjs" "$out/hoopr/nba/draft/parquet" "$out/nba/draft.csv" season,round,pick,overall_pick,athlete_id,athlete_display_name,college_id,college_name,team_id,team_display_name,pick_traded
+curl -sSfG https://query.wikidata.org/sparql --data-urlencode "query@$here/birthplaces.rq" -H 'Accept: text/csv' -H 'User-Agent: birthplace-check/1.0' -o "$out/nba/birthplaces.csv"
 
 # NBA play-by-play archive, used only to find and rebuild games the box scores lack or get wrong
 mkdir -p "$out/nba_pbp"; for y in $(seq 1996 2020); do for k in nbastats nbastats_po shotdetail shotdetail_po; do echo "${k}_$y"; done; done |
