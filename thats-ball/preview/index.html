@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<title>that's ball!</title>
+<meta name="claude:search" content="A sports trivia game for NFL, NBA and World Cup football. Players type an answer to an open question, and the rarer the correct answer, the deeper their fish dives. Dark pixel-art ocean look with lime numbers. Has a 7-prompt dive, an endless mode and untimed practice.">
+<meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:wght@400;500&display=swap">
+<style>
+:root{color-scheme:dark;--navy:#050d1c;--deep:#0a1830;--line:#24405f;--ink:#eaf6f4;--soft:#a9c3cf;--lime:#b8f53d;--gold:#ffcf3f;--red:#ff8a75}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#050d1c;color:var(--ink);font:16px/1.5 "DM Mono",ui-monospace,Menlo,monospace;overflow-x:clip}
+h1,h2,h3,.big{font-family:"Bebas Neue",Impact,sans-serif;font-weight:400;line-height:1;margin:0}
+p{margin:0}
+button,input,select{font:inherit;color:inherit}
+button{min-height:46px;padding:8px 16px;border:2px solid var(--line);background:var(--deep);cursor:pointer}
+button:hover{border-color:var(--lime)}
+button.go{background:var(--lime);border-color:var(--lime);color:#0c1a05;font-family:"Bebas Neue",Impact,sans-serif;font-size:25px;line-height:1}
+button.go:hover{background:#d0ff66}
+button.text{border:0;background:none;padding:8px 4px;text-decoration:underline;text-underline-offset:4px;color:var(--soft)}
+:focus-visible{outline:3px solid var(--lime);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+[hidden]{display:none!important}
+#sea{position:fixed;inset:0;overflow:hidden;z-index:-1}
+#water{position:absolute;inset:0 0 auto;height:700%;background:linear-gradient(#25a9b4,#14839f 9%,#0f5d8c 24%,#0b3a68 42%,#071f43 62%,#040e22 82%,#020712);transition:transform 1.6s cubic-bezier(.3,.1,.2,1)}
+#rays{position:absolute;inset:0 0 auto;height:100vh;background:linear-gradient(105deg,transparent 18%,#ffffff1c 18% 25%,transparent 25% 41%,#ffffff17 41% 53%,transparent 53% 70%,#ffffff12 70% 76%,transparent 76%);clip-path:polygon(0 0,100% 0,82% 100%,8% 100%)}
+.bub{position:absolute;bottom:-20px;border:2px solid #d8fbff99;border-radius:50%;animation:up 2.4s ease-in forwards}
+@keyframes up{to{transform:translateY(-110vh)}}
+main{max-width:760px;margin:auto;padding:0 16px;min-height:100%}
+.mu{font:500 .5em "DM Mono",monospace}
+svg.px{shape-rendering:crispEdges;display:block;height:auto}
+/* Home */
+#home{padding-block:18px 40px;display:grid;gap:22px}
+.hero{position:relative;height:clamp(300px,46vh,400px)}
+.hero h1{font-size:clamp(72px,19vw,142px);line-height:.86;color:#f6fff0;text-shadow:0 5px 0 #0b4a63}
+.hero p{max-width:24em;margin-top:12px;font-weight:500;color:#f2fffd}
+.hero .k{position:absolute;right:2%;bottom:20px;width:clamp(150px,34vw,230px);animation:bob 4s ease-in-out infinite}
+.hero .f{position:absolute;left:4%;bottom:24px;width:58px}.hero .f2{left:24%;bottom:2px;width:44px}
+@keyframes bob{50%{transform:translateY(-10px)}}
+.card{background:var(--navy);border:2px solid var(--line);padding:18px}
+.sports{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.sports button{display:grid;justify-items:center;align-content:center;gap:8px;padding:12px 4px;font-size:14px}
+.sports svg{width:34px}.sports small{font-size:13px;color:var(--soft)}
+.sports [aria-pressed=true]{border-color:var(--lime);background:#17301f}
+.modes{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px;margin-top:12px}
+.modes .go{min-height:58px;font-size:29px}
+.filters{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;align-items:end}
+label{font-size:14px;color:var(--soft)}
+select,input{width:100%;min-height:46px;background:#081427;border:2px solid var(--line);padding:8px 10px;border-radius:0}
+.how h2,.log h2{font-size:30px;margin-bottom:10px}
+.ladder{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;text-align:center;font-size:13px;margin-top:16px}
+.ladder svg{width:52px;margin:auto}.ladder div{display:grid;grid-template-rows:46px auto auto;align-items:center}
+.ladder b{font:400 24px "Bebas Neue",Impact;color:var(--lime)}.ladder div:last-child b{color:var(--gold)}
+.stats{display:flex;flex-wrap:wrap;gap:12px 34px}.stats b{display:block;font:400 34px/1 "Bebas Neue",Impact;color:var(--lime)}
+footer{font-size:13px;color:var(--soft)}footer p+p{margin-top:8px}footer a{color:inherit}
+.bed{position:relative;height:118px;margin-top:10px}.bed svg{position:absolute;bottom:0;left:0;width:100%;height:100%}
+/* Game */
+#game{display:grid;grid-template-columns:30px minmax(0,1fr);gap:12px;padding-block:8px 20px;align-content:start}
+.meter{grid-row:1/9;position:sticky;top:8px;height:min(620px,calc(100dvh - 24px));border-left:4px solid #ffffff55;margin-left:8px}
+.meter i{position:absolute;left:-10px;width:16px;height:4px;background:var(--lime);transition:top 1.6s cubic-bezier(.3,.1,.2,1)}
+.meter span{position:absolute;left:5px;font-size:13px;line-height:1;transform:translateY(-50%);opacity:.8}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.top button{min-height:44px;background:#050d1ccc}
+.depth{font:400 38px/1 "Bebas Neue",Impact;color:var(--lime);text-shadow:0 2px 0 #050d1c}
+.tanks{display:flex;gap:5px}.tanks i{width:13px;height:26px;background:var(--lime);border:2px solid #050d1c;border-radius:4px 4px 1px 1px}.tanks i.off{background:#35506a}
+.prompt{background:var(--navy);border:2px solid var(--line);padding:14px 16px 16px}
+.meta{display:flex;justify-content:space-between;gap:10px;font-size:14px;color:var(--soft)}
+.prompt h2{font:500 clamp(18px,4.7vw,23px)/1.35 "DM Mono",monospace;margin:8px 0 10px;text-wrap:pretty}
+.tip{font-size:13px;color:var(--soft)}
+.time{height:12px;background:#132743;margin-top:12px}.time i{display:block;height:100%;background:var(--lime);transform-origin:left}
+.time.low i{background:var(--red)}
+form.ans{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:10px}
+form.ans input{font-size:18px;border-color:#4d7397}
+.say{min-height:26px;margin-top:8px;color:var(--red);font-size:15px}
+.shake{animation:sh .35s}@keyframes sh{20%,60%{transform:translateX(-7px)}40%,80%{transform:translateX(7px)}}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.swim{height:130px;position:relative;overflow:hidden}
+.swim svg{position:absolute;top:16px;width:120px;animation:swim 3.4s linear both}
+@keyframes swim{from{left:-130px}to{left:105%}}
+.res{background:var(--navy);border:2px solid var(--line);padding:18px;display:grid;gap:14px}
+.res .hd{display:grid;grid-template-columns:minmax(0,1fr) 130px;align-items:center;gap:12px}
+.res .hd svg{width:100%}.res h2{font-size:clamp(38px,10vw,58px)}.res .m{font-size:30px;color:var(--lime)}
+.gold{border-color:var(--gold);box-shadow:0 0 0 6px #ffcf3f33,0 0 90px #ffcf3f66}.gold h2,.gold .m{color:var(--gold)}
+.eg{display:grid;gap:0;border-top:1px solid var(--line)}
+.eg div{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.eg svg{width:34px}.eg small{display:block;font-size:13px;color:var(--soft)}
+dialog{width:min(680px,calc(100vw - 20px));height:min(720px,calc(100dvh - 20px));background:var(--navy);color:var(--ink);border:2px solid var(--line);padding:16px}
+dialog::backdrop{background:#020712cc}
+dialog[open]{display:flex;flex-direction:column;gap:12px}#list{overflow:auto;flex:1}#list h3{font-size:24px;color:var(--lime);margin:14px 0 4px}
+#list p{padding:7px 0;border-bottom:1px solid var(--line)}#list small{display:block;font-size:13px;color:var(--soft)}
+.sum .big{font-size:clamp(76px,22vw,150px);color:var(--lime)}
+.haul{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}.haul svg{width:100%;max-width:70px;margin:auto}.haul span{font-size:13px;color:var(--soft);display:grid;align-items:center;min-height:44px;text-align:center}
+pre{margin:0;padding:12px;background:#081427;font:inherit;white-space:pre-wrap}
+@media(max-width:480px){.sports{grid-template-columns:1fr 1fr}.modes{grid-template-columns:1fr 1fr}.modes .go{grid-column:1/-1}.ladder{gap:4px}.ladder svg{width:44px}.filters{grid-template-columns:1fr}.hero{height:322px}.hero h1{font-size:64px}.hero .k{width:128px;bottom:6px}.hero p{font-size:15px}.res .hd{grid-template-columns:minmax(0,1fr) 96px}}
+@media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}.swim svg{left:35%}.bub{display:none}}
+</style>
+</head>
+<body>
+<div id="sea" aria-hidden="true"><div id="water"><div id="rays"></div></div></div>
+<main>
+<section id="home">
+  <div class="hero"><h1>that's<br>ball!</h1><p>Name an answer nobody else would. The rarer it is, the deeper you dive.</p><div class="f" data-s="1"></div><div class="f f2" data-s="1"></div><div class="k" data-s="k"></div></div>
+  <div class="card">
+    <div class="sports" id="sports" role="group" aria-label="Sport"></div>
+    <div class="modes"><button class="go" id="m-dive">Begin descent</button><button id="m-endless">Endless</button><button id="m-practice" aria-expanded="false">Practice</button></div>
+    <div class="filters" id="filters" hidden>
+      <label>Question type<select id="f-type"></select></label>
+      <label>Difficulty<select id="f-size"><option value="">Any</option><option value="wide">Easier, 40+ answers</option><option value="thin">Harder, under 20 answers</option></select></label>
+      <button class="go" id="f-go">Start practice</button>
+    </div>
+    <p class="say" id="homesay" role="status"></p>
+  </div>
+  <div class="card how"><h2>How to play</h2><p>A dive is 7 prompts, 25 seconds each. Type any correct answer. Wrong guesses only cost time. Endless gives you 3 oxygen tanks, and a miss or skip uses one.</p><div class="ladder" id="ladder"></div></div>
+  <div class="card log"><h2>Dive log</h2><div class="stats" id="stats"></div><p id="reports" style="margin-top:14px" hidden><button id="copyrep">Copy my reported answers</button></p></div>
+  <footer>
+    <p>Preview build. Prompts cover NFL regular seasons since 2001, playoffs since 1999 and drafts since 1980; NBA regular seasons 2021-22 to 2024-25 and playoffs since 2015-16; and men's World Cups up to 2022. Rarity is estimated from career stats, not from real players' picks yet.</p>
+    <p>Data: <a href="https://github.com/nflverse/nflverse-data">nflverse</a> and <a href="https://github.com/sportsdataverse/hoopR-nba-data">SportsDataverse</a>, both <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, reshaped into questions. World Cup data © 2023 Joshua C. Fjelstul, Ph.D., <a href="https://www.github.com/jfjelstul/worldcup">Fjelstul World Cup Database</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/legalcode">CC BY-SA 4.0</a>, filtered and reshaped; the football question file carries the same licence.</p>
+    <div class="bed" aria-hidden="true"><svg viewBox="0 0 700 118" preserveAspectRatio="xMidYMax slice"><path d="M0 88Q120 66 260 84T520 80T700 90V118H0Z" fill="#10263f"/><g fill="none" stroke="#c9d6a0" stroke-width="7"><path d="M96 92V56M66 56H128M66 58V8M128 58V14"/></g><path d="M66 30h6v12h-6zM122 38h6v9h-6z" fill="#4f8a63"/><g transform="rotate(9 360 60)"><path d="M322 16h76v46h-76z" fill="#8fa9b5"/><path d="M344 32h32v22h-32z" fill="none" stroke="#c7532f" stroke-width="4"/><path d="M340 64h40" stroke="#e8743c" stroke-width="6"/><path d="M344 67l6 22h20l6-22M352 67l12 22M368 67l-12 22" stroke="#dfe9e6" stroke-width="2" fill="none"/><path d="M357 88h7v24h-7z" fill="#6d8794"/></g><path d="M560 90l6-42 26 4 4 16 40 12q10 4 6 14z" fill="#7b4a2f"/><path d="M566 48l26 4-1 9-26-4z" fill="#b98055"/><path d="M598 68l10-5M607 72l10-5M616 75l9-5" stroke="#f0e5cf" stroke-width="3"/><path d="M0 98Q180 82 330 98T700 96V118H0Z" fill="#1b3a55"/></svg></div>
+  </footer>
+</section>
+<section id="game" hidden></section>
+</main>
+<dialog id="all" aria-label="Every answer"><div class="row" style="flex-wrap:nowrap"><input id="find" placeholder="Search answers" aria-label="Search answers"><button id="close">Close</button></div><div id="list"></div></dialog>
+<script src="matcher.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),pick=a=>a[Math.floor(Math.random()*a.length)],fmt=n=>n.toLocaleString('en-AU'),mt=n=>fmt(n)+'<small class="mu"> m</small>';
+const TIERS=[['Plankton',100,'🦐'],['Schooler',300,'🐟'],['Rare',600,'🗡️'],['Deep Cut',850,'🎣'],["That's Ball!",1000,'✨']],MISS='🫧',SPORT={nfl:'NFL',nba:'NBA',football:'Football',all:'All Sports'};
+/* Pixel art. Each letter is a colour, each row a line of pixels. */
+const INK={k:'#0a1526',p:'#ff8f6b',q:'#e0603f',r:'#ffc09a',w:'#ffffff',l:'#b8f53d',m:'#6fae1f',g:'#ffcf3f',h:'#d9921a',y:'#fff3b0',b:'#4cc3e8',c:'#2585b8',d:'#bdeefa',s:'#8fa6bd',t:'#5b7391',u:'#dbe6ef',v:'#5b3d7a',x:'#3b2556',z:'#8b62ad',o:'#e8743c',n:'#a8481c',e:'#7fe0a8',f:'#3f9f78',a:'#c8f7dc'};
+const KRILL=['................p...p...','...............p...p....','........qqqqqq.p..p.....','.....qqppppppplllpp.....','...qqpprppprpplllppp....','..qpprppprpppplllpwkp...','.qpprppprppppppllppkpp..','.qprppqppqpppppppppppo..','qpppqq.q..qpppppppppo...','qppq..q..q.qp.qpqppp....','qppq.q..q..q..q.q.......','.qppq......q..q..q......','..qpq.....q..q...q......','.oqqo...................','oo..oo..................'];
+const ART={k:KRILL,
+0:['....e.......a...','..e.fe...e......','...efae.......e.','.e..ee....aea...','........eeaffe..','..a......eafae..','.eae..a...eee...','..e..........a..','.....eafe.......','..e..efae...e...','......ee........'],
+1:['.......cccc.........','c....ccbbbbcc.......','cc.ccbbbbbbbbcc.....','.ccbbbbbbbbbbwkb....','.cbbbcbbbbbbbkkbb...','.ccbbbccbbbbbbbbb...','cc.ccddddddddddb....','c....ccddddddc......','.......cccc.........'],
+2:['..............tt................','.............ttt................','t...........tttt................','tt.......ttttttttttt............','.tt...tttsssssssssstttt.........','..ttttsssssssssssssswkstt.......','..tttssssssssssssssskksssttttttt','.tt..tuuuuuuuuuuuuuuuuuu........','tt.....uuuuuuuuuuuuuu...........','t..........tt..tt...............','............t...t...............'],
+3:['............zz..lll.','...........z..z.lyl.','..........z....zlll.','......xxxxxx........','x...xxvvvvvvxx......','xx.xvvvvvvvvvvxx....','.xxvvvzvvvvvwwvvx...','.xvvvzvvvvvvwkvvvx..','.xvvvvvvvvvvvvvvvvx.','.xxvvvvvvvvkwkwkwkw.','xx.xvvvvvvkkkkkkkk..','x...xvvvvvvwkwkwkw..','.....xxvvvvvvvvvx...','.......xxxxxxxx.....'],
+4:KRILL.map(r=>r.replace(/[pqrol]/g,c=>({p:'g',q:'h',r:'y',o:'h',l:'w'}[c]))),
+nfl:['....nnnn....','..nnoooonn..','.nooooooWon.','nooooWWoooon','nooWWooooon.','.noooooonn..','..nnnnnn....'].map(r=>r.replace(/W/g,'w')),
+nba:['...nnnnnn...','..noooknoo..','.nookoooknn.','.nkoooookon.','.kkkkkkkkkk.','.nkoooookon.','.nookoookon.','..noookoon..','...nnnnnn...'],
+football:['...uuuuuu...','..uwwkkwwu..','.uwwkkkkwwu.','.ukwwkkwwku.','.kkwwwwwwkk.','.ukwwwwwwku.','.uwwkwwkwwu.','..ukkkwkku..','...uuuuuu...'],
+all:['..l......l..','.lll....lll.','lllll..lllll','..l......l..','..l.llll.l..','..l.llll.l..','..l..ll..l..','..l......l..','..llllllll..']};
+const art=k=>{const g=ART[k];let o='';g.forEach((r,y)=>{for(let x=0;x<r.length;){const c=r[x];let n=1;while(r[x+n]===c)n++;if(c!=='.')o+=`<rect x="${x}" y="${y}" width="${n}" height="1" fill="${INK[c]}"/>`;x+=n}});return `<svg class="px" viewBox="0 0 ${Math.max(...g.map(r=>r.length))} ${g.length}" aria-hidden="true">${o}</svg>`};
+document.querySelectorAll('[data-s]').forEach(e=>e.innerHTML=art(e.dataset.s));
+
+/* Storage: one browser only. */
+const store={get(k,d){try{return JSON.parse(localStorage.getItem('tb-'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('tb-'+k,JSON.stringify(v))}catch{}}};
+let seen=store.get('seen',{}),log=store.get('log',[]),reports=store.get('reports',[]),sport=store.get('sport','nfl'),g=null,tick=0;
+const db={},busy={};
+const load=s=>busy[s]??=(async()=>{const [people,qs]=await Promise.all(['people','questions'].map(n=>fetch(`data/${s}-${n}.json`).then(r=>{if(!r.ok)throw Error(r.status);return r.json()})));db[s]={people,qs,ix:Matcher.index(s,people),by:new Map(qs.map(q=>[q.id,q]))}})().catch(e=>{delete busy[s];throw e});
+const need=s=>Promise.all((s==='all'?['nfl','nba','football']:[s]).map(load));
+const Q=()=>db[g.s].by.get(g.id),name=i=>db[g.s].people[i][0];
+
+/* Picking: choose a template first, so the biggest template cannot take over. */
+const KIND=q=>/^draft/.test(q.t)?'Draft':/team|versus|country/.test(q.t)?'Teams and countries':/final/.test(q.t)?'Finals':/playoff|knockout|semi/.test(q.t)?'Playoffs and knockouts':/season|tournament|career|average/.test(q.t)?'Season and career totals':q.t==='combined'?'Combined stats':q.t==='surname'?'Surnames':'Single games';
+function choose(s,opt={}){
+  let pool=db[s].qs.filter(q=>!seen[q.id]&&!seen[q.t+q.h]&&!(opt.used||[]).includes(s+q.t)&&!(q.team&&(opt.teams||[]).includes(q.team))&&(!opt.kind||KIND(q)===opt.kind)&&(!opt.size||(opt.size==='wide'?q.a.length>=40:q.a.length<20)));
+  if(opt.min){const p=pool.filter(q=>q.a.length>=opt.min);if(p.length)pool=p}
+  if(!pool.length)return null;
+  const by={};pool.forEach(q=>(by[q.t]??=[]).push(q));
+  const roll=(a,w)=>{let r=Math.random()*a.reduce((x,y)=>x+w(y),0);for(const v of a)if((r-=w(v))<0)return v;return a[a.length-1]};
+  const t=roll(Object.keys(by),k=>Math.max(...by[k].map(q=>q.w))>1?2:1);
+  return roll(by[t],q=>q.w**2);
+}
+function plan(s){if(s!=='all')return Array(7).fill(s);const a=['nfl','nfl','nba','nba','football','football',pick(['nfl','nba','football'])];for(let i=6;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+
+function save(){store.set('game',g)}
+function sea(){const d=g?Math.min(1,g.depth/7000):0;$('#water').style.transform=`translateY(${-d*6/7*100}%)`}
+function bubbles(n=9){for(let i=0;i<n;i++){const b=document.createElement('i'),z=6+Math.random()*18;b.className='bub';b.style.cssText=`left:${Math.random()*100}%;width:${z}px;height:${z}px;animation-delay:${Math.random()*.5}s`;$('#sea').append(b);setTimeout(()=>b.remove(),3200)}}
+
+async function start(mode,opt={}){
+  const say=$('#homesay');say.textContent='Loading prompts...';
+  try{await need(sport)}catch{say.textContent='The prompts did not load. Check your connection and try again.';return}
+  say.textContent='';
+  g={mode,sp:sport,opt,plan:mode==='dive'?plan(sport):null,n:0,depth:0,o2:3,used:[],teams:[],names:[],haul:[]};next();
+}
+function next(){
+  g.s=g.plan?g.plan[g.n]:g.sp==='all'?pick(['nfl','nba','football']):g.sp;
+  const o=g.mode==='practice'?g.opt:{used:g.mode==='dive'?g.used:g.used.slice(-6),teams:g.mode==='dive'?g.teams:g.teams.slice(-6),min:g.mode==='endless'&&g.n<6?30:0};
+  let q=choose(g.s,o);
+  if(!q&&g.sp==='all')for(const s of ['nfl','nba','football'])if(!q&&(q=choose(s,o)))g.s=s;
+  if(!q){dry();return}
+  seen[q.id]=1;seen[q.t+q.h]=1;store.set('seen',seen);
+  g.id=q.id;g.used.push(g.s+q.t);if(q.team)g.teams.push(q.team);g.typed='';g.hint=0;g.res=null;g.which=null;g.end=g.mode==='practice'?0:Date.now()+25000;
+  save();draw();
+}
+function dry(){
+  clearInterval(tick);const had=g.n&&g.mode!=='practice';
+  if(had){finish();return}
+  home();$('#homesay').innerHTML='You have seen every prompt that fits. Try a wider filter or another sport. <button class="text" id="wipe">Clear my prompt history</button>';
+  $('#wipe').onclick=()=>{seen={};store.set('seen',seen);$('#homesay').textContent='Prompt history cleared.'};
+}
+function head(){
+  const right=g.mode==='endless'?`<span class="tanks" role="img" aria-label="Oxygen: ${g.o2} of 3">${[0,1,2].map(i=>`<i class="${i<g.o2?'':'off'}"></i>`).join('')}</span>`:'';
+  return `<div class="meter" aria-hidden="true"><i style="top:${Math.min(100,g.depth/70)}%"></i>${[1,2,3,4,5,6].map(k=>`<span style="top:${k/7*100}%">${k}k</span>`).join('')}</div>
+  <div class="top"><button id="quit">Surface</button>${right}<span class="depth">${g.mode==='practice'?'Practice':mt(g.depth)}</span></div>`;
+}
+function draw(){
+  clearInterval(tick);$('#home').hidden=true;const el=$('#game');el.hidden=false;sea();
+  if(g.over){drawSum(el);return}
+  const q=Q();
+  if(g.res){drawRes(el,q);return}
+  el.innerHTML=head()+`<div><div class="prompt"><div class="meta"><span>${SPORT[g.s]}</span><span>${g.mode==='dive'?`Prompt ${g.n+1} of 7`:`Prompt ${g.n+1}`}</span></div><h2>${esc(q.q)}</h2><p class="tip">${esc(q.tip)}</p>${g.end?'<div class="time" id="time" role="timer" aria-label="Time left"><i></i></div>':''}
+  <form class="ans" id="ans"><input id="in" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="60" placeholder="Type a name" aria-label="Your answer"><button class="go">Dive</button></form><p class="say" id="say" role="status"></p><div class="row" id="which"></div></div>
+  <div class="row" style="margin-top:10px">${g.mode==='practice'?'<button id="hint">Hint</button><button id="reveal">Reveal all answers</button>':''}<button id="skip">Skip</button></div></div>`;
+  const inp=$('#in');inp.value=g.typed||'';inp.focus({preventScroll:true});scrollTo(0,0);
+  inp.oninput=()=>{g.typed=inp.value;save()};
+  $('#ans').onsubmit=e=>{e.preventDefault();guess(inp.value)};
+  $('#skip').onclick=()=>done(null,'Skipped');$('#quit').onclick=quit;
+  if(g.mode==='practice'){$('#hint').onclick=hint;$('#reveal').onclick=()=>{done(null,'Revealed');list(Q(),g.s)}}
+  if(g.end){const bar=$('#time'),f=()=>{const l=g.end-Date.now();bar.firstChild.style.transform=`scaleX(${Math.max(0,Math.min(1,l/25000))})`;bar.classList.toggle('low',l<7000);if(l<=-1000){clearInterval(tick);done(null,'Out of time')}};f();tick=setInterval(f,100)}
+}
+function guess(text){
+  if(!text.trim()||g.res)return;if(g.end&&Date.now()>g.end+1000){done(null,'Out of time');return}
+  const q=Q(),taken=q.a.filter(a=>g.names.includes(g.s+name(a[0]))).map(a=>a[0]),r=Matcher.match(db[g.s].ix,q.a.map(a=>a[0]),text);
+  $('#which').innerHTML='';
+  if(r.ok!==undefined){if(taken.includes(r.ok))say('You already used that answer this dive.');else done(r.ok);return}
+  if(r.which){
+    const left=r.which.filter(i=>!taken.includes(i));
+    if(left.length===1){done(left[0]);return}
+    if(!left.length){say('You already used that answer this dive.');return}
+    say('Which one?');
+    // Only initials are shown. Two people with the same initial need the full name typed.
+    const by={};left.forEach(i=>(by[name(i)[0].toUpperCase()]??=[]).push(i));
+    $('#which').innerHTML=Object.keys(by).sort().map(k=>`<button data-i="${by[k].join()}">${esc(k)}.</button>`).join('');
+    $('#which').onclick=e=>{const b=e.target.closest('[data-i]');if(!b)return;const ids=b.dataset.i.split(',').map(Number);if(ids.length===1)done(ids[0]);else{say(`There is more than one ${b.textContent} Type the full name.`);$('#in').focus()}};
+    return;
+  }
+  say('Not in these waters');const f=$('#ans');f.classList.remove('shake');void f.offsetWidth;f.classList.add('shake');
+  const b=document.createElement('button');b.className='text';b.textContent='This should count';b.onclick=()=>{reports.push({id:q.id,prompt:q.q,typed:text,at:new Date().toString()});store.set('reports',reports);b.replaceWith('Thanks, saved in your dive log.');$('#in').focus()};
+  $('#which').append(b);$('#in').select();
+}
+const say=t=>$('#say').textContent=t;
+function hint(){const q=Q(),a=q.a[Math.floor(q.a.length*.2)];g.hint++;const n=name(a[0]);say(g.hint===1?`One answer: ${a[2]}`:`One answer: ${n.split(' ').map(w=>w[0]+'.'.repeat(Math.max(0,w.length-1))).join(' ')}`);save()}
+function done(i,why){
+  clearInterval(tick);const q=Q(),a=i==null?null:q.a.find(x=>x[0]===i),tier=a?a[1]:-1;
+  if(a)g.names.push(g.s+name(i));
+  const m=a&&g.mode!=='practice'?TIERS[tier][1]:0;g.depth+=m;g.haul.push(tier);g.n++;if(!a&&g.mode==='endless')g.o2--;
+  g.res={i:a?i:null,tier,why,m,eg:[0,1,2,3,4].map(t=>{const o=q.a.filter(x=>x[1]===t&&x[0]!==i);return o.length?pick(o)[0]:null})};
+  g.last=(g.mode==='dive'&&g.n===7)||(g.mode==='endless'&&g.o2<=0);
+  save();if(a)bubbles(8+tier*4);draw();
+}
+function drawRes(el,q){
+  const r=g.res,a=r.i==null?null:q.a.find(x=>x[0]===r.i),t=a?TIERS[r.tier]:null;
+  el.innerHTML=head()+`<div>${a?`<div class="swim" aria-hidden="true">${art(r.tier)}</div>`:''}<div class="res ${r.tier===4?'gold':''}">
+  <div class="hd"><div><p class="big m">${a?(g.mode==='practice'?'Correct':'+'+mt(t[1])):mt(0)}</p><h2>${a?t[0]:esc(r.why)}</h2></div>${a?art(r.tier):art('k')}</div>
+  ${a?`<p><strong>${esc(name(r.i))}</strong><br>${esc(a[2])}</p>`:''}<p class="tip">${esc(q.q)}</p>
+  <div class="row"><button class="go" id="next">${g.last?'See your dive':'Next prompt'}</button><button id="every">See all ${q.a.length} answers</button></div>
+  <div class="eg">${r.eg.map((i,k)=>i==null?'':`<div>${art(k)}<span>${esc(name(i))}<small>${TIERS[k][0]}, ${esc(q.a.find(x=>x[0]===i)[2])}</small></span></div>`).join('')}</div></div></div>`;
+  scrollTo(0,0);$('#next').onclick=()=>g.last?finish():next();$('#every').onclick=()=>list(q,g.s);$('#quit').onclick=quit;$('#next').focus({preventScroll:true});
+}
+function list(q,s){
+  const P=db[s].people,show=()=>{const f=Matcher.norm($('#find').value);$('#list').innerHTML=TIERS.map((t,k)=>{const r=q.a.filter(a=>a[1]===k&&(!f||Matcher.norm(P[a[0]][0]).includes(f)));return r.length?`<h3>${t[0]}, ${mt(t[1])}</h3>`+r.map(a=>`<p>${esc(P[a[0]][0])}<small>${esc(a[2])}</small></p>`).join(''):''}).reverse().join('')||'<p>No answer matches that.</p>'};
+  $('#find').value='';$('#find').oninput=show;show();if(!$('#all').open)$('#all').showModal();$('#list').scrollTop=0;
+}
+$('#close').onclick=()=>$('#all').close();
+function finish(){
+  g.over=true;log.push({mode:g.mode,sp:g.sp,depth:g.depth,n:g.n,haul:g.haul,at:Date.now()});store.set('log',log.slice(-300));
+  save();draw();
+}
+function drawSum(el){
+  const hit=g.haul.filter(t=>t>=0).length,emo=g.haul.map(t=>t<0?MISS:TIERS[t][2]).join(''),text=`THAT'S BALL! ${SPORT[g.sp]}${g.mode==='endless'?' Endless':''}\n${fmt(g.depth)} m 🤿\n${emo}`;
+  el.innerHTML=head()+`<div class="res sum"><h2>${g.mode==='endless'?'Out of oxygen':'Dive complete'}</h2><p class="big">${mt(g.depth)}</p><p>${hit} of ${g.haul.length} prompts answered${g.mode==='dive'?'. The deepest possible dive is 7,000 m.':'.'}</p>
+  <div class="haul">${g.haul.map(t=>`<span>${t<0?'miss':art(t)}</span>`).join('')}</div><pre>${esc(text)}</pre><p class="tip" id="cp" role="status"></p><div class="row"><button class="go" id="again">Dive again</button><button id="copy">Copy result</button><button id="hm">Home</button></div></div>`;
+  scrollTo(0,0);const m=g.mode;$('#again').onclick=()=>{sport=g.sp;start(m)};$('#hm').onclick=$('#quit').onclick=home;
+  $('#copy').onclick=()=>copy(text,$('#cp'));
+}
+async function copy(t,out){try{await navigator.clipboard.writeText(t);out.textContent='Copied.'}catch{out.textContent='Copying was blocked here. Select the text above to copy it.'}}
+function quit(){
+  if(g.over||g.mode==='practice'||!g.n){home();return}
+  const b=$('#quit');if(b.dataset.sure)home();else{b.dataset.sure=1;b.textContent='End this dive?';setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent='Surface'}},3000)}
+}
+function home(){
+  clearInterval(tick);g=null;save();sea();$('#game').hidden=true;$('#game').innerHTML='';$('#home').hidden=false;$('#homesay').textContent='';drawHome();scrollTo(0,0);
+}
+function drawHome(){
+  $('#sports').innerHTML=Object.keys(SPORT).map(s=>`<button data-sp="${s}" aria-pressed="${s===sport}">${art(s)}<span>${SPORT[s]}${s==='football'?'<br><small>World Cups</small>':''}</span></button>`).join('');
+  $('#ladder').innerHTML=TIERS.map((t,i)=>`<div>${art(i)}<b>${mt(t[1])}</b><span>${t[0]}</span></div>`).join('');
+  const d=log.filter(x=>x.mode==='dive'),e=log.filter(x=>x.mode==='endless'),all=log.flatMap(x=>x.haul);
+  $('#stats').innerHTML=log.length?[[d.length,'dives finished'],[mt(Math.max(0,...d.map(x=>x.depth))),'deepest dive'],[mt(d.length?Math.round(d.reduce((a,x)=>a+x.depth,0)/d.length):0),'average dive'],[mt(Math.max(0,...e.map(x=>x.depth))),'best endless run'],[all.filter(t=>t===4).length,"That's Ball! answers"]].map(([a,b])=>`<div><b>${a}</b>${b}</div>`).join(''):'<p>No dives yet. Your depths will show here.</p>';
+  $('#reports').hidden=!reports.length;kinds();
+}
+function kinds(){const ks=db[sport]||sport==='all'?[...new Set((sport==='all'?Object.values(db):[db[sport]]).flatMap(d=>d.qs.map(KIND)))].sort():[];const v=$('#f-type').value;$('#f-type').innerHTML='<option value="">Any</option>'+ks.map(k=>`<option>${k}</option>`).join('');if(ks.includes(v))$('#f-type').value=v}
+$('#sports').onclick=e=>{const b=e.target.closest('[data-sp]');if(!b)return;sport=b.dataset.sp;store.set('sport',sport);drawHome();$(`[data-sp=${sport}]`).focus();need(sport).then(kinds,()=>{})};
+$('#m-dive').onclick=()=>start('dive');$('#m-endless').onclick=()=>start('endless');
+$('#m-practice').onclick=()=>{const f=$('#filters');f.hidden=!f.hidden;$('#m-practice').setAttribute('aria-expanded',!f.hidden);need(sport).then(kinds,()=>{})};
+$('#f-go').onclick=()=>start('practice',{kind:$('#f-type').value,size:$('#f-size').value});
+$('#copyrep').onclick=async e=>{try{await navigator.clipboard.writeText(reports.map(r=>`${r.prompt} | typed: ${r.typed} | ${r.id}`).join('\n'));e.target.textContent='Copied'}catch{e.target.textContent='Copying was blocked here'}};
+/* A dive survives a refresh: the deadline is a clock time, so the timer picks up where it should. */
+async function boot(){
+  drawHome();const old=store.get('game',null);
+  if(old&&!old.over){try{await need(old.sp);g=old;if(!Q())throw 0;draw()}catch{home()}}
+  else need(sport).then(kinds,()=>{});
+}
+window.claude?.hot?.snapshot?.(()=>({}));boot();
+}
+</script>
+</body>
+</html>

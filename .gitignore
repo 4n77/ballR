@@ -13,3 +13,4 @@ public/fonts/*.woff2
 public/data/
 .cache/
 thats-ball/.data
+thats-ball/preview/data
