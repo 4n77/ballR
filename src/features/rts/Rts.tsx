@@ -17,27 +17,52 @@ const STARTERS = [
   "Best value bets",
 ];
 
-/** The crystal ball: a glass sphere with the rts mark suspended inside, on a small dark stand. */
+/** The crystal ball, like 🔮: a glass sphere with the rts mark inside, cradled in a cup on a flared metal stand. */
 export function Orb({ size = 56, still }: { size?: number; still?: boolean }) {
+  const id = `orb${size}`;
   return (
-    <span className="relative block" style={{ width: size, height: size * 1.08 }} aria-hidden>
+    <span className="relative block" style={{ width: size, height: size * 1.16 }} aria-hidden>
       {/* glow under the glass */}
-      <span className={cn("absolute inset-x-[8%] top-[6%] aspect-square rounded-full bg-[#8b5cf6] blur-[14px]", !still && "anim-rts-glow")} style={{ opacity: 0.6 }} />
-      <span className="absolute inset-x-0 top-0 aspect-square overflow-hidden rounded-full shadow-[inset_0_-6px_14px_rgb(20_0_60/0.65),inset_0_2px_6px_rgb(255_255_255/0.25),0_6px_18px_-4px_rgb(76_29_149/0.8)]"
+      <span className={cn("absolute top-[4%] left-[14%] aspect-square w-[72%] rounded-full bg-[#8b5cf6] blur-[14px]", !still && "anim-rts-glow")} style={{ opacity: 0.6 }} />
+      <span className="absolute top-0 left-[7%] aspect-square w-[86%] overflow-hidden rounded-full shadow-[inset_0_-6px_14px_rgb(20_0_60/0.65),inset_0_2px_6px_rgb(255_255_255/0.25)]"
         style={{ background: "radial-gradient(circle at 34% 28%, #d8c8ff 0%, #a07dff 18%, #7c3aed 46%, #4c1d95 74%, #1e0b46 100%)" }}>
         {/* a slow turning sheen, like light moving through glass */}
         <span className={cn("absolute -inset-1/4", !still && "anim-rts-spin")}
           style={{ background: "conic-gradient(from 0deg, transparent 0 18%, rgb(255 255 255 / 0.22) 24%, transparent 32% 62%, rgb(196 181 253 / 0.25) 70%, transparent 78%)" }} />
-        {/* the mark, floating in the middle */}
-        <svg viewBox="0 0 1254 1254" width="56%" height="56%" className="absolute top-[22%] left-[22%] h-[56%] w-[56%] drop-shadow-[0_0_6px_rgb(237_233_254/0.9)]">
+        {/* the mark, floating in the middle (sized outright: Safari won't stretch an SVG to its insets) */}
+        <svg viewBox="0 0 1254 1254" width="56%" height="56%" className="absolute top-[20%] left-[22%] h-[56%] w-[56%] drop-shadow-[0_0_6px_rgb(237_233_254/0.9)]">
           <g transform={RTS_TRANSFORM}><path d={RTS_PATH} fill="#f5f3ff" /></g>
         </svg>
         {/* specular highlight */}
         <span className="absolute top-[9%] left-[20%] h-[22%] w-[34%] -rotate-[24deg] rounded-full bg-gradient-to-b from-white/85 to-white/0" />
-        <span className="absolute right-[18%] bottom-[16%] h-[7%] w-[12%] rounded-full bg-white/30 blur-[1px]" />
+        <span className="absolute top-[58%] right-[16%] h-[7%] w-[12%] rounded-full bg-white/30 blur-[1px]" />
       </span>
-      {/* stand */}
-      <span className="absolute bottom-0 left-1/2 h-[16%] w-[58%] -translate-x-1/2 rounded-b-[40%] rounded-t-[30%] border border-white/10 bg-gradient-to-b from-[#2a2438] to-[#0d0b12]" />
+      {/* stand: a cup that holds the ball, a narrow waist, then a wide foot */}
+      <svg viewBox="0 0 100 50" width="100%" height="43%" preserveAspectRatio="none" className="absolute bottom-0 left-0 h-[43%] w-full overflow-visible">
+        <defs>
+          <linearGradient id={`${id}m`} x1="0" x2="1" y1="0" y2="0">
+            <stop offset="0" stopColor="#0f0b17" />
+            <stop offset="0.28" stopColor="#3b3150" />
+            <stop offset="0.42" stopColor="#6b5a8e" />
+            <stop offset="0.6" stopColor="#2a2238" />
+            <stop offset="1" stopColor="#0b0810" />
+          </linearGradient>
+          <linearGradient id={`${id}r`} x1="0" x2="1" y1="0" y2="0">
+            <stop offset="0" stopColor="#c4b5fd" stopOpacity="0" />
+            <stop offset="0.4" stopColor="#ddd6fe" stopOpacity="0.9" />
+            <stop offset="1" stopColor="#c4b5fd" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <ellipse cx="50" cy="48" rx="40" ry="2.6" fill="#000" opacity="0.45" />
+        {/* cup and waist */}
+        <path d="M23 12 Q50 20 77 12 Q74 22 63 27 L61 33 L39 33 L37 27 Q26 22 23 12 Z" fill={`url(#${id}m)`} />
+        {/* foot */}
+        <path d="M39 32 L61 32 Q64 37 82 40 Q90 42 89 45 Q88 48 80 48.5 L20 48.5 Q12 48 11 45 Q10 42 18 40 Q36 37 39 32 Z" fill={`url(#${id}m)`} />
+        {/* rim light on the cup's lip and the foot's top edge */}
+        <path d="M23 12 Q50 20 77 12" fill="none" stroke={`url(#${id}r)`} strokeWidth="1.4" strokeLinecap="round" />
+        <path d="M18 40.2 Q36 37.4 39.5 32.5 M60.5 32.5 Q64 37.4 82 40.2" fill="none" stroke={`url(#${id}r)`} strokeWidth="1" strokeLinecap="round" opacity="0.7" />
+        <path d="M37.5 27.5 L62.5 27.5" stroke="#c4b5fd" strokeOpacity="0.35" strokeWidth="0.8" />
+      </svg>
     </span>
   );
 }
