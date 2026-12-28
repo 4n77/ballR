@@ -97,3 +97,30 @@ Only the number of players was checked for the finals, not the names. Wikidata c
 - All club football, including Champions League finals
 - All awards and finals questions
 - Fame scores, which need Wikipedia pageviews. Without them there is no rarity scoring.
+
+## Added on 28 December 2026
+
+| Source | Used for | Licence | Notes |
+|---|---|---|---|
+| [openfootball/worldcup.json](https://github.com/openfootball/worldcup.json) | 2026 men's World Cup: line-ups, substitutions, goals, squads | CC0 1.0 | All 104 matches. Every goal list matches the final score. 356 squad players linked to earlier World Cups by birthday and name. |
+| [shufinskiy/nba_data](https://github.com/shufinskiy/nba_data) | Finding and rebuilding NBA games that the box scores lack or get wrong, 1996-97 to 2020-21 | Apache 2.0 on the repository; the play-by-play comes from stats.nba.com | The NBA's own terms still could not be read, so check this before the game makes money. |
+
+**NBA coverage now:** every regular season and playoff game from 1996-97 to 27 December 2026 (38,463 games). 154 games were
+missing or had a wrong total and are rebuilt from play-by-play. Two of those stay one point out against the final score
+(archive games 21000930 and 21300215). 33 Chicago box score rows from 2025-26 had no player; the play-by-play
+names the player or shows they did not play. NBA Cup finals are left out of regular season prompts.
+
+**Still missing:** NBA player games before 1996-97, NFL player games before 1999, and club football.
+
+## Sound effects
+
+`preview/sfx.mp3` is packed by `preview/build_sfx.cjs`. Every clip is CC0 1.0.
+
+| Clips | Pack | Taken from |
+|---|---|---|
+| Splashes, plunge, bubbles, bubble loop | 40 CC0 water, splash and slime SFX | [CC0-Public-Domain-Sounds](https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds) |
+| Water entry, water exit, underwater loop | Warfork CC0 assets, Team Forbidden | same |
+| Lapping water loop, gong | 100 CC0 SFX, volumes 1 and 2 | same |
+| Bell, low thud | Kenney Impact Sounds | same |
+| Stadium crowd, arena buzzer | SoundKit by Soundza | [free-sfx-library](https://github.com/Robj1925/free-sfx-library) |
+| Deep hum | A few ambient sounds, garsipal | same |

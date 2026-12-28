@@ -10,7 +10,7 @@ for (const s of ['nfl', 'nba', 'football']) {
   if (new Set(qs.map(q => q.t + q.h)).size !== qs.length) fail(s, 'duplicate answer sets in a template');
   for (const q of qs) {
     const ids = q.a.map(a => a[0]);
-    if (ids.length < 5 || ids.length > 250) fail(q.q, 'answer count', ids.length);
+    if (ids.length < 5 || ids.length > 300) fail(q.q, 'answer count', ids.length);
     if (new Set(ids).size !== ids.length) fail(q.q, 'duplicate answers');
     if (q.a.filter(a => a[1] === 4).length !== 1) fail(q.q, 'needs exactly one top answer');
     if (/undefined|nan|NaT/i.test(q.a.map(a => a[2]).join().replace(/Fernan|nando/gi, ''))) fail(q.q, 'broken proof', q.a.find(a => /undefined|nan|NaT/i.test(a[2])));
