@@ -14,3 +14,4 @@ public/data/
 .cache/
 thats-ball/.data
 thats-ball/preview/data
+thats-ball/**/__pycache__
