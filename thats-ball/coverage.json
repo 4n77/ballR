@@ -1060,6 +1060,63 @@
   },
   {
    "sport": "football",
+   "competition": "champions_league_final",
+   "stat": "played_in_final",
+   "status": "unverified",
+   "first": null,
+   "last": null,
+   "competition_started": "1956",
+   "needs_since": null,
+   "in_progress": null,
+   "incomplete_seasons": [
+    "1973",
+    "2025",
+    "2026"
+   ],
+   "note": "Wikidata only. Needs a second source to fill the gaps and confirm the rest."
+  },
+  {
+   "sport": "nba",
+   "competition": "awards",
+   "stat": "mvp",
+   "status": "unverified",
+   "first": null,
+   "last": null,
+   "competition_started": "1956",
+   "needs_since": null,
+   "in_progress": null,
+   "incomplete_seasons": [
+    "1975",
+    "1978",
+    "2023"
+   ],
+   "note": "Wikidata only. Needs a second source to fill the gaps and confirm the rest."
+  },
+  {
+   "sport": "nba",
+   "competition": "awards",
+   "stat": "finals_mvp",
+   "status": "unverified",
+   "first": null,
+   "last": null,
+   "competition_started": "1969",
+   "needs_since": null,
+   "in_progress": null,
+   "incomplete_seasons": [
+    "1977",
+    "1979",
+    "1981",
+    "2007",
+    "2008",
+    "2016",
+    "2020",
+    "2021",
+    "2024"
+   ],
+   "note": "Wikidata only. Needs a second source to fill the gaps and confirm the rest."
+  },
+  {
+   "sport": "football",
    "competition": "champions_league",
    "stat": "*",
    "status": "blocked",
@@ -1160,7 +1217,7 @@
    "needs_since": null,
    "in_progress": null,
    "incomplete_seasons": [],
-   "note": "Needs Wikidata and Wikipedia."
+   "note": "All other awards and finals. Needs Wikidata and Wikipedia."
   },
   {
    "sport": "nba",
@@ -1173,7 +1230,7 @@
    "needs_since": null,
    "in_progress": null,
    "incomplete_seasons": [],
-   "note": "Needs Wikidata and Wikipedia."
+   "note": "All other awards and finals. Needs Wikidata and Wikipedia."
   },
   {
    "sport": "football",
@@ -1186,7 +1243,7 @@
    "needs_since": null,
    "in_progress": null,
    "incomplete_seasons": [],
-   "note": "Needs Wikidata and Wikipedia."
+   "note": "All other awards and finals. Needs Wikidata and Wikipedia."
   }
  ],
  "evidence": {
@@ -1366,6 +1423,109 @@
    "2024": "119 of 2082",
    "2025": "137 of 2115",
    "2026": "91 of 2020"
+  },
+  "wikidata": {
+   "nba_mvp": {
+    "first": 1956,
+    "missing_years": [
+     1975,
+     1978,
+     2023
+    ]
+   },
+   "nba_finals_mvp": {
+    "first": 1969,
+    "missing_years": [
+     1977,
+     1979,
+     1981,
+     2007,
+     2008,
+     2016,
+     2020,
+     2021,
+     2024
+    ]
+   },
+   "european_cup_final_players": {
+    "first": 1956,
+    "players_by_year": {
+     "1956": 22,
+     "1957": 22,
+     "1958": 22,
+     "1959": 22,
+     "1960": 22,
+     "1961": 22,
+     "1962": 22,
+     "1963": 22,
+     "1964": 22,
+     "1965": 22,
+     "1966": 22,
+     "1967": 22,
+     "1968": 22,
+     "1969": 24,
+     "1970": 24,
+     "1971": 24,
+     "1972": 24,
+     "1973": 48,
+     "1974": 25,
+     "1975": 25,
+     "1976": 23,
+     "1977": 24,
+     "1978": 25,
+     "1979": 24,
+     "1980": 25,
+     "1981": 24,
+     "1982": 25,
+     "1983": 24,
+     "1984": 26,
+     "1985": 26,
+     "1986": 26,
+     "1987": 25,
+     "1988": 25,
+     "1989": 25,
+     "1990": 26,
+     "1991": 25,
+     "1992": 26,
+     "1993": 26,
+     "1994": 25,
+     "1995": 26,
+     "1996": 28,
+     "1997": 28,
+     "1998": 28,
+     "1999": 27,
+     "2000": 26,
+     "2001": 28,
+     "2002": 28,
+     "2003": 28,
+     "2004": 28,
+     "2005": 28,
+     "2006": 28,
+     "2007": 28,
+     "2008": 28,
+     "2009": 27,
+     "2010": 27,
+     "2011": 27,
+     "2012": 26,
+     "2013": 26,
+     "2014": 28,
+     "2015": 28,
+     "2016": 28,
+     "2017": 28,
+     "2018": 27,
+     "2019": 28,
+     "2020": 30,
+     "2021": 28,
+     "2022": 28,
+     "2023": 29,
+     "2024": 30
+    },
+    "missing_or_wrong": [
+     1973,
+     2025,
+     2026
+    ]
+   }
   },
   "nba_by_season": {
    "1993-94": {

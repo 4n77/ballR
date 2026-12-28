@@ -4,6 +4,7 @@ Checked 28 December 2026. Numbers come from `pipeline/coverage.py`, which writes
 
 ```
 pipeline/download.sh
+python3 -I pipeline/check_wikidata.py .data
 python3 -I pipeline/coverage.py .data coverage.json
 ```
 
@@ -16,9 +17,10 @@ A season counts as complete only if every game played is there and the numbers a
 | nflverse-data | NFL | CC BY 4.0 | Checked, good |
 | hoopR-nba-data | NBA | CC BY 4.0, built from ESPN | Checked, too many gaps to use alone |
 | Fjelstul World Cup Database | Men's World Cup | CC BY-SA 4.0 | Checked, good, stops at 2022 |
-| transfermarkt-datasets | Club football | Not confirmed | **Not checked** |
-| NBA box scores back to 1946 (`nba_api` or Kaggle) | NBA | Not confirmed | **Not checked** |
-| Wikidata, Wikipedia | Awards, finals, fame scores | Not confirmed | **Not checked** |
+| transfermarkt-datasets | Club football | Reported as CC0, not confirmed | **Data not checked, licence risk** |
+| NBA box scores back to 1946 (`nba_api` or Kaggle) | NBA | Not confirmed | **Could not download** |
+| Wikidata | Awards, finals | CC0 (as far as I know) | Partly checked, has gaps |
+| Wikipedia | Award lists, fame scores | CC BY-SA (as far as I know) | **Refused our requests** |
 
 ## NFL: nflverse-data
 
@@ -67,11 +69,27 @@ Plan: use a full NBA source as the base and keep this one as a cross-check.
 - The 2026 World Cup is not included, so questions must say "up to 2022" until it is added.
 - **Commercial use:** allowed with credit, but share-alike: a database built from this one must carry the same licence. A newer version at worldcups.ai is non-commercial only, so do not use that one.
 
-## Football: transfermarkt-datasets (not checked)
+## NBA back to 1946: not downloaded
 
-Its README says collection stopped in July 2026 with no date to resume. There are no games after 6 July 2026, and 2026-27 squads are not covered. A weekly football refresh is not possible from it right now.
+- **stats.nba.com** (what `nba_api` calls) did not answer from this cloud server. One attempt, timed out after 25 seconds.
+- **Kaggle** answered every request with "too many requests", even after waiting as long as it asked. Signing in with a free API key may fix this.
+- **Terms:** a search summary of the NBA.com terms says they bar reusing material for commercial purposes. The terms have an "NBA Statistics" section that could not be read. Read it before launch: https://www.nba.com/termsofuse
 
-The data is scraped from Transfermarkt. The licence and Transfermarkt's own terms still need to be read before relying on it, above all for commercial use.
+## Football: transfermarkt-datasets (data not checked)
+
+- **Updates have stopped.** Its README says collection stopped in July 2026 with no date to resume. No games after 6 July 2026, and no 2026-27 squads. A weekly refresh is not possible from it right now.
+- **Licence risk.** Third-party listings show the project as CC0, but that covers the project's packaging. The data is scraped from Transfermarkt. In a 2018 mailing list thread, a reply quoted from Transfermarkt said the data is copyrighted under German law with no licence, and that they block bots: https://stat.ethz.ch/pipermail/r-package-devel/2018q1/002405.html
+- Transfermarkt's current terms could not be opened from here.
+
+## Awards and finals: Wikidata
+
+| Set | Result |
+|---|---|
+| NBA MVP | Missing 1975, 1978 and 2023 |
+| NBA Finals MVP | Missing 1977, 1979, 1981, 2007, 2008, 2016, 2020, 2021 and 2024 |
+| European Cup and Champions League finals, players | A believable number of players for every final from 1956 to 2024 except 1973, which lists 48. 2025 and 2026 are filed differently and were not picked up. |
+
+Only the number of players was checked for the finals, not the names. Wikidata cannot be the only source for any award: leaving out a real Finals MVP breaks rule 1. Each list needs a second source.
 
 ## What is blocked until the remaining sources are checked
 

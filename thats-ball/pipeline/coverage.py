@@ -157,6 +157,15 @@ rank = {y: i for i, y in enumerate(years)}
 for stat, ok, state in (("goals", wc_goals, "ready"), ("played_in_match", wc_apps, "ready"), ("in_squad", wc_squads, "unverified")):
     add("football", "mens_world_cup", stat, {rank[y]: v for y, v in ok.items()}, 0, lambda i: str(years[i]), status=state,
         note="Stops at 2022. Questions must say \"up to 2022\" until the 2026 tournament is added.")
+wiki = json.loads((D / "wikidata.json").read_text()) if (D / "wikidata.json").exists() else {}
+for key, sport, comp, stat in (("european_cup_final_players", "football", "champions_league_final", "played_in_final"),
+                               ("nba_mvp", "nba", "awards", "mvp"), ("nba_finals_mvp", "nba", "awards", "finals_mvp")):
+    if key in wiki:
+        gaps = wiki[key].get("missing_or_wrong", wiki[key].get("missing_years"))
+        entries.append(dict(sport=sport, competition=comp, stat=stat, status="unverified", first=None, last=None,
+                            competition_started=str(wiki[key]["first"]), needs_since=None, in_progress=None,
+                            incomplete_seasons=[str(y) for y in gaps],
+                            note="Wikidata only. Needs a second source to fill the gaps and confirm the rest."))
 for comp in ("champions_league", "premier_league", "la_liga", "serie_a", "bundesliga", "ligue_1", "euros"):
     entries.append(dict(sport="football", competition=comp, stat="*", status="blocked", first=None, last=None,
                         competition_started=None, needs_since=None, in_progress=None, incomplete_seasons=[],
@@ -164,7 +173,7 @@ for comp in ("champions_league", "premier_league", "la_liga", "serie_a", "bundes
 for sport in ("nfl", "nba", "football"):
     entries.append(dict(sport=sport, competition="awards_and_finals", stat="*", status="blocked", first=None, last=None,
                         competition_started=None, needs_since=None, in_progress=None, incomplete_seasons=[],
-                        note="Needs Wikidata and Wikipedia."))
+                        note="All other awards and finals. Needs Wikidata and Wikipedia."))
 
 OUT.write_text(json.dumps(dict(
     rule="Only status 'ready' may be used by the question generator.",
@@ -173,6 +182,7 @@ OUT.write_text(json.dumps(dict(
         nfl_missing_games=missing,
         nfl_team_scores={int(k): {c: int(x) for c, x in r.items()} for k, r in agree.iterrows()},
         nfl_stat_players_not_on_roster={y: f"{a} of {b}" for y, (a, b) in roster_gap.items()},
+        wikidata=wiki,
         nba_by_season={season(y): v for y, v in nba.items()},
     )), indent=1) + "\n")
 for e in entries:
