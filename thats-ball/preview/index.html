@@ -44,7 +44,14 @@ svg.px{shape-rendering:crispEdges;display:block;height:auto}
 .sports [aria-pressed=true]{--e:var(--lime);background:#17301f}
 .modes{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px;margin-top:12px}
 .modes .go{min-height:60px;font-size:36px}
-.filters{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;align-items:end}
+.modes [aria-expanded=true]{border-color:var(--lime);color:var(--lime)}
+.set h3 button{white-space:nowrap}.set h3{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:10px 0 4px}
+.chips{display:flex;flex-wrap:wrap;gap:3px}
+.chips button{scroll-margin-bottom:90px;display:flex;align-items:center;gap:9px;min-height:44px;padding:4px 10px;font-size:19px;background:#152c12;border-color:var(--lime);color:var(--ink)}
+.chips button::before{content:"";flex:none;width:14px;height:14px;background:var(--lime);border:3px solid #050d1c;box-shadow:0 0 0 2px var(--lime)}
+.chips [aria-pressed=false]{background:#050d1c;border-color:var(--line);color:var(--soft);text-decoration:line-through}
+.chips [aria-pressed=false]::before{background:#050d1c;box-shadow:0 0 0 2px #5b7f98}
+.filters{margin-top:18px}.filters .go{width:calc(100% - 8px);margin-top:10px;position:sticky;bottom:12px;z-index:2}.filters .go:disabled{opacity:.45;cursor:default}
 label{font-size:18px;color:var(--soft)}
 select,input{width:100%;min-height:48px;caret-color:var(--lime);background:#071120;border:4px solid var(--line);padding:8px 10px;border-radius:0}
 .how h2,.log h2{font-size:30px;margin-bottom:10px}
@@ -112,7 +119,7 @@ dialog[open]{display:flex;flex-direction:column;gap:12px}#list{overflow:auto;fle
 .haul{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}.haul svg{width:100%;max-width:70px;margin:auto}.haul span{font-size:17px;color:var(--soft);display:grid;align-items:center;min-height:44px;text-align:center}
 pre{margin:0;padding:12px;background:#081427;font:inherit;white-space:pre-wrap}
 @media(min-width:640px){.hero h1 br{display:none}.hero h1{font-size:176px}.hero{height:390px}}
-@media(max-width:480px){.modes{grid-template-columns:1fr 1fr}.modes .go{grid-column:1/-1}.ladder{gap:4px}.ladder svg{width:44px}.filters{grid-template-columns:1fr}.hero{height:336px}.hero h1{font-size:88px}.hero .k{height:104px;bottom:0}.hero p{font-size:20px;max-width:none}.sports button{font-size:17px}.res .hd{grid-template-columns:minmax(0,1fr) 96px}}
+@media(max-width:480px){.modes{grid-template-columns:1fr 1fr}.modes .go{grid-column:1/-1}.ladder{gap:4px}.ladder svg{width:44px}.hero{height:336px}.hero h1{font-size:88px}.hero .k{height:104px;bottom:0}.hero p{font-size:20px;max-width:none}.sports button{font-size:17px}.res .hd{grid-template-columns:minmax(0,1fr) 96px}}
 @media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -123,12 +130,12 @@ pre{margin:0;padding:12px;background:#081427;font:inherit;white-space:pre-wrap}
   <div class="hero"><h1>that's <br>ball!</h1><p>Name an answer nobody else would. The rarer it is, the deeper you dive.</p><div class="tools"><button class="ico" data-snd></button><button class="ico" id="gear" aria-label="Settings"></button></div><div class="k" data-spot></div></div>
   <div class="card">
     <div class="sports" id="sports" role="group" aria-label="Sport"></div>
-    <div class="modes"><button class="go" id="m-dive">Begin descent</button><button id="m-endless">Endless</button><button id="m-practice" aria-expanded="false">Practice</button></div>
+    <div class="modes"><button class="go" id="m-dive">Begin descent</button><button id="m-endless" aria-expanded="false" aria-controls="filters">Endless</button><button id="m-practice" aria-expanded="false" aria-controls="filters">Practice</button></div>
     <div class="filters" id="filters" hidden>
-      <label>Question type<select id="f-type"></select></label>
-      <label>Era<select id="f-era"><option value="">Any</option><option>2020s</option><option>2010s</option><option>2000s</option><option>1990s</option><option>1980s</option><option value="old">Before 1980</option></select></label>
-      <label>Difficulty<select id="f-size"><option value="">Any</option><option value="wide">Easier, 40+ answers</option><option value="thin">Harder, under 20 answers</option></select></label>
-      <button class="go" id="f-go">Start practice</button>
+      <h2>Game settings</h2><p class="tip">Tap a button to leave it out.</p>
+      <div id="sets"></div>
+      <p class="tip" id="fits" role="status"></p>
+      <button class="go" id="f-go">Start</button>
     </div>
     <p class="say" id="homesay" role="status"></p>
   </div>
@@ -147,8 +154,6 @@ pre{margin:0;padding:12px;background:#081427;font:inherit;white-space:pre-wrap}
 <dialog id="all" aria-label="Every answer"><div class="row" style="flex-wrap:nowrap"><input id="find" placeholder="Search answers" aria-label="Search answers"><button id="close">Close</button></div><div id="list"></div></dialog>
 <dialog id="set" aria-labelledby="seth"><h2 id="seth">Settings</h2>
   <h3>Sound</h3><label class="opt"><input type="checkbox" id="o-snd">Sound effects</label><label class="opt">Volume<input type="range" id="o-vol" min="0" max="1" step="0.05"></label>
-  <h3>Eras in Endless and Practice</h3><label class="opt"><input type="checkbox" id="o-1990s">1990s</label><label class="opt"><input type="checkbox" id="o-1980s">1980s</label><label class="opt"><input type="checkbox" id="o-old">Before 1980 (World Cups)</label>
-  <p class="tip">The 2000s, 2010s and 2020s are always in. A dive can use any era, and always has a prompt from each of those three.</p>
   <div class="row"><button class="go" id="setok">Done</button></div></dialog>
 <script src="matcher.js"></script>
 <script>
@@ -184,13 +189,13 @@ const Q=()=>db[g.s].by.get(g.id),name=i=>db[g.s].people[i][0];
 const KIND=q=>q.k;
 function choose(s,want={}){
   const opt=want;
-  let pool=db[s].qs.filter(q=>!seen[q.id]&&!seen[q.t+q.h]&&!(opt.used||[]).includes(s+q.t)&&!(q.team&&(opt.teams||[]).includes(q.team))&&!(opt.off||[]).includes(q.e)&&(!opt.era||q.e===opt.era)&&(!opt.kind||KIND(q)===opt.kind)&&(!opt.size||(opt.size==='wide'?q.a.length>=40:q.a.length<20)));
+  let pool=db[s].qs.filter(q=>!seen[q.id]&&!seen[q.t+q.h]&&!(opt.used||[]).includes(s+q.t)&&!(q.team&&(opt.teams||[]).includes(q.team))&&fits(q,opt.out));
   if(opt.want){const p=pool.filter(q=>q.e===opt.want);if(p.length)pool=p}
   if(opt.min){const p=pool.filter(q=>q.n||q.a.length>=opt.min);if(p.length)pool=p}
   if(opt.kinds){const c={};opt.kinds.forEach(k=>c[k]=(c[k]||0)+1);let p=pool.filter(q=>!(q.k==='Stats'&&c.Stats>1));if(p.length)pool=p;const low=Math.min(...pool.map(q=>c[q.k]||0));pool=pool.filter(q=>(c[q.k]||0)===low)}
   if(!pool.length)return null;
   const roll=(a,w)=>{let r=Math.random()*a.reduce((x,y)=>x+w(y),0);for(const v of a)if((r-=w(v))<0)return v;return a[a.length-1]};
-  const kind=opt.kind||pick([...new Set(pool.map(q=>q.k))]),by={};pool.forEach(q=>q.k===kind&&(by[q.t]??=[]).push(q));
+  const kind=pick([...new Set(pool.map(q=>q.k))]),by={};pool.forEach(q=>q.k===kind&&(by[q.t]??=[]).push(q));
   const t=roll(Object.keys(by),k=>Math.max(...by[k].map(q=>q.w))>1?2:1);
   return roll(by[t],q=>q.w**2);
 }
@@ -198,11 +203,15 @@ function plan(s){if(s!=='all')return Array(7).fill(s);const a=['nfl','nfl','nba'
 
 /* Every dive has a prompt from the 2000s, 2010s and 2020s; the other four can be any era. */
 function eras(){const a=['2020s','2010s','2000s','','','',''];for(let i=6;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
-const off=()=>['1990s','1980s','old'].filter(e=>!opt[e]);
+const ERA=[['2020s','2020s'],['2010s','2010s'],['2000s','2000s'],['1990s','1990s'],['1980s','1980s'],['old','Before 1980'],['','All-time']];
 function save(){store.set('game',g)}
 
 /* Sound. Real recordings, all in sfx.mp3, mixed live: the water loops change with depth and speed. */
-let opt=Object.assign({snd:true,vol:.8,'1990s':true,'1980s':true,old:true},store.get('set',{}));
+let opt=Object.assign({snd:true,vol:.8},store.get('set',{}));
+// Older saves switched eras off one by one in Settings
+opt.out=Object.assign({kind:[],size:[],era:['1990s','1980s','old'].filter(e=>opt[e]===false)},opt.out);
+const SIZE=[['wide','Easy, 40+ answers'],['mid','Medium, 20 to 39'],['thin','Hard, under 20']],sizeOf=q=>q.a.length>=40?'wide':q.a.length<20?'thin':'mid';
+const fits=(q,out)=>!out||!(out.kind.includes(KIND(q))||out.size.includes(sizeOf(q))||out.era.includes(q.e));
 const CLIP={"in":[0.1451,1.0687],"out":[1.3337,0.6766],"plunge":[2.1303,1.01],"splash":[3.2603,0.69],"splish":[4.0703,1.2597],"b1":[5.45,0.59],"b2":[6.16,0.31],"b3":[6.59,0.5171],"bell":[7.2271,1.74],"thud":[9.0871,0.5],"gong":[9.7071,1.42],"crowd":[11.2471,5.8],"buzz":[17.1671,2.4],"lap":[19.8071,6.0172,1],"under":[26.1843,3.88,1],"fizz":[30.4243,6.98,1],"deep":[37.7643,9.65,1]};
 const Snd=(()=>{
   let c=null,buf=null,out,wetIn,bed={},raw=null,last=0;
@@ -464,10 +473,13 @@ async function start(mode,filt={}){
 }
 function next(){
   g.s=g.plan?g.plan[g.n]:g.sp==='all'?pick(['nfl','nba','football']):g.sp;
-  const o=g.mode==='practice'?{...g.opt,off:g.opt.era?[]:off(),used:g.used.slice(-4),kinds:g.kinds.slice(-6)}:{want:g.eras?.[g.n],off:g.mode==='endless'?off():[],used:g.mode==='dive'?g.used:g.used.slice(-6),teams:g.mode==='dive'?g.teams:g.teams.slice(-6),kinds:g.mode==='dive'?g.kinds:g.kinds.slice(-6),min:g.mode==='endless'&&g.n<6?30:0};
+  // Endless and Practice share the filters: question types, difficulty and eras left out.
+  const o=g.mode==='dive'?{want:g.eras?.[g.n],used:g.used,teams:g.teams,kinds:g.kinds}:{...g.opt,used:g.used.slice(-6),teams:g.teams.slice(-6),kinds:g.kinds.slice(-6),min:g.mode==='endless'&&g.n<6&&!g.opt.out?.size.length?30:0};
   let q=choose(g.s,o);
-  if(!q&&o.used?.length&&g.mode==='practice')q=choose(g.s,{...o,used:[]});
-  if(!q&&g.sp==='all')for(const s of ['nfl','nba','football'])if(!q&&(q=choose(s,o)))g.s=s;
+  const rest=()=>{if(g.sp==='all')for(const s of ['nfl','nba','football'])if(!q&&s!==g.s&&(q=choose(s,o)))g.s=s};
+  if(!q)rest();
+  // A narrow filter runs out of fresh templates before it runs out of prompts.
+  if(!q&&g.mode!=='dive'){o.used=[];o.teams=[];q=choose(g.s,o);if(!q)rest()}
   if(!q){dry();return}
   seen[q.id]=1;seen[q.t+q.h]=1;store.set('seen',seen);
   g.id=q.id;g.used.push(g.s+q.t);g.kinds.push(q.k);if(q.team)g.teams.push(q.team);g.typed='';g.hint=0;g.res=null;g.which=null;g.end=g.mode==='practice'?0:Date.now()+25400;
@@ -556,7 +568,7 @@ function drawSum(el){
   el.innerHTML=head()+`<div class="res sum in"><h2>${g.mode==='endless'?'Out of oxygen':'Dive complete'}</h2><p class="big" id="total">${mt(g.depth)}</p><p>${hit} of ${g.haul.length} prompts answered${g.mode==='dive'?'. The deepest possible dive is 7,000\u00a0m.':'.'}</p>
   <div class="haul">${g.haul.map((t,i)=>`<span class="pop" style="--i:${Math.min(i,20)}">${t<0?'miss':art(t)}</span>`).join('')}</div><pre>${esc(text)}</pre><p class="tip" id="cp" role="status"></p><div class="row"><button class="go" id="again">Dive again</button><button id="copy">Copy result</button><button id="hm">Home</button></div></div>`;
   scrollTo(0,0);if(!calm.matches){const t0=performance.now(),D=g.depth,up=()=>{const e=$('#total');if(!e)return;const k=clamp((performance.now()-t0)/1300);e.innerHTML=mt(Math.round(D*(1-(1-k)**3)));if(k<1)requestAnimationFrame(up)};up();burst(W/2,H*.4,40,{v:460})}
-  const m=g.mode;$('#again').onclick=()=>{sport=g.sp;start(m)};$('#hm').onclick=$('#quit').onclick=home;
+  const m=g.mode;$('#again').onclick=()=>{sport=g.sp;start(m,g.opt)};$('#hm').onclick=$('#quit').onclick=home;
   $('#copy').onclick=()=>copy(text,$('#cp'));
 }
 async function copy(t,out){try{await navigator.clipboard.writeText(t);out.textContent='Copied.'}catch{out.textContent='Copying was blocked here. Select the text above to copy it.'}}
@@ -574,11 +586,22 @@ function drawHome(){
   $('#stats').innerHTML=log.length?[[d.length,'dives finished'],[mt(Math.max(0,...d.map(x=>x.depth))),'deepest dive'],[mt(d.length?Math.round(d.reduce((a,x)=>a+x.depth,0)/d.length):0),'average dive'],[mt(Math.max(0,...e.map(x=>x.depth))),'best endless run'],[all.filter(t=>t===4).length,"That's Ball! answers"]].map(([a,b])=>`<div><b>${a}</b>${b}</div>`).join(''):'<p>No dives yet. Your depths will show here.</p>';
   $('#reports').hidden=!reports.length;kinds();
 }
-function kinds(){const ks=db[sport]||sport==='all'?[...new Set((sport==='all'?Object.values(db):[db[sport]]).flatMap(d=>d.qs.map(KIND)))].sort():[];const v=$('#f-type').value;$('#f-type').innerHTML='<option value="">Any</option>'+ks.map(k=>`<option>${k}</option>`).join('');if(ks.includes(v))$('#f-type').value=v}
+const dbs=()=>(sport==='all'?['nfl','nba','football']:[sport]).map(s=>db[s]);
+/* One button for each option this sport has. All start on, and what you switch off is remembered. */
+function kinds(){
+  if(!dbs().every(Boolean)){$('#sets').innerHTML='<p>Loading</p>';$('#fits').textContent='';$('#f-go').disabled=true;return}
+  const qs=dbs().flatMap(d=>d.qs),has=new Set(qs.map(q=>q.e));
+  const rows=[['kind','Question types',[...new Set(qs.map(KIND))].sort().map(k=>[k,k])],['size','Difficulty',SIZE],['era','Eras',ERA.filter(e=>has.has(e[0]))]];
+  $('#sets').innerHTML=rows.map(([g,t,o])=>`<div class="set" role="group" aria-label="${t}"><h3>${t}<button class="text" data-all="${g}">${o.some(([v])=>opt.out[g].includes(v))?'All on':'All off'}</button></h3><div class="chips">${o.map(([v,n])=>`<button data-g="${g}" data-v="${esc(v)}" aria-pressed="${!opt.out[g].includes(v)}">${esc(n)}</button>`).join('')}</div></div>`).join('');
+  const n=qs.filter(q=>fits(q,opt.out)).length;$('#fits').textContent=n?`${fmt(n)} prompts to draw from`:'Nothing fits. Leave at least one button on in each group.';$('#f-go').disabled=!n}
+$('#sets').onclick=e=>{const b=e.target.closest('button');if(!b)return;const g=b.dataset.g||b.dataset.all,v=b.dataset.v,all=[...document.querySelectorAll(`#sets [data-g="${g}"]`)].map(x=>x.dataset.v),was=opt.out[g];
+  const now=b.dataset.all?(all.some(x=>was.includes(x))?was.filter(x=>!all.includes(x)):[...new Set([...was,...all])]):was.includes(v)?was.filter(x=>x!==v):[...was,v];
+  setOpt('out',{...opt.out,[g]:now});kinds();[...document.querySelectorAll('#sets button')].find(x=>b.dataset.all?x.dataset.all===g:x.dataset.g===g&&x.dataset.v===v)?.focus({preventScroll:true})};
+let fmode='';function panel(m){fmode=fmode===m?'':m;$('#filters').hidden=!fmode;for(const k of ['endless','practice'])$('#m-'+k).setAttribute('aria-expanded',fmode===k);if(!fmode)return;$('#f-go').textContent=`Start ${m}`;kinds();need(sport).then(kinds,()=>{$('#sets').innerHTML='<p>The questions did not load. Check your connection and tap the mode again.</p>'});$('#filters').scrollIntoView({block:'nearest',behavior:calm.matches?'auto':'smooth'})}
 $('#sports').onclick=e=>{const b=e.target.closest('[data-sp]');if(!b)return;sport=b.dataset.sp;store.set('sport',sport);drawHome();$(`[data-sp=${sport}]`).focus();need(sport).then(kinds,()=>{})};
-$('#m-dive').onclick=()=>start('dive');$('#m-endless').onclick=()=>start('endless');
-$('#m-practice').onclick=()=>{const f=$('#filters');f.hidden=!f.hidden;$('#m-practice').setAttribute('aria-expanded',!f.hidden);need(sport).then(kinds,()=>{})};
-$('#f-go').onclick=()=>start('practice',{kind:$('#f-type').value,size:$('#f-size').value,era:$('#f-era').value});
+$('#m-dive').onclick=()=>start('dive');$('#m-endless').onclick=()=>panel('endless');
+$('#m-practice').onclick=()=>panel('practice');
+$('#f-go').onclick=()=>start(fmode,{out:structuredClone(opt.out)});
 $('#copyrep').onclick=async e=>{try{await navigator.clipboard.writeText(reports.map(r=>`${r.prompt} | typed: ${r.typed} | ${r.id}`).join('\n'));e.target.textContent='Copied'}catch{e.target.textContent='Copying was blocked here'}};
 /* A dive survives a refresh: the deadline is a clock time, so the timer picks up where it should. */
 const SPK=['.....ll.....','....lll..l..','lllllll...l.','lllllll.l.l.','lllllll.l.l.','lllllll...l.','....lll..l..','.....ll.....'],OFF=['.....tt.....','....ttt.....','ttttttt.r..r','ttttttt..rr.','ttttttt..rr.','ttttttt.r..r','....ttt.....','.....tt.....'],COG=['....uu....','.uuuuuuuu.','.uu....uu.','uu..uu..uu','uu.uuuu.uu','uu..uu..uu','.uu....uu.','.uuuuuuuu.','....uu....'];Object.assign(ART,{spk:SPK,off:OFF,cog:COG});
@@ -586,9 +609,9 @@ $('#gear').innerHTML=art('cog');
 function snds(){document.querySelectorAll('[data-snd]').forEach(b=>{b.innerHTML=art(opt.snd?'spk':'off');b.setAttribute('aria-label',opt.snd?'Turn sound off':'Turn sound on')})}
 function setOpt(k,v){opt[k]=v;store.set('set',opt);if(k==='snd'||k==='vol'){if(v)Snd.wake();Snd.vol();snds()}}
 document.addEventListener('click',e=>{const s=e.target.closest('[data-snd]');if(s){setOpt('snd',!opt.snd);$('#in')?.focus({preventScroll:true})}
-  if(e.target.closest('button')&&!e.target.closest('#m-dive,#m-endless,#f-go,#next,.ans,#skip'))Snd.go('tap')});
-$('#gear').onclick=()=>{for(const k of ['snd','1990s','1980s','old'])$('#o-'+k).checked=opt[k];$('#o-vol').value=opt.vol;$('#set').showModal()};
-for(const k of ['snd','1990s','1980s','old'])$('#o-'+k).onchange=e=>{setOpt(k,e.target.checked);Snd.go('tap')};
+  if(e.target.closest('button')&&!e.target.closest('#m-dive,#f-go,#next,.ans,#skip'))Snd.go('tap')});
+$('#gear').onclick=()=>{$('#o-snd').checked=opt.snd;$('#o-vol').value=opt.vol;$('#set').showModal()};
+$('#o-snd').onchange=e=>{setOpt('snd',e.target.checked);Snd.go('tap')};
 $('#o-vol').oninput=e=>setOpt('vol',+e.target.value);$('#o-vol').onchange=()=>Snd.go('land.1');$('#setok').onclick=()=>$('#set').close();
 async function boot(){
   snds();drawHome();const old=store.get('game',null);if(old&&!old.over)shown=goal=old.depth||0;
