@@ -18,7 +18,8 @@ A season counts as complete only if every game played is there and the numbers a
 | hoopR-nba-data | NBA | CC BY 4.0, built from ESPN | Checked, too many gaps to use alone |
 | Fjelstul World Cup Database | Men's World Cup | CC BY-SA 4.0 | Checked, good, stops at 2022 |
 | transfermarkt-datasets | Club football | Reported as CC0, not confirmed | **Data not checked, licence risk** |
-| NBA box scores back to 1946 (`nba_api` or Kaggle) | NBA | Not confirmed | **Could not download** |
+| Historical NBA Data (Kaggle) | NBA before 1996-97, bios, awards | Labelled CC0, but the data is NBA.com's | Checked, good from 1954-55 |
+| NFL Fantasy Data 1970-2024 (Kaggle) | NFL season totals | Labelled Apache 2.0, but scraped from Pro Football Reference | Checked, good |
 | Wikidata | Awards, finals | CC0 (as far as I know) | Partly checked, has gaps |
 | Wikipedia | Award lists, fame scores | CC BY-SA (as far as I know) | **Refused our requests** |
 
@@ -69,10 +70,10 @@ Plan: use a full NBA source as the base and keep this one as a cross-check.
 - The 2026 World Cup is not included, so questions must say "up to 2022" until it is added.
 - **Commercial use:** allowed with credit, but share-alike: a database built from this one must carry the same licence. A newer version at worldcups.ai is non-commercial only, so do not use that one.
 
-## NBA back to 1946: not downloaded
+## NBA back to 1954-55
 
-- **stats.nba.com** (what `nba_api` calls) did not answer from this cloud server. One attempt, timed out after 25 seconds.
-- **Kaggle** answered every request with "too many requests", even after waiting as long as it asked. Signing in with a free API key may fix this.
+Now covered by a Kaggle copy of NBA.com's box scores. See "Added for the 10,000+ question bank" below.
+
 - **Terms:** a search summary of the NBA.com terms says they bar reusing material for commercial purposes. The terms have an "NBA Statistics" section that could not be read. Read it before launch: https://www.nba.com/termsofuse
 
 ## Football: transfermarkt-datasets (data not checked)
@@ -93,9 +94,7 @@ Only the number of players was checked for the finals, not the names. Wikidata c
 
 ## What is blocked until the remaining sources are checked
 
-- NBA before 2021-22, and NBA career totals
 - All club football, including Champions League finals
-- All awards and finals questions
 - Fame scores, which need Wikipedia pageviews. Without them there is no rarity scoring.
 
 ## Added on 28 December 2026
@@ -110,7 +109,7 @@ missing or had a wrong total and are rebuilt from play-by-play. Two of those sta
 (archive games 21000930 and 21300215). 33 Chicago box score rows from 2025-26 had no player; the play-by-play
 names the player or shows they did not play. NBA Cup finals are left out of regular season prompts.
 
-**Still missing:** NBA player games before 1996-97, NFL player games before 1999, and club football.
+**Still missing:** NFL player games before 1999, and club football.
 
 ## Sound effects
 
@@ -138,3 +137,24 @@ World Cup managers stop at 2022 because the 2026 files do not name them. Those p
 2026 matches with no bookings listed are read as having no cards: the file never holds an empty list.
 
 NFL touchdowns are checked against every final score since 2001 (13,994 team scores). One was missing from the weekly file: Otis Amey's punt return in Week 1, 2005. It is added in `build_bank.py` from the nflverse play-by-play.
+
+## Added for the 10,000+ question bank
+
+| Source | Used for | Licence | Notes |
+|---|---|---|---|
+| [Historical NBA data and player box scores](https://www.kaggle.com/datasets/eoinamoore/historical-nba-data-and-player-box-scores), Kaggle | NBA games 1954-55 to 1995-96, bios, positions, heights, awards, drafts 1990 to 2002 | Labelled CC0, collected from NBA.com | NBA.com's own terms still apply. Check before the game makes money. |
+| [NFL fantasy data 1970-2024](https://www.kaggle.com/datasets/heefjones/nfl-fantasy-data-1970-2024), Kaggle | NFL season totals 1970 to 1998 | Labelled Apache 2.0, scraped from Pro Football Reference | Same check needed. One player-season was split wrongly between teams (Eric Dickerson, 1987) and is fixed in `build_bank.py`. |
+| nflverse rosters since 1990 and snap counts since 2013 | Who was with an NFL team | CC BY 4.0 | Before 2013 a roster does not prove a player got on the field, so the prompt says being on the roster is enough. |
+
+**How far back NBA prompts go, and why:**
+
+| Kind of prompt | From | Reason |
+|---|---|---|
+| Played for, teammates, 50-point games, Finals, awards | 1954-55 | Every game is there. No gap in the points could hide a 50-point game. |
+| Threes | 1979-80 | First season with the three-point line. |
+| 40-point games, rebounds, assists, steals, blocks | 1985-86 | In 32 older games the points missing from the box score could hide a 40-point game. |
+
+- Player points differ from the final score in 724 of 66,756 older team-games, by more than 5 in 427. Small slips in old rebound and assist counts are possible. One was found and fixed: Hakeem Olajuwon's 10th assist on 29 March 1990.
+- `pipeline/old_nba.py` joins NBA.com players to ESPN players by matching their stat lines (2,826 players) or their names (128). It adds 2,060 older players.
+- Awards were counted for every season. There was no All-Star Game in 1999.
+- Teams go by their current name. The tip under a prompt says which former names count too.

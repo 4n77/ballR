@@ -25,10 +25,8 @@ button.text{box-shadow:none;background:none;padding:8px 4px;text-decoration:unde
 #sea{position:fixed;inset:0;width:100%;height:100%;z-index:-1;display:block}
 /* Faint screen lines over everything */
 body::after{content:"";position:fixed;inset:0;z-index:9;pointer-events:none;background:repeating-linear-gradient(#0000 0 3px,#00081433 3px 4px)}
-.prompt h2 span{animation:word .22s steps(3) both;animation-delay:calc(var(--i)*28ms + .12s)}@keyframes word{from{opacity:0;transform:translateY(10px)}}
-.prompt h2 span{display:inline-block}
 main{max-width:760px;margin:auto;padding:0 16px;min-height:100%}
-.mu{font:400 .6em var(--body)}
+.mu{font-size:.62em;margin-left:.08em}
 svg.px{shape-rendering:crispEdges;display:block;height:auto}
 /* Home */
 #home{padding-block:18px 40px;display:grid;gap:22px}
@@ -81,7 +79,8 @@ form.ans input{font-size:24px;border-color:#4d8fa0}
 .say{min-height:26px;margin-top:8px;color:var(--red);font-size:19px}
 .shake{animation:sh .35s}@keyframes sh{20%,60%{transform:translateX(-7px)}40%,80%{transform:translateX(7px)}}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-#spot{flex:1;height:116px}
+#spot{flex:1 1 110px;height:104px}
+@media(max-width:640px){.ask .prompt .tip{display:none}}
 .ico{width:46px;min-height:46px;padding:0;display:inline-grid;place-items:center}.ico svg{width:26px;height:26px}
 .hero .tools{position:absolute;right:0;top:0;display:flex;gap:6px}
 #set{height:auto;max-height:calc(100dvh - 20px);overflow:auto}#set h2{font-size:38px}#set h3{font-size:24px;color:var(--lime);margin:8px 0 0;font-family:var(--head);font-weight:400}
@@ -142,8 +141,8 @@ pre{margin:0;padding:12px;background:#081427;font:inherit;white-space:pre-wrap}
   <div class="card how"><h2>How to play</h2><p>A dive is 7 prompts, 25 seconds each. Type any correct answer. Wrong guesses only cost time. Endless gives you 3 oxygen tanks, and a miss or skip uses one.</p><div class="ladder" id="ladder"></div></div>
   <div class="card log"><h2>Dive log</h2><div class="stats" id="stats"></div><p id="reports" style="margin-top:14px" hidden><button id="copyrep">Copy my reported answers</button></p></div>
   <footer>
-    <p>Preview build. NFL: games since 1999, player stats since 2001, drafts since 1980. NBA: every game since 1996-97, drafts since 2003. Football: men's World Cups from 1930 to 2026, managers to 2022. NFL and NBA games are in up to 27 December 2026. Rarity is estimated, not from real players' picks yet.</p>
-    <p>Data: <a href="https://github.com/nflverse/nflverse-data">nflverse</a> and <a href="https://github.com/sportsdataverse/hoopR-nba-data">SportsDataverse</a>, both <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, reshaped into questions. World Cup data © 2023 Joshua C. Fjelstul, Ph.D., <a href="https://www.github.com/jfjelstul/worldcup">Fjelstul World Cup Database</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/legalcode">CC BY-SA 4.0</a>, filtered and reshaped; the football question file carries the same licence. 2026 World Cup: <a href="https://github.com/openfootball/worldcup.json">openfootball</a>, CC0. Older NBA gaps filled from <a href="https://github.com/shufinskiy/nba_data">nba_data</a>. Birthplaces from <a href="https://www.wikidata.org">Wikidata</a>, CC0.</p>
+    <p>Preview build. NFL: rosters since 1990, season totals since 1970, games since 1999, player games since 2001, drafts since 1980. NBA: every game since 1954-55, drafts since 1990. Football: men's World Cups from 1930 to 2026, managers to 2022. NFL and NBA games are in up to 27 December 2026. Rarity is estimated, not from real players' picks yet.</p>
+    <p>Data: <a href="https://github.com/nflverse/nflverse-data">nflverse</a> and <a href="https://github.com/sportsdataverse/hoopR-nba-data">SportsDataverse</a>, both <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, reshaped into questions. World Cup data © 2023 Joshua C. Fjelstul, Ph.D., <a href="https://www.github.com/jfjelstul/worldcup">Fjelstul World Cup Database</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/legalcode">CC BY-SA 4.0</a>, filtered and reshaped; the football question file carries the same licence. 2026 World Cup: <a href="https://github.com/openfootball/worldcup.json">openfootball</a>, CC0. Older NBA gaps filled from <a href="https://github.com/shufinskiy/nba_data">nba_data</a>. Older NBA games, bios and awards from <a href="https://www.kaggle.com/datasets/eoinamoore/historical-nba-data-and-player-box-scores">Historical NBA Data</a>, CC0. Older NFL season totals from <a href="https://www.kaggle.com/datasets/heefjones/nfl-fantasy-data-1970-2024">NFL Fantasy Data</a>, Apache 2.0, reshaped into questions. Birthplaces from <a href="https://www.wikidata.org">Wikidata</a>, CC0.</p>
     <p>Sound effects are CC0 recordings from <a href="https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds">CC0 Public Domain Sounds</a> and <a href="https://github.com/Robj1925/free-sfx-library">free-sfx-library</a>, mixed for this game.</p>
     <div class="bed" aria-hidden="true"><svg viewBox="0 0 700 118" preserveAspectRatio="xMidYMax slice"><path d="M0 88Q120 66 260 84T520 80T700 90V118H0Z" fill="#10263f"/><g fill="none" stroke="#c9d6a0" stroke-width="7"><path d="M96 92V56M66 56H128M66 58V8M128 58V14"/></g><path d="M66 30h6v12h-6zM122 38h6v9h-6z" fill="#4f8a63"/><g transform="rotate(9 360 60)"><path d="M322 16h76v46h-76z" fill="#8fa9b5"/><path d="M344 32h32v22h-32z" fill="none" stroke="#c7532f" stroke-width="4"/><path d="M340 64h40" stroke="#e8743c" stroke-width="6"/><path d="M344 67l6 22h20l6-22M352 67l12 22M368 67l-12 22" stroke="#dfe9e6" stroke-width="2" fill="none"/><path d="M357 88h7v24h-7z" fill="#6d8794"/></g><path d="M560 90l6-42 26 4 4 16 40 12q10 4 6 14z" fill="#7b4a2f"/><path d="M566 48l26 4-1 9-26-4z" fill="#b98055"/><path d="M598 68l10-5M607 72l10-5M616 75l9-5" stroke="#f0e5cf" stroke-width="3"/><path d="M0 98Q180 82 330 98T700 96V118H0Z" fill="#1b3a55"/></svg></div>
   </footer>
@@ -180,22 +179,27 @@ const art=k=>{const g=ART[k];let o='';g.forEach((r,y)=>{for(let x=0;x<r.length;)
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('tb-'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('tb-'+k,JSON.stringify(v))}catch{}}};
 let seen=store.get('seen',{}),log=store.get('log',[]),reports=store.get('reports',[]),sport=store.get('sport','nfl'),g=null,tick=0;
 const db={},busy={};
-const load=s=>busy[s]??=(async()=>{const [people,qs]=await Promise.all(['people','questions'].map(n=>fetch(`data/${s}-${n}.json`).then(r=>{if(!r.ok)throw Error(r.status);return r.json()})));db[s]={people,qs,ix:Matcher.index(s,people),by:new Map(qs.map(q=>[q.id,q]))}})().catch(e=>{delete busy[s];throw e});
+const file=n=>fetch(`data/${n}.json`).then(r=>{if(!r.ok)throw Error(r.status);return r.json()});
+const load=s=>busy[s]??=(async()=>{const [people,d]=await Promise.all([file(s+'-people'),file(s+'-index')]),qs=Matcher.read(d);db[s]={people,qs,words:d.words,files:{},ix:Matcher.index(s,people,d.groups),by:new Map(qs.map(q=>[q.id,q]))}})().catch(e=>{delete busy[s];throw e});
 const need=s=>Promise.all((s==='all'?['nfl','nba','football']:[s]).map(load));
+/* Answers sit in smaller files, fetched when a prompt is dealt. */
+async function fill(s,q){if(q.a)return;const d=db[s];d.files[q.f]??=file(`${s}-a${q.f}`).catch(e=>{delete d.files[q.f];throw e});q.a=Matcher.answers(d.words,(await d.files[q.f])[q.id])}
 const Q=()=>db[g.s].by.get(g.id),name=i=>db[g.s].people[i][0];
 
 /* Picking: choose what the prompt is about first, then a template, then a prompt, so no kind can take over.
-   A dive uses a new kind each time while it can, and never has more than two stat prompts. */
+   A dive uses a new kind each time while it can, and never has more than two prompts from Big games and Leaders. */
 const KIND=q=>q.k;
+/* How often each kind comes up. The crowd pleasers come up more, the narrow ones less. */
+const LIKED={Teammates:3,'Played for':3,'Big games':3,Leaders:2,'Finals and titles':2,'World Cup goals':2,'Name the college':.4,Names:.5,'Colleges and birthplaces':.6,Draft:.8};
 function choose(s,want={}){
   const opt=want;
   let pool=db[s].qs.filter(q=>!seen[q.id]&&!seen[q.t+q.h]&&!(opt.used||[]).includes(s+q.t)&&!(q.team&&(opt.teams||[]).includes(q.team))&&fits(q,opt.out));
   if(opt.want){const p=pool.filter(q=>q.e===opt.want);if(p.length)pool=p}
-  if(opt.min){const p=pool.filter(q=>q.n||q.a.length>=opt.min);if(p.length)pool=p}
-  if(opt.kinds){const c={};opt.kinds.forEach(k=>c[k]=(c[k]||0)+1);let p=pool.filter(q=>!(q.k==='Stats'&&c.Stats>1));if(p.length)pool=p;const low=Math.min(...pool.map(q=>c[q.k]||0));pool=pool.filter(q=>(c[q.k]||0)===low)}
+  if(opt.min){const p=pool.filter(q=>q.n||q.size>=opt.min);if(p.length)pool=p}
+  if(opt.kinds){const c={},num=k=>k==='Big games'||k==='Leaders';let nums=0;opt.kinds.forEach(k=>{c[k]=(c[k]||0)+1;nums+=num(k)});let p=pool.filter(q=>!(num(q.k)&&nums>1));if(p.length)pool=p;const low=Math.min(...pool.map(q=>c[q.k]||0));pool=pool.filter(q=>(c[q.k]||0)===low)}
   if(!pool.length)return null;
   const roll=(a,w)=>{let r=Math.random()*a.reduce((x,y)=>x+w(y),0);for(const v of a)if((r-=w(v))<0)return v;return a[a.length-1]};
-  const kind=pick([...new Set(pool.map(q=>q.k))]),by={};pool.forEach(q=>q.k===kind&&(by[q.t]??=[]).push(q));
+  const kind=roll([...new Set(pool.map(q=>q.k))],k=>LIKED[k]||1),by={};pool.forEach(q=>q.k===kind&&(by[q.t]??=[]).push(q));
   const t=roll(Object.keys(by),k=>Math.max(...by[k].map(q=>q.w))>1?2:1);
   return roll(by[t],q=>q.w**2);
 }
@@ -203,14 +207,15 @@ function plan(s){if(s!=='all')return Array(7).fill(s);const a=['nfl','nfl','nba'
 
 /* Every dive has a prompt from the 2000s, 2010s and 2020s; the other four can be any era. */
 function eras(){const a=['2020s','2010s','2000s','','','',''];for(let i=6;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
-const ERA=[['2020s','2020s'],['2010s','2010s'],['2000s','2000s'],['1990s','1990s'],['1980s','1980s'],['old','Before 1980'],['','All-time']];
+const ERA=[['2020s','2020s'],['2010s','2010s'],['2000s','2000s'],['1990s','1990s'],['','All-time']];
 function save(){store.set('game',g)}
 
 /* Sound. Real recordings, all in sfx.mp3, mixed live: the water loops change with depth and speed. */
 let opt=Object.assign({snd:true,vol:.8},store.get('set',{}));
 // Older saves switched eras off one by one in Settings
-opt.out=Object.assign({kind:[],size:[],era:['1990s','1980s','old'].filter(e=>opt[e]===false)},opt.out);
-const SIZE=[['wide','Easy, 40+ answers'],['mid','Medium, 20 to 39'],['thin','Hard, under 20']],sizeOf=q=>q.a.length>=40?'wide':q.a.length<20?'thin':'mid';
+opt.out=Object.assign({kind:[],size:[],era:['1990s'].filter(e=>opt[e]===false)},opt.out);
+opt.out.era=opt.out.era.filter(e=>!['1980s','old'].includes(e));
+const SIZE=[['wide','Easy, 40+ answers'],['mid','Medium, 20 to 39'],['thin','Hard, under 20']],sizeOf=q=>q.size>=40?'wide':q.size<20?'thin':'mid';
 const fits=(q,out)=>!out||!(out.kind.includes(KIND(q))||out.size.includes(sizeOf(q))||out.era.includes(q.e));
 const CLIP={"in":[0.1451,1.0687],"out":[1.3337,0.6766],"plunge":[2.1303,1.01],"splash":[3.2603,0.69],"splish":[4.0703,1.2597],"b1":[5.45,0.59],"b2":[6.16,0.31],"b3":[6.59,0.5171],"bell":[7.2271,1.74],"thud":[9.0871,0.5],"gong":[9.7071,1.42],"crowd":[11.2471,5.8],"buzz":[17.1671,2.4],"lap":[19.8071,6.0172,1],"under":[26.1843,3.88,1],"fizz":[30.4243,6.98,1],"deep":[37.7643,9.65,1]};
 const Snd=(()=>{
@@ -427,7 +432,7 @@ function frame(now){
   // The krill swims to whichever spot the page gives it
   const spot=document.querySelector('section:not([hidden]) [data-spot]');let tx=W*.72,ty=H*.8,ta=0,big=W<520?4:6;
   if(job){tx=W*.5+Math.sin(T*3)*18;ty=H*.52;ta=job.done?0:1.35;big*=1.35}else if(spot){[tx,ty]=mid(spot);ty+=Math.sin(T*1.6)*7;tx+=Math.sin(T*.8)*9}else ty=H+130;
-  const kx=krill.x,pull=1-Math.exp(-dt*(job?5:3.4));krill.x+=(tx-krill.x)*pull;krill.y+=(ty-krill.y)*pull;const drift=clamp((krill.x-kx)/dt/500,-1,1);
+  tx=Math.min(tx,W-(W<520?52:80));const kx=krill.x,pull=1-Math.exp(-dt*(job?5:3.4));krill.x+=(tx-krill.x)*pull;krill.y+=(ty-krill.y)*pull;const drift=clamp((krill.x-kx)/dt/500,-1,1);
   krill.a+=((ta||drift*.3)-krill.a)*(1-Math.exp(-dt*7));krill.s=(krill.s||big)+(big-(krill.s||big))*pull;krill.beat+=dt*(job&&!job.done?4.2:panic?2.8:1.2);hurt=Math.max(0,hurt-dt);
   const hx=krill.x+(hurt?Math.sin(T*60)*7*hurt:0);
   if(shown>2200)halo('216,251,255',hx,krill.y,(W<520?300:440)*(1+rush*.35),clamp((shown-2200)/2500)*.42+rush*.1);
@@ -471,19 +476,31 @@ async function start(mode,filt={}){
   if(!calm.matches){$('#home').classList.add('gone');burst(W/2,H*.7,34,{v:420});await new Promise(r=>setTimeout(r,300));$('#home').classList.remove('gone')}
   g={mode,sp:sport,opt:filt,plan:mode==='dive'?plan(sport):null,eras:mode==='dive'?eras():null,n:0,depth:0,o2:3,used:[],kinds:[],teams:[],names:[],haul:[]};next();
 }
-function next(){
-  g.s=g.plan?g.plan[g.n]:g.sp==='all'?pick(['nfl','nba','football']):g.sp;
+// Picks the prompt for place n of this game. The one after is picked early, so its answers are ready in time.
+function deal(n){
+  let s=g.plan?g.plan[n]:g.sp==='all'?pick(['nfl','nba','football']):g.sp;
   // Endless and Practice share the filters: question types, difficulty and eras left out.
-  const o=g.mode==='dive'?{want:g.eras?.[g.n],used:g.used,teams:g.teams,kinds:g.kinds}:{...g.opt,used:g.used.slice(-6),teams:g.teams.slice(-6),kinds:g.kinds.slice(-6),min:g.mode==='endless'&&g.n<6&&!g.opt.out?.size.length?30:0};
-  let q=choose(g.s,o);
-  const rest=()=>{if(g.sp==='all')for(const s of ['nfl','nba','football'])if(!q&&s!==g.s&&(q=choose(s,o)))g.s=s};
+  const o=g.mode==='dive'?{want:g.eras?.[n],used:g.used,teams:g.teams,kinds:g.kinds}:{...g.opt,used:g.used.slice(-6),teams:g.teams.slice(-6),kinds:g.kinds.slice(-6),min:g.mode==='endless'&&n<6&&!g.opt.out?.size.length?30:0};
+  let q=choose(s,o);
+  const rest=()=>{if(g.sp==='all')for(const x of ['nfl','nba','football'])if(!q&&x!==s&&(q=choose(x,o)))s=x};
   if(!q)rest();
   // A narrow filter runs out of fresh templates before it runs out of prompts.
-  if(!q&&g.mode!=='dive'){o.used=[];o.teams=[];q=choose(g.s,o);if(!q)rest()}
-  if(!q){dry();return}
-  seen[q.id]=1;seen[q.t+q.h]=1;store.set('seen',seen);
+  if(!q&&g.mode!=='dive'){o.used=[];o.teams=[];q=choose(s,o);if(!q)rest()}
+  return q&&{s,q};
+}
+let ahead=null;
+let dealing=false;
+async function next(){
+  if(dealing)return;const me=g,d=ahead?.g===g&&ahead.n===g.n?ahead.d:deal(g.n);ahead=null;
+  if(!d){dry();return}
+  const {s,q}=d;
+  try{dealing=true;const slow=setTimeout(()=>{const b=$('#next');if(b)b.textContent='Loading'},250);try{await fill(s,q)}finally{clearTimeout(slow);dealing=false}}
+  catch{if(g!==me)return;const b=$('#next');if(b){b.textContent='Try again';b.insertAdjacentHTML('afterend','<p class="tip">The next prompt did not load. Check your connection.</p>')}else{home();$('#homesay').textContent='The prompts did not load. Check your connection and try again.'}return}
+  if(g!==me)return;
+  g.s=s;seen[q.id]=1;seen[q.t+q.h]=1;store.set('seen',seen);
   g.id=q.id;g.used.push(g.s+q.t);g.kinds.push(q.k);if(q.team)g.teams.push(q.team);g.typed='';g.hint=0;g.res=null;g.which=null;g.end=g.mode==='practice'?0:Date.now()+25400;
   save();draw();
+  if(g.mode!=='dive'||g.n<6){const n=g.n+1,d=deal(n);if(d){ahead={g,n,d};fill(d.s,d.q).catch(()=>{})}}
 }
 function dry(){
   clearInterval(tick);const had=g.n&&g.mode!=='practice';
@@ -501,7 +518,7 @@ function draw(){
   if(g.over){drawSum(el);return}
   const q=Q();
   if(g.res){drawRes(el,q);return}
-  el.innerHTML=head()+`<div id="pane"><div class="prompt in"><div class="meta"><span>${SPORT[g.s]}</span><span>${g.mode==='dive'?`Prompt ${g.n+1} of 7`:`${g.mode==='practice'?'Practice, prompt':'Prompt'} ${g.n+1}`}</span></div><h2 aria-label="${esc(q.q)}">${q.q.split(' ').map((w,i)=>`<span style="--i:${i}">${esc(w)}</span>`).join(' ')}</h2>${yrs(q)}<p class="tip">${esc(q.tip)}</p>${g.end?'<div class="time" id="time" role="timer" aria-label="Time left"><i></i></div>':''}
+  el.classList.remove('ask');el.innerHTML=head()+`<div id="pane"><div class="prompt in"><div class="meta"><span>${SPORT[g.s]}</span><span>${g.mode==='dive'?`Prompt ${g.n+1} of 7`:`${g.mode==='practice'?'Practice, prompt':'Prompt'} ${g.n+1}`}</span></div><h2>${esc(q.q)}</h2>${yrs(q)}<p class="tip">${esc(q.tip)}</p>${g.end?'<div class="time" id="time" role="timer" aria-label="Time left"><i></i></div>':''}
   <form class="ans" id="ans"><input id="in" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="60" placeholder="Type a ${q.n||'name'}" aria-label="Your answer"><button class="go">Dive</button></form><p class="say" id="say" role="status"></p><div class="row" id="which"></div></div>
   <div class="row" style="margin-top:10px;align-items:flex-start">${g.mode==='practice'?'<button id="hint">Hint</button><button id="reveal">Reveal all answers</button>':''}<button id="skip">Skip</button><div id="spot" data-spot></div></div></div>`;
   const inp=$('#in');inp.value=g.typed||'';inp.focus({preventScroll:true});scrollTo(0,0);
@@ -511,10 +528,21 @@ function draw(){
   if(g.mode==='practice'){$('#hint').onclick=hint;$('#reveal').onclick=()=>{done(null,'Revealed');list(Q(),g.s)}}
   if(g.end){let beat=6;const bar=$('#time'),f=()=>{const l=g.end-Date.now();if(l>0&&l<beat*1000-1000){beat=Math.floor(l/1000)+1;Snd.go('beat',5-beat)}bar.firstChild.style.width=Math.max(0,Math.min(100,l/250))+'%';bar.classList.toggle('low',l<7000);panic=l<7000?1:0;if(l<=-1000){clearInterval(tick);done(null,'Out of time')}};f();tick=setInterval(f,50)}
 }
+let meant=null;
 function guess(text){
   if(!text.trim()||g.res)return;if(g.end&&Date.now()>g.end+1000){done(null,'Out of time');return}
-  const q=Q(),taken=q.n?[]:q.a.filter(a=>g.names.includes(g.s+name(a[0]))).map(a=>a[0]),r=Matcher.match(db[g.s].ix,q.a.map(a=>a[0]),text);
-  $('#which').innerHTML='';
+  const q=Q(),taken=q.n?[]:q.a.filter(a=>g.names.includes(g.s+name(a[0]))).map(a=>a[0]),r=Matcher.match(db[g.s].ix,q.a.map(a=>a[0]),text,q.n);
+  $('#which').innerHTML='';$('#game').classList.remove('ask');const again=meant&&meant.typed===text&&meant.id===q.id?meant.name:null;meant=null;
+  if(r.mean){
+    // Close to a real name but not spelled right. Ask first: it may still be a wrong answer.
+    if(again){$('#in').value=again;guess(again);return}
+    say(r.mean.length===1?'Did you mean this?':'Did you mean one of these?');if(r.mean.length===1)meant={typed:text,id:q.id,name:r.mean[0]};$('#game').classList.add('ask');
+    $('#which').innerHTML=r.mean.map((n,i)=>`<button data-m="${i}">${esc(n)}</button>`).join('');$('#in').focus({preventScroll:true});
+    $('#which').onclick=e=>{const b=e.target.closest('[data-m]');if(!b)return;const n=r.mean[b.dataset.m];$('#in').value=g.typed=n;guess(n)};
+    // Keep the button above the phone keyboard.
+    const v=window.visualViewport,low=$('#which').getBoundingClientRect().bottom+12-(v?v.offsetTop+v.height:innerHeight);if(low>0)scrollBy(0,low);
+    return;
+  }
   if(r.ok!==undefined){if(taken.includes(r.ok))say('You already used that answer this dive.');else done(r.ok);return}
   if(r.which){
     const left=r.which.filter(i=>!taken.includes(i));
@@ -550,7 +578,7 @@ function drawRes(el,q){
   el.innerHTML=head()+`<div><div class="res in ${r.tier===4?'gold':''}">
   <div class="hd"><div><p class="big m">${a?'+'+mt(t[1]):mt(0)}</p><h2>${a?t[0]:esc(r.why)}</h2></div><div class="bob">${a?art(r.tier):art('k')}</div></div>
   ${a?`<p><strong>${esc(name(r.i))}</strong><br>${esc(a[2])}</p>`:''}<p class="tip">${esc(q.q)}${q.y?`. ${esc(q.y)}.`:''}</p>
-  <div class="row"><button class="go" id="next">${g.last?'See your dive':'Next prompt'}</button><button id="every">See all ${q.a.length} answers</button></div>
+  <div class="row"><button class="go" id="next">${g.last?'See your dive':'Next prompt'}</button><button id="every">See all ${fmt(q.a.length)} answers</button></div>
   <div class="eg">${r.eg.map((i,k)=>i==null?'':`<div class="slip" style="--i:${k}">${art(k)}<span>${esc(name(i))}<small>${TIERS[k][0]}, ${esc(q.a.find(x=>x[0]===i)[2])}</small></span></div>`).join('')}</div></div><div id="spot" data-spot></div></div>`;
   scrollTo(0,0);$('#next').onclick=()=>{if(g.last)finish();else{Snd.go('swish');next()}};$('#every').onclick=()=>list(q,g.s);$('#quit').onclick=quit;$('#next').focus({preventScroll:true});
 }
@@ -615,7 +643,7 @@ $('#o-snd').onchange=e=>{setOpt('snd',e.target.checked);Snd.go('tap')};
 $('#o-vol').oninput=e=>setOpt('vol',+e.target.value);$('#o-vol').onchange=()=>Snd.go('land.1');$('#setok').onclick=()=>$('#set').close();
 async function boot(){
   snds();drawHome();const old=store.get('game',null);if(old&&!old.over)shown=goal=old.depth||0;
-  if(old&&!old.over){try{await need(old.sp);g=old;if(!Q())throw 0;draw()}catch{home()}}
+  if(old&&!old.over){try{await need(old.sp);g=old;if(!Q())throw 0;await fill(g.s,Q());draw()}catch{home()}}
   else need(sport).then(kinds,()=>{});
 }
 window.claude?.hot?.snapshot?.(()=>({}));boot();

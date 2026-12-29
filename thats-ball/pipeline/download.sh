@@ -2,7 +2,7 @@
 # Downloads the phase 1 sources into $1 (default: thats-ball/.data, which is git ignored).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-out=${1:-$here/../.data}; mkdir -p "$out/nfl" "$out/nba"; out=$(cd "$out" && pwd)
+out=${1:-$here/../.data}; mkdir -p "$out/nfl" "$out/nba" "$out/nba_kaggle" "$out/nfl_kaggle"; out=$(cd "$out" && pwd)
 last_nfl=${LAST_NFL:-2026}; last_nba=${LAST_NBA:-2027}
 
 # NFL: nflverse-data release files (CC BY 4.0)
@@ -31,6 +31,14 @@ curl -sSfG https://query.wikidata.org/sparql --data-urlencode "query@$here/birth
 mkdir -p "$out/nba_pbp"; for y in $(seq 1996 2020); do for k in nbastats nbastats_po shotdetail shotdetail_po; do echo "${k}_$y"; done; done |
   xargs -P 8 -I{} sh -c 'curl -sfL --retry 3 -o "$1/nba_pbp/$2.tar.xz" "https://raw.githubusercontent.com/shufinskiy/nba_data/main/datasets/$2.tar.xz" || echo "FAILED $2"' _ "$out" {}
 python3 -W ignore -I "$here/fill_nba.py" "$out"
+
+# Kaggle: older NBA box scores, bios and awards (NBA.com data), and NFL season totals since 1970. No sign-in needed.
+kaggle=https://www.kaggle.com/api/v1/datasets/download
+get() { curl -sfL --retry 5 --retry-delay 20 -o "$3.part" "$kaggle/$1/$2" || { echo "FAILED $2"; return; }
+  if unzip -tq "$3.part" >/dev/null 2>&1; then unzip -p "$3.part" > "$3"; rm "$3.part"; else mv "$3.part" "$3"; fi; }
+for f in PlayerStatistics TeamStatistics Players PlayerAwards; do get eoinamoore/historical-nba-data-and-player-box-scores "$f.csv" "$out/nba_kaggle/$f.csv"; done
+get heefjones/nfl-fantasy-data-1970-2024 fantasy_data.csv "$out/nfl_kaggle/fantasy_data.csv"
+python3 -W ignore -I "$here/old_nba.py" "$out"
 
 # Football: World Cups, 1930 to 2022 (CC BY-SA 4.0) and 2026 (openfootball, CC0)
 [ -d "$out/worldcup" ] || git clone -q --depth 1 https://github.com/jfjelstul/worldcup "$out/worldcup"
