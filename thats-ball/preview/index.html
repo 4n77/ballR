@@ -61,9 +61,12 @@ footer{font-size:17px;color:var(--soft)}footer p+p{margin-top:8px}footer a{color
 .bed{position:relative;height:118px;margin-top:10px}.bed svg{position:absolute;bottom:0;left:0;width:100%;height:100%}
 /* Game */
 #game{display:grid;grid-template-columns:30px minmax(0,1fr);gap:12px;padding-block:8px 20px;align-content:start}
-.meter{opacity:.9;grid-row:1/9;position:sticky;top:8px;height:min(620px,calc(100dvh - 24px));border-left:4px solid #ffffff55;margin-left:8px}
-.meter i{position:absolute;left:-10px;width:16px;height:4px;background:var(--lime);transition:top 1.6s cubic-bezier(.3,.1,.2,1)}
-.meter span{position:absolute;left:5px;font-size:17px;line-height:1;transform:translateY(-50%);opacity:.8}
+.meter{grid-row:1/9;position:sticky;top:8px;height:min(620px,calc(var(--vh,100dvh) - 24px));margin-left:8px}
+.meter:before,.meter u{content:'';position:absolute;top:0;left:0;width:4px;height:100%;background:#ffffff55}.meter u{height:0;background:var(--lime);opacity:.75}
+.meter i{position:absolute;left:-7px;width:16px;height:6px;margin-top:-3px;background:var(--lime);box-shadow:0 0 0 2px #050d1c}
+.scale{position:absolute;inset:0;clip-path:inset(-9px -20px)}.scale div{height:100%}
+.meter span{position:absolute;left:12px;font-size:17px;line-height:1;transform:translateY(-50%);text-shadow:2px 0 #050d1c,-2px 0 #050d1c,0 2px #050d1c,0 -2px #050d1c}
+.meter b{position:absolute;left:0;width:8px;height:2px;margin-top:-1px;background:#ffffff88}
 .top{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .top button{min-height:44px;background:#050d1ccc}
 .depth{white-space:nowrap;font:400 clamp(30px,9.4vw,44px)/1 var(--head);color:var(--lime);text-shadow:0 2px 0 #050d1c}
@@ -459,12 +462,14 @@ function dive(m,tier){
 function bump(e,k=1.3){e.animate([{transform:`scale(${k})`},{transform:'scale(.95)',offset:.6},{transform:'scale(1)'}],{duration:320,easing:'ease-out'})}
 function step(now){
   const t=now-job.t0;if(t<0)return;const k=ease(clamp(t/job.dur)),got=job.m*k;shown=job.from+got;
-  if(job.m){$('#fxn').innerHTML='+'+mt(Math.round(got));const d=$('#dep'),p=$('.meter i');if(d)d.innerHTML=mt(Math.round(shown));if(p)p.style.top=Math.min(100,shown/70)+'%'}
+  if(job.m){$('#fxn').innerHTML='+'+mt(Math.round(got));const d=$('#dep');if(d)d.innerHTML=mt(Math.round(shown));gauge(shown)}
   let at=-1;if(job.m)TIERS.forEach((x,i)=>{if(i<=job.tier&&got>=x[1]-1)at=i});else if(k===1)at=job.tier;
   if(at>job.at){job.at=at;if(at<job.tier){Snd.go('pass',at);shake=.7+.1*at;rubble(shown)}$('#fxt').textContent=TIERS[at][0];bump($('#fxt'),1.5);burst(krill.x,krill.y,7,{v:260})}
   if(k===1&&!job.done){job.done=now;Snd.go('land.'+job.tier);flash=job.tier===4?1:.35;if(job.tier===4)$('#fx').className='g';bump($('#fxn'),1.25);burst(W/2,H*.52,18+job.tier*14,{v:420,r:15,c:job.tier===4?'#ffcf3f':'#d8fbff'})}
   if(job.done&&now-job.done>job.hold)job.end();
 }
+// The gauge fits the part of the screen the phone keyboard leaves free.
+if(window.visualViewport){const fit=()=>{const v=visualViewport;if(v.scale<1.05)document.documentElement.style.setProperty('--vh',Math.round(v.height)+'px')};visualViewport.addEventListener('resize',fit);fit()}
 $('#fx').onclick=()=>job?.end();
 function sea(){if(g)goal=g.depth;if(calm.matches){shown=g?goal:-200;speed=0;setTimeout(()=>Snd.mix(1))}if(calm.matches)frame(performance.now())}
 size();requestAnimationFrame(frame);
@@ -508,9 +513,14 @@ function dry(){
   home();$('#homesay').innerHTML='You have seen every prompt that fits. Try a wider filter or another sport. <button class="text" id="wipe">Clear my prompt history</button>';
   $('#wipe').onclick=()=>{seen={};store.set('seen',seen);$('#homesay').textContent='Prompt history cleared.'};
 }
-function head(){
+/* The side gauge shows 7 km at a time. A dive fits on it whole. Endless and Practice have no floor, so once you
+   pass halfway the marker stays put and the numbers scroll up past it. */
+const VIEW=7000,view=d=>{const top=g.mode==='dive'?0:Math.max(0,d-VIEW/2),k=Math.floor(top/1000);return{k,at:(d-top)/VIEW*100,up:(k*1000-top)/VIEW*100}};
+const ticks=k=>Array.from({length:9},(_,i)=>`<span style="top:${i/7*100}%">${k+i?k+i+'k':0}</span><b style="top:${(i+.5)/7*100}%"></b>`).join('');
+function gauge(d){const m=$('.meter');if(!m)return;const v=view(d),s=m.querySelector('.scale div');m.querySelector('i').style.top=m.querySelector('u').style.height=v.at+'%';if(+s.dataset.k!==v.k){s.dataset.k=v.k;s.innerHTML=ticks(v.k)}s.style.transform=`translateY(${v.up}%)`}
+function head(){const v=view(g.depth);
   const right=g.mode==='endless'?`<span class="tanks" role="img" aria-label="Oxygen: ${g.o2} of 3">${[0,1,2].map(i=>`<i class="${i<g.o2?'':'off'}"></i>`).join('')}</span>`:'';
-  return `<div class="meter" aria-hidden="true"><i style="top:${Math.min(100,g.depth/70)}%"></i>${[1,2,3,4,5,6].map(k=>`<span style="top:${k/7*100}%">${k}k</span>`).join('')}</div>
+  return `<div class="meter" aria-hidden="true"><div class="scale"><div data-k="${v.k}" style="transform:translateY(${v.up}%)">${ticks(v.k)}</div></div><u style="height:${v.at}%"></u><i style="top:${v.at}%"></i></div>
   <div class="top"><button id="quit">Surface</button><button class="ico" data-snd></button>${right}<span class="depth" id="dep">${mt(g.depth)}</span></div>`;
 }
 function draw(){
