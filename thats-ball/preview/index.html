@@ -5,7 +5,8 @@
 <title>that's ball!</title>
 <meta name="claude:search" content="A sports trivia game for NFL, NBA and World Cup football. Players type an answer to an open question, and the rarer the correct answer, the deeper their fish dives. Dark pixel-art ocean under a floodlit stadium, with lime numbers. Has a 7-prompt dive, an endless mode and untimed practice.">
 <meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jersey+10&family=VT323&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jersey+10&family=VT323&family=Big+Shoulders+Display:wght@800;900&family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;0,800;1,600&display=swap">
+<link rel="stylesheet" href="five.css">
 <style>
 :root{color-scheme:dark;--navy:#040a16ee;--deep:#091527;--line:#28506b;--ink:#eaf6f4;--soft:#a9c3cf;--lime:#b8f53d;--gold:#ffcf3f;--red:#ff8a75;--head:"Jersey 10",VT323,Impact,sans-serif;--body:VT323,ui-monospace,Menlo,monospace}
 *{box-sizing:border-box;min-width:0}
@@ -151,6 +152,7 @@ pre{margin:0;padding:12px;background:#081427;font:inherit;white-space:pre-wrap}
     </div>
     <p class="say" id="homesay" role="status"></p>
   </div>
+  <button class="deep5" id="m-five"><svg viewBox="0 0 74 56" aria-hidden="true"><g stroke="#050d1c" stroke-width="2"><rect x="6" y="12" width="26" height="37" rx="3" fill="#b4683a" transform="rotate(-14 19 30)"/><rect x="42" y="12" width="26" height="37" rx="3" fill="#a267e8" transform="rotate(14 55 30)"/><rect x="23" y="6" width="28" height="41" rx="3" fill="#ffcf3f"/></g><rect x="27" y="10" width="20" height="27" fill="#0a1526"/><circle cx="37" cy="23" r="7" fill="#e8743c"/><path d="M30 23h14M37 16v14" stroke="#7a2f10" stroke-width="1.500"/></svg><span><b>Deep Five</b><small>Open five packs, build an all-time NBA five, and rank it against 184 real teams.</small></span><em>Play</em></button>
   <div class="card how"><h2>How to play</h2><p>A dive is 7 prompts, 25 seconds each. Type any correct answer. Wrong guesses only cost time. Endless gives you 3 oxygen tanks, and a miss or skip uses one.</p><div class="ladder" id="ladder"></div></div>
   <div class="card log"><h2>Dive log</h2><div class="stats" id="stats"></div><p id="reports" style="margin-top:14px" hidden><button id="copyrep">Copy my reported answers</button></p></div>
   <footer>
@@ -163,11 +165,13 @@ pre{margin:0;padding:12px;background:#081427;font:inherit;white-space:pre-wrap}
 <section id="game" hidden></section>
 <div id="fx" hidden><p id="fxn"></p><p id="fxt"></p></div>
 </main>
+<section id="five" aria-label="Deep Five" hidden></section>
 <dialog id="all" aria-label="Every answer"><div class="row" style="flex-wrap:nowrap"><input id="find" placeholder="Search answers" aria-label="Search answers"><button id="close">Close</button></div><div id="list"></div></dialog>
 <dialog id="set" aria-labelledby="seth"><h2 id="seth">Settings</h2>
   <h3>Sound</h3><label class="opt"><input type="checkbox" id="o-snd">Sound effects</label><label class="opt">Volume<input type="range" id="o-vol" min="0" max="1" step="0.05"></label>
   <div class="row"><button class="go" id="setok">Done</button></div></dialog>
 <script src="matcher.js"></script>
+<script src="five-rules.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),pick=a=>a[Math.floor(Math.random()*a.length)],fmt=n=>n.toLocaleString('en-AU'),mt=n=>fmt(n)+'<small class="mu"> m</small>';
@@ -231,7 +235,7 @@ opt.out.era=opt.out.era.filter(e=>!['1980s','old'].includes(e));
 const SIZE=[['wide','Easy, 40+ answers'],['mid','Medium, 20 to 39'],['thin','Hard, under 20']],sizeOf=q=>q.size>=40?'wide':q.size<20?'thin':'mid';
 const fits=(q,out)=>!out||!(out.kind.includes(KIND(q))||out.size.includes(sizeOf(q))||out.era.includes(q.e));
 const CLIP={"in":[0.1451,1.0687],"out":[1.3337,0.6766],"plunge":[2.1303,1.01],"splash":[3.2603,0.69],"splish":[4.0703,1.2597],"b1":[5.45,0.59],"b2":[6.16,0.31],"b3":[6.59,0.5171],"bell":[7.2271,1.74],"thud":[9.0871,0.5],"gong":[9.7071,1.42],"crowd":[11.2471,5.8],"buzz":[17.1671,2.4],"lap":[19.8071,6.0172,1],"under":[26.1843,3.88,1],"fizz":[30.4243,6.98,1],"deep":[37.7643,9.65,1]};
-const Snd=(()=>{
+const Snd=window.Snd=(()=>{
   let c=null,buf=null,out,wetIn,bed={},raw=null,last=0;
   const get=()=>raw??=fetch('sfx.mp3').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).catch(()=>{raw=null;return null});
   // Browsers only allow sound after a tap or a key, so everything is built on the first one.
@@ -251,6 +255,7 @@ const Snd=(()=>{
   /* Called while the ocean moves. Above the line: lapping water and a far-off crowd. Below: muffled water, and a low hum that grows. */
   function mix(force){
     if(!buf)return;const now=performance.now();if(!force&&now-last<70)return;last=now;
+    if(window.Five?.on){for(const n in bed)to(bed[n].g.gain,n==='crowd'?.07:0,.3);to(bed.crowd.f.frequency,900);return}
     const top=shown<0?1:0,d=clamp(shown/6500),v=clamp(Math.abs(speed)/900),low=2600-2150*d**.6,set=(n,g,f,r)=>{to(bed[n].g.gain,g);to(bed[n].f.frequency,f);to(bed[n].s.playbackRate,r)};
     set('lap',top?.16:.03*(1-d)+.34*v,top?7000:300+2400*v*(1-.6*d),top?1:.75+.35*v);
     set('crowd',top?.05:0,650,1);
@@ -294,6 +299,12 @@ const Snd=(()=>{
     // Out of time: the arena buzzer, heard from underwater
     time(){play('buzz',{v:.9,lp:[3200,650,1.2],echo:.5});play('b1',{v:.5,r:.6,at:.35,lp:1500})},
     beat(k){play('thud',{v:.5+.1*k,r:.75,lp:300});play('thud',{v:.32+.08*k,r:.68,at:.2,lp:260})},
+    // Deep Five: cards sliding out, turning over and being signed. Better cards ring louder.
+    deal(i){play('out',{v:.2,r:2.1+.1*i,hp:900,cut:.17,pan:-.5+.25*i})},
+    turn(t){play('splash',{v:.24,r:2.5,hp:1500,cut:.12});if(t===2)play('bell',{v:.13,r:1.9,echo:.3});if(t===3){play('bell',{v:.3,r:1.5,echo:.6});play('thud',{v:.5,r:.8,echo:.4})}if(t===4){play('thud',{v:.8,r:.6,echo:.6});play('gong',{v:.5,r:1.2,echo:.6});play('crowd',{v:.7,at:.06,lp:[700,9000,.5],fade:.5,cut:3})}},
+    sign(t){play('thud',{v:.7,r:1.05,at:.5,echo:.2});if(t>=2)play('crowd',{v:.16+.1*t,at:.5,lp:5000,cut:1.6,fade:.6})},
+    climb(){play('bell',{v:.16,r:2.2,echo:.35})},
+    done(good){play('buzz',{v:.32,cut:.9,lp:3600,echo:.5});if(good)play('crowd',{v:.7,at:.5,lp:[900,8000,.6],fade:.6})},
     // Back up for air at the end, with a crowd if it was a good one
     end(good){play('out',{v:.9,echo:.2});play('splish',{v:.7,at:.08});some(6,i=>bub(.3,1+.1*i,i*.06));if(good)play('crowd',{v:.55,at:.25,lp:[900,7000,.6],fade:.6})}
   };
@@ -422,6 +433,7 @@ function size(){const R=Math.min(devicePixelRatio||1,2);W=innerWidth;H=cv.client
 new ResizeObserver(()=>{size();if(calm.matches)frame(performance.now())}).observe(cv);
 
 function frame(now){
+  if(window.Five?.on){was=now;Snd.mix();if(!calm.matches)requestAnimationFrame(frame);return}
   const dt=Math.min(.05,(now-was)/1000||.016),T=now/1000;was=now;const before=shown;
   if(!g&&!job){const b=$('.hero').getBoundingClientRect();goal=(8-(b.top+b.height*(W<640?.66:.6)))/AIR}
   if(job)step(now);else if(calm.matches)shown=goal;else shown+=(goal-shown)*(1-Math.exp(-dt*(g?2.4:goal<shown-150?3:9)));
@@ -652,6 +664,7 @@ $('#sets').onclick=e=>{const b=e.target.closest('button');if(!b)return;const g=b
   setOpt('out',{...opt.out,[g]:now});kinds();[...document.querySelectorAll('#sets button')].find(x=>b.dataset.all?x.dataset.all===g:x.dataset.g===g&&x.dataset.v===v)?.focus({preventScroll:true})};
 let fmode='';function panel(m){fmode=fmode===m?'':m;$('#filters').hidden=!fmode;for(const k of ['endless','practice'])$('#m-'+k).setAttribute('aria-expanded',fmode===k);if(!fmode)return;$('#f-go').textContent=`Start ${m}`;kinds();need(sport).then(kinds,()=>{$('#sets').innerHTML='<p>The questions did not load. Check your connection and tap the mode again.</p>'});$('#filters').scrollIntoView({block:'nearest',behavior:calm.matches?'auto':'smooth'})}
 $('#sports').onclick=e=>{const b=e.target.closest('[data-sp]');if(!b)return;sport=b.dataset.sp;store.set('sport',sport);drawHome();$(`[data-sp=${sport}]`).focus();need(sport).then(kinds,()=>{})};
+$('#m-five').onclick=()=>window.Five.open();
 $('#m-dive').onclick=()=>start('dive');$('#m-endless').onclick=()=>panel('endless');
 $('#m-practice').onclick=()=>panel('practice');
 $('#f-go').onclick=()=>start(fmode,{out:structuredClone(opt.out)});
@@ -662,7 +675,7 @@ $('#gear').innerHTML=art('cog');
 function snds(){document.querySelectorAll('[data-snd]').forEach(b=>{b.innerHTML=art(opt.snd?'spk':'off');b.setAttribute('aria-label',opt.snd?'Turn sound off':'Turn sound on')})}
 function setOpt(k,v){opt[k]=v;store.set('set',opt);if(k==='snd'||k==='vol'){if(v)Snd.wake();Snd.vol();snds()}}
 document.addEventListener('click',e=>{const s=e.target.closest('[data-snd]');if(s){setOpt('snd',!opt.snd);$('#in')?.focus({preventScroll:true})}
-  if(e.target.closest('button')&&!e.target.closest('#m-dive,#f-go,#next,.ans,#skip'))Snd.go('tap')});
+  if(e.target.closest('button')&&!e.target.closest('#m-dive,#f-go,#next,.ans,#skip,.fc,.sl,[data-put]'))Snd.go('tap')});
 $('#gear').onclick=()=>{$('#o-snd').checked=opt.snd;$('#o-vol').value=opt.vol;$('#set').showModal()};
 $('#o-snd').onchange=e=>{setOpt('snd',e.target.checked);Snd.go('tap')};
 $('#o-vol').oninput=e=>setOpt('vol',+e.target.value);$('#o-vol').onchange=()=>Snd.go('land.1');$('#setok').onclick=()=>$('#set').close();
@@ -674,5 +687,7 @@ async function boot(){
 window.claude?.hot?.snapshot?.(()=>({}));boot();
 }
 </script>
+<script src="five.js"></script>
+<script>window.Five=Five;</script>
 </body>
 </html>
