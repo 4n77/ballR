@@ -136,3 +136,5 @@ names the player or shows they did not play. NBA Cup finals are left out of regu
 
 World Cup managers stop at 2022 because the 2026 files do not name them. Those prompts say so.
 2026 matches with no bookings listed are read as having no cards: the file never holds an empty list.
+
+NFL touchdowns are checked against every final score since 2001 (13,994 team scores). One was missing from the weekly file: Otis Amey's punt return in Week 1, 2005. It is added in `build_bank.py` from the nflverse play-by-play.

@@ -20,15 +20,15 @@ import pandas as pd
 
 D, OUT = Path(sys.argv[1]), Path(sys.argv[2])
 OUT.mkdir(parents=True, exist_ok=True)
-MIN, MAX, PER_TEMPLATE, PER_STAT = 5, 300, 110, 40
+MIN, MAX, PER_TEMPLATE, PER_STAT = 5, 600, 110, 40
 # What each template is about. The page mixes these, so a dive is not all stat lines. Anything not here is "Stats".
 KIND = {k: v for v, ks in {
-    "Draft": "draft_top draft_position draft_college draft_team draft_qb draft_hof draft_pos_team draft_round2",
+    "Draft": "draft_top draft_position draft_college draft_team draft_qb draft_hof",
     "Quarterbacks": "qb_team qb_beat qb_teams qb_playoff qb_both qb_not_first",
-    "Coaches and managers": "coach_team coach_era coach_playoff coach_beat coach_teams manager_country manager_era",
+    "Coaches and managers": "coach_team coach_era coach_playoff coach_beat coach_teams coach_td manager_country manager_era",
     "Finals and titles": "finals finals_team title_team finals_lost finals_versus titles_many superbowl final_played final_team final_bench final_goal",
     "Teams": "played_team played_both team_many team_td team_both country_played country_goal country_keeper squads_many",
-    "Team-mates": "mate mate_era",
+    "Teammates": "mate mate_era mate_both",
     "Name the team": "which_team which_team_won which_team_draft which_team_beat",
     "Name the country": "which_country which_country_beat which_country_era",
     "Name the college": "which_college which_college_team",
@@ -37,6 +37,20 @@ KIND = {k: v for v, ks in {
     "World Cup moments": "semi_goal penalty_goal late_goal knockout_goal country_knockout against_country shootout_miss shootout_goal sent_off own_goal",
 }.items() for k in ks.split()}
 rng = random.Random(7)
+
+
+# The years a prompt covers sit on their own line under it, so the prompt itself stays short.
+SPANS = [(r",? \(((?:19|20)\d\d[^)]*)\)", r"\1"), (r",? since (?:the )?((?:19|20)\d\d(?:-\d\d)?)(?: season)?(?![\d-])", r"Since \1"),
+         (r",? up to ((?:19|20)\d\d)", r"Up to \1"), (r",? from ((?:19|20)\d\d(?:-\d\d)?) to ((?:19|20)\d\d(?:-\d\d)?)", r"\1 to \2")]
+
+
+def split_years(text):
+    span = None
+    for pat, out in SPANS:
+        if m := re.search(pat, text):
+            assert not span, text
+            span, text = m.expand(out), text[:m.start()] + text[m.end():]
+    return text, span
 
 
 class Row(dict):
@@ -48,7 +62,7 @@ class Bank:
         self.shift = shift  # NBA seasons are numbered by the year they end, but belong to the decade they start in
         self.sport, self.fame, self.alias = sport, fame, alias or {}
         self.names = {p: " ".join(n.split()) for p, n in names.items() if isinstance(n, str) and n.strip()}
-        self.q, self.hashes = {}, set()
+        self.q, self.hashes, self.texts = {}, set(), set()
 
     def add(self, template, text, ev, proof, tip="", team=None, weight=1, order=None, unit="times", noun=None, mix=.75):
         """ev: one row per qualifying event with a 'pid' column, best event first once sorted by 'order'."""
@@ -62,6 +76,11 @@ class Bank:
         if key in self.hashes:  # same template, same answers: the simpler question was added first
             return
         self.hashes.add(key)
+        text, span = split_years(text)
+        if span and self.sport == "football":
+            span = span.replace("Up to", "1930 to")
+        assert text not in self.texts, text
+        self.texts.add(text)
         # Obviousness: mostly fame, partly how often the player did this.
         f = np.array([self.fame.get(p, 0) for p in times.index], float)
         rank = lambda v: pd.Series(v).rank(pct=True).to_numpy()
@@ -81,7 +100,7 @@ class Bank:
         # Era: a decade when every qualifying event is in it, "old" when all came before 1980, else none.
         first, final = int(ev.season.min()) - self.shift, int(ev.season.max()) - self.shift
         era = "old" if final < 1980 else f"{final // 10 * 10}s" if first // 10 == final // 10 else ""
-        self.q.setdefault(template, []).append(dict(id=qid, e=era, s=self.sport, t=template, q=text, tip=tip, team=team, k=KIND.get(template, "Stats"), n=noun, w=weight, h=key[1][:10], a=finish))
+        self.q.setdefault(template, []).append(dict(id=qid, e=era, s=self.sport, t=template, q=text, y=span, tip=tip.strip(), team=team, k=KIND.get(template, "Stats"), n=noun, w=weight, h=key[1][:10], a=finish))
 
     def entity(self, pid, name, alias=(), fame=0):
         """Something that is not a player: a team, a coach, a country or a college."""
@@ -138,17 +157,21 @@ def college(bank, name, fame=0):
     return bank.entity(f"u:{shown}", shown, group[1:] if group else (), fame)
 
 
+PARTS = set("de da do dos das di del della der den van von ten ter el al bin la le st. st".split())
+
+
 def first_last(names):
-    """First name, surname and initials as shown, without Jr. and the like."""
+    """First name, surname and initials as shown, without Jr. and the like. Frenkie de Jong is F.J. and F.D."""
     out = {}
     for p, n in names.items():
         w = [x for x in n.split() if not re.fullmatch(r"(Jr|Sr|II|III|IV|V)\.?", x)]
         if len(w) > 1:
-            out[p] = (w[0], w[-1], w[0][0].upper() + w[-1][0].upper())
-    return pd.DataFrame.from_dict(out, orient="index", columns=["first", "last", "ini"])
+            i = next((i for i, x in enumerate(w[1:-1], 1) if x.lower() in PARTS), len(w) - 1)  # de Jong, van Persie
+            out[p] = (w[0], " ".join(w[i:]), w[0][0].upper() + w[-1][0].upper(), w[0][0].upper() + w[i][0].upper())
+    return pd.DataFrame.from_dict(out, orient="index", columns=["first", "last", "ini", "ini2"])
 
 
-an = lambda t: "an" if t[0] in "AEIO" or t in ("LSU", "NC State", "SMU", "UNLV") else "a"
+an = lambda t: "an" if t[0] in "AEIO" or t in ("LSU", "NC State", "SMU", "UNLV", "LA Clippers") else "a"
 cut = lambda d, a, b: d[(d.season >= a) & (d.season <= (b or 9999))]
 upto = lambda d: f"{d.day} {d:%B %Y}"
 num = lambda v: f"{int(v):,}" if float(v).is_integer() else f"{v:g}"
@@ -212,83 +235,92 @@ def build_nfl():
         return f"Week {int(r.week)} {int(r.season)}" if r.kind == "REG" else f"{ROUND[r.kind]}, {int(r.season)} season"
 
 
-    GAME = [("passing_yards", "passing yards", "yards", [400, 300, 450, 350]), ("passing_tds", "touchdown passes", "touchdown passes", [5, 4, 6, 3]),
-            ("rushing_yards", "rushing yards", "yards", [200, 150, 100, 175]), ("rushing_tds", "rushing touchdowns", "touchdowns", [3, 4, 2]),
-            ("receptions", "catches", "catches", [12, 15, 10]), ("receiving_yards", "receiving yards", "yards", [200, 150, 250, 100]),
-            ("receiving_tds", "receiving touchdowns", "touchdowns", [3, 4, 2]), ("def_sacks", "sacks", "sacks", [4, 3, 2]),
-            ("def_interceptions", "interceptions on defence", "interceptions", [3, 2]), ("fg_made", "field goals", "field goals", [6, 5]),
-            ("passing_interceptions", "interceptions thrown", "interceptions thrown", [5, 4])]
+    # Every touchdown, however scored. Checked against the final scores below.
+    w["td"] = w[["rushing_tds", "receiving_tds", "special_teams_tds", "def_tds", "fumble_recovery_tds"]].fillna(0).sum(axis=1)
+    # The weekly file has no row for Otis Amey's 75-yard punt return touchdown (play-by-play, Week 1, 2005).
+    row = w[(w.game_id == "2005_01_STL_SF") & (w.team == "SF")].iloc[:1].copy()
+    row[row.select_dtypes("number").columns.difference(["season", "week"])] = 0
+    row["player_id"], row["player_display_name"], row["td"], row["special_teams_tds"] = "00-0023042", "Otis Amey", 1, 1
+    assert names["00-0023042"] == "Otis Amey" and not ((w.game_id == "2005_01_STL_SF") & (w.player_id == "00-0023042")).any()
+    w = pd.concat([w, row], ignore_index=True)
+    f0 = lambda *k: w[list(k)].fillna(0).sum(axis=1)
+    pts = (6 * w.td + f0("pat_made") + 3 * f0("fg_made") + 2 * f0("rushing_2pt_conversions", "receiving_2pt_conversions", "def_safeties")).groupby([w.game_id, w.team]).sum()
+    real = pd.concat([games.set_index(["game_id", games[f"{x}_team"].replace({"STL": "LA", "SD": "LAC", "OAK": "LV"})])[f"{x}_score"] for x in ("home", "away")]).dropna()
+    real = real[[int(g[:4]) >= 2001 for g, _ in real.index]]
+    gap = real - pts.reindex(real.index).fillna(0)
+    print("NFL team scores since 2001:", len(real), "| not explained by touchdowns, kicks and conversions:", gap[gap != 0].value_counts().to_dict())
+    assert (gap.abs() < 6).all(), gap[gap.abs() >= 6]  # what is left is safeties with no player named
+
     ERAS = [(2001, None, "since 2001", 3), (2020, None, f"in the 2020s (2020 to {NOW} seasons)", 3), (2010, 2019, "in the 2010s (2010 to 2019 seasons)", 3), (2001, 2009, "in the 2000s (2001 to 2009 seasons)", 3)]
     PERAS = [(1999, None, "since the 1999 season", 3), (2020, None, f"in the 2020s (2020 to {int(w[w.kind != 'REG'].season.max())} seasons)", 3), (2010, 2019, "in the 2010s (2010 to 2019 seasons)", 3), (2000, 2009, "in the 2000s (2000 to 2009 seasons)", 3)]
-    RT, PT = f"Regular season only. Playoffs do not count. Includes games up to {upto(played_to)}.", "Playoff games only, including the Super Bowl."
-    for col, label, unit, marks in GAME:
-        pr = lambda r, c=col, u=unit: f"{num(r[c])} {u}, {when(r)}"
-        for v in marks:
-            hit = reg.loc[reg[col] >= v, ["pid", "season", "week", "kind", "club", "opponent_team", col]]
-            for a, b, words, wt in ERAS:
-                nfl.add("game_" + col, f"Name a player with {v}+ {label} in a regular season game, {words}", cut(hit, a, b), pr, RT, weight=wt, order=col)
-            for a, b, words, wt in PERAS:
-                nfl.add("playoff_" + col.split("_")[0], f"Name a player with {v}+ {label} in a playoff game {words}", cut(po[po[col] >= v], a, b), pr, PT, weight=wt, order=col)
-            for c, nm in TEAM.items():
-                the_ = "the " if c != "WAS" else ""
-                for a, b, words, wt in ERAS:
-                    first, final = YEARS.get(c, (2001, None))
-                    if (first > a and a != 2001) or (final and b and final < b):
-                        continue  # the team did not carry this name for the whole era
-                    if a == 2001 and not b:
-                        a, b = first, final
-                        words = f"{a} to {b} seasons" if b else f"since {a}"
-                    nfl.add("team_game", f"Name a player with {v}+ {label} in a regular season game for {the_}{nm}, {words}", cut(hit[hit.club == c], a, b), pr, RT, team=nm, order=col)
-                    if c not in YEARS:
-                        nfl.add("versus_game", f"Name a player with {v}+ {label} in a regular season game against {the_}{nm}, {words}", cut(hit[hit.opponent_team == c], a, b), pr, RT, team=nm, order=col)
+    allg = w[w.season >= 2001].rename(columns={"player_id": "pid"})
+    po = w[w.kind != "REG"].rename(columns={"player_id": "pid"})  # again, now with every touchdown
+    BOTH, RT, PT = "Regular season or playoffs.", "Regular season only.", "Playoff games only, including the Super Bowl."
+    TDT = "Any kind of touchdown counts, except throwing one."
+    # Only feats a fan would talk about. Each is asked for all years and for each decade.
+    GAME = [("passing_yards", "threw for {}+ yards", "yards", [400, 500]), ("passing_tds", "threw {}+ touchdown passes", "touchdown passes", [5, 6]),
+            ("rushing_yards", "ran for {}+ yards", "yards", [200, 150]), ("td", "scored {}+ touchdowns", "touchdowns", [4, 3]),
+            ("receptions", "caught {}+ passes", "catches", [15]), ("receiving_yards", "had {}+ receiving yards", "yards", [200, 250]),
+            ("def_sacks", "had {}+ sacks", "sacks", [4]), ("def_interceptions", "made {}+ interceptions", "interceptions", [3])]
+    BIG = [("passing_yards", "threw for {}+ yards", "yards", [400, 300]), ("passing_tds", "threw {}+ touchdown passes", "touchdown passes", [4]), ("rushing_yards", "ran for {}+ yards", "yards", [150, 100]),
+           ("receiving_yards", "had {}+ receiving yards", "yards", [150, 100]), ("td", "scored {}+ touchdowns", "touchdowns", [3])]
+    pr_ = lambda c, u: lambda r: f"{num(r[c])} {u}, {when(r)}"
+    for rows_, where, tag, tip, spans in ((GAME, "an NFL game", "game_", BOTH, ERAS), (BIG, "an NFL playoff game", "playoff_", PT, PERAS)):
+        for col, text, unit, marks in rows_:
+            for v in marks:
+                for a, b, words, wt in spans:
+                    hit = cut((allg if tag == "game_" else po).loc[lambda d: d[col] >= v], a, b)
+                    nfl.add(tag + col, f"Name a player who {text.format(v)} in {where} {words}", hit, pr_(col, unit), tip + (" " + TDT if col == "td" else ""), weight=wt, order=col)
+    for a, b, words, wt in PERAS:
+        sb_ = cut(po[po.kind == "SB"], a, b)
+        nfl.add("superbowl", f"Name a player who scored a touchdown in a Super Bowl {words}", sb_[sb_.td >= 1], lambda r: f"{TEAM[r.club]}, {int(r.season)} season", TDT, weight=wt, unit="Super Bowls")
+        nfl.add("superbowl", f"Name a player who caught a pass in a Super Bowl {words}", sb_[sb_.receptions >= 1], lambda r: f"{TEAM[r.club]}, {int(r.season)} season", "", weight=wt, unit="Super Bowls")
+        nfl.add("playoff_td", f"Name a player who scored a touchdown in an NFL playoff game {words}", cut(po[po.td >= 1], a, b), lambda r: f"{TEAM[r.club]}, {when(r)}", PT + " " + TDT, weight=wt, unit="games")
+    for c, nm in TEAM.items():
+        if c in YEARS:
+            continue
+        mine = allg[allg.club == c]
+        for col, text, unit, v in (("rushing_yards", "ran for 100+ yards", "yards", 100), ("receiving_yards", "had 100+ receiving yards", "yards", 100), ("passing_yards", "threw for 300+ yards", "yards", 300)):
+            nfl.add("team_game", f"Name a player who {text} in a game for {'the ' if c != 'WAS' else ''}{nm} since 2001", mine[mine[col] >= v], pr_(col, unit), BOTH, team=nm, order=col, unit="games")
 
-    cols = [c for c, *_ in GAME]
-    sea = reg.groupby(["pid", "season"])[cols].sum().reset_index()
-    SEASON = [("passing_yards", "passing yards", "yards", [4000, 5000, 4500, 3000]), ("passing_tds", "touchdown passes", "touchdown passes", [40, 30, 35]),
-              ("rushing_yards", "rushing yards", "yards", [1500, 1000, 1250, 2000]), ("rushing_tds", "rushing touchdowns", "touchdowns", [15, 10]),
-              ("receptions", "catches", "catches", [100, 120, 80]), ("receiving_yards", "receiving yards", "yards", [1500, 1000, 1250]),
-              ("receiving_tds", "receiving touchdowns", "touchdowns", [15, 10, 12]), ("def_sacks", "sacks", "sacks", [15, 10, 20]),
-              ("def_interceptions", "interceptions on defence", "interceptions", [8, 7, 6, 5])]
-    for col, label, unit, marks in SEASON:
-        pr = lambda r, c=col, u=unit: f"{num(r[c])} {u} in {int(r.season)}"
+    sea = reg.groupby(["pid", "season"])[["passing_yards", "passing_tds", "rushing_yards", "rushing_tds", "receptions", "receiving_yards", "receiving_tds", "def_sacks", "def_interceptions"]].sum().reset_index()
+    SEASON = [("passing_yards", "threw for {}+ yards", "yards", [4000, 5000]), ("passing_tds", "threw {}+ touchdown passes", "touchdown passes", [40, 30]),
+              ("rushing_yards", "ran for {}+ yards", "yards", [1000, 1500, 2000]), ("rushing_tds", "ran in {}+ touchdowns", "touchdowns", [15]),
+              ("receptions", "caught {}+ passes", "catches", [100]), ("receiving_yards", "had {}+ receiving yards", "yards", [1000, 1500]),
+              ("receiving_tds", "caught {}+ touchdown passes", "touchdown catches", [15, 10]), ("def_sacks", "had {}+ sacks", "sacks", [15, 20]), ("def_interceptions", "made {}+ interceptions", "interceptions", [8])]
+    for col, text, unit, marks in SEASON:
         for v in marks:
-            hit = sea[sea[col] >= v]
             for a, b, words, wt in ERAS:
-                nfl.add("season_" + col.split("_")[0], f"Name a player with {v:,}+ {label} in one regular season, {words}", cut(hit, a, b), pr, RT, weight=wt, order=col)
-            for L in "ABCDEGHJKLMPRSTW":
-                nfl.add("surname", f"Name a player whose surname starts with {L} with {v:,}+ {label} in one regular season since 2001", hit[hit.pid.map(last_name).fillna("").str.startswith(L)], pr, RT, order=col)
+                nfl.add("season_" + col.split("_")[0], f"Name a player who {text.format(f'{v:,}')} in an NFL season {words}", cut(sea[sea[col] >= v], a, b), lambda r, c=col, u=unit: f"{num(r[c])} {u} in {int(r.season)}", RT, weight=wt, order=col)
     for text, m, pr in [
-        ("300+ passing yards and 50+ rushing yards", (reg.passing_yards >= 300) & (reg.rushing_yards >= 50), lambda r: f"{num(r.passing_yards)} passing, {num(r.rushing_yards)} rushing, {when(r)}"),
-        ("100+ rushing yards and 50+ receiving yards", (reg.rushing_yards >= 100) & (reg.receiving_yards >= 50), lambda r: f"{num(r.rushing_yards)} rushing, {num(r.receiving_yards)} receiving, {when(r)}"),
-        ("a rushing touchdown and 2+ receiving touchdowns", (reg.rushing_tds >= 1) & (reg.receiving_tds >= 2), lambda r: f"{num(r.rushing_tds)} rushing and {num(r.receiving_tds)} receiving touchdowns, {when(r)}"),
-        ("a touchdown pass and a receiving touchdown", (reg.passing_tds >= 1) & (reg.receiving_tds >= 1), lambda r: f"threw {num(r.passing_tds)}, caught {num(r.receiving_tds)}, {when(r)}"),
-        ("100+ passing yards and 100+ rushing yards", (reg.passing_yards >= 100) & (reg.rushing_yards >= 100), lambda r: f"{num(r.passing_yards)} passing, {num(r.rushing_yards)} rushing, {when(r)}"),
-        ("a sack and an interception", (reg.def_sacks >= 1) & (reg.def_interceptions >= 1), lambda r: f"{num(r.def_sacks)} sacks, {num(r.def_interceptions)} interceptions, {when(r)}")]:
+        ("threw a touchdown and caught one", (allg.passing_tds >= 1) & (allg.receiving_tds >= 1), lambda r: f"threw {num(r.passing_tds)}, caught {num(r.receiving_tds)}, {when(r)}"),
+        ("ran in a touchdown and caught one", (allg.rushing_tds >= 1) & (allg.receiving_tds >= 1), lambda r: f"ran in {num(r.rushing_tds)}, caught {num(r.receiving_tds)}, {when(r)}"),
+        ("threw for 100+ yards and ran for 100+ yards", (allg.passing_yards >= 100) & (allg.rushing_yards >= 100), lambda r: f"{num(r.passing_yards)} passing, {num(r.rushing_yards)} rushing, {when(r)}")]:
         for a, b, words, wt in ERAS:
-            nfl.add("combined", f"Name a player with {text} in the same regular season game, {words}", cut(reg[m], a, b), pr, RT, weight=wt)
+            nfl.add("combined", f"Name a player who {text} in the same NFL game {words}", cut(allg[m], a, b), pr, BOTH, weight=wt)
 
-    DT = "Draft picks only. Supplemental drafts are not included."
+    DT = "Supplemental drafts do not count."
     PK = lambda r: f"Round {int(r['round'])}, pick {int(r.pick)}, {int(r.season)}"
-    SCH = lambda c: c.replace(" St.", " State") if c.endswith(" St.") else c
+    SCH = lambda c: (c[:-4] + " State" if c.endswith(" St.") else c).replace(" (FL)", "")
     DTEAM = dict(ATL=1980, BUF=1980, CAR=1995, CHI=1980, CIN=1980, CLE=1980, DAL=1980, DEN=1980, DET=1980, GNB=1980, HOU=2002, IND=1984, JAX=1995, KAN=1980, MIA=1980, MIN=1980,
                  NWE=1980, NOR=1980, NYG=1980, NYJ=1980, PHI=1980, PIT=1980, SEA=1980, SFO=1980, TAM=1980, WAS=1980, BAL=1996)
     DN = dict(GNB="GB", KAN="KC", NWE="NE", NOR="NO", SFO="SF", TAM="TB")
     DE = [(1980, None, "since 1980", 3), (1980, 1989, "in the 1980s", 2), (1990, 1999, "in the 1990s", 2), (2000, 2009, "in the 2000s", 3), (2010, 2019, "in the 2010s", 3), (2020, None, f"in the 2020s, up to {int(draft.season.max())}", 3)]
     r1 = draft[draft["round"] == 1]
     for a, b, words, wt in DE:
-        nfl.add("draft_top", f"Name a player picked first overall in the NFL draft {words}", cut(draft[draft.pick == 1], a, b), PK, DT, weight=wt)
-        nfl.add("draft_top", f"Name a player picked in the top five of the NFL draft {words}", cut(draft[draft.pick <= 5], a, b), PK, DT, weight=wt)
+        nfl.add("draft_top", f"Name a No. 1 pick in the NFL draft {words}", cut(draft[draft.pick == 1], a, b), PK, DT, weight=wt)
+        nfl.add("draft_top", f"Name a top-five pick in the NFL draft {words}", cut(draft[draft.pick <= 5], a, b), PK, DT, weight=wt)
         for p, nm in dict(QB="quarterback", RB="running back", WR="wide receiver", TE="tight end").items():
-            nfl.add("draft_position", f"Name a {nm} drafted in the first round {words}", cut(r1[r1.position == p], a, b), PK, DT, weight=wt)
+            nfl.add("draft_position", f"Name a {nm} picked in the first round of the NFL draft {words}", cut(r1[r1.position == p], a, b), PK, DT, weight=wt)
         for c in draft.college.value_counts().head(40).index:
-            nfl.add("draft_college", f"Name a player drafted in the first round out of {SCH(c)} {words}", cut(r1[r1.college == c], a, b), PK, DT)
+            nfl.add("draft_college", f"Name a first-round NFL draft pick from {SCH(c)} {words}", cut(r1[r1.college == c], a, b), PK, DT)
         for c, start in DTEAM.items():
             nm = TEAM[DN.get(c, c)]
             if start > a:
                 if a != 1980 or b:
                     continue
             s = max(a, start)
-            nfl.add("draft_team", f"Name a player drafted in the first round by {'the ' if c != 'WAS' else ''}{nm} {'since ' + str(s) if a == 1980 and not b else words}", cut(r1[r1.team == c], s, b), PK, DT, team=nm)
+            nfl.add("draft_team", f"Name a first-round pick of {'the ' if c != 'WAS' else ''}{nm} {'since ' + str(s) if a == 1980 and not b else words}", cut(r1[r1.team == c], s, b), PK, DT, team=nm)
 
     # ---------------------------------------------------------------- Quarterbacks, coaches and teams
     done = games[games.home_score.notna()]
@@ -311,9 +343,10 @@ def build_nfl():
     for c, x in spell.iterrows():
         nfl.entity(f"c:{c}", c, ["Jim Mora"] if c.startswith("Jim Mora") else [], (x.n + 6 * x.p) * (1 - (2026 - x.y) / 40))
     who = lambda c: "Washington" if c == "WAS" else f"the {TEAM[c]}"
+    nick = lambda c: "Washington" if c == "WAS" else "the " + TEAM[c].rsplit(" ", 1)[1]
     span = lambda a, b: f"{a}" if a == b else f"{a} to {b}"
     C, QB = T.assign(pid="c:" + T.coach), T.assign(pid=T.qb)
-    QT, CT = "Counts regular season and playoff games since the 1999 season. Starters only.", "Counts anyone who coached a game, including interim coaches."
+    QT, CT = "Starting quarterbacks only. Regular season or playoffs.", "Interim coaches count."
     TT = "A moved or renamed team counts as one team."
     since = lambda c: f"since {YEARS[c][0]}" if c in ("LA", "LAC", "LV") else f"from 1999 to {YEARS[c][1]}" if c in YEARS else "since 1999"
     DEC = [(2020, None, "in the 2020s"), (2010, 2019, "in the 2010s"), (2000, 2009, "in the 2000s")]
@@ -335,13 +368,13 @@ def build_nfl():
     stars = QB.groupby("pid").size().sort_values(ascending=False)
     for q in stars.index[:70]:
         mine, nm = QB[QB.pid == q], names[q]
-        nfl.add("which_team", f"Name a team {nm} has started a game for at quarterback since 1999", mine.assign(pid="t:" + mine.fr), lambda r: f"{r.season}" + (f", as the {TEAM[r.club]}" if r.club in FR else ""), TT, noun="team", mix=.3, unit="starts", weight=2)
+        nfl.add("which_team", f"Name a team {nm} has started for at quarterback since 1999", mine.assign(pid="t:" + mine.fr), lambda r: f"{r.season}" + (f", as the {TEAM[r.club]}" if r.club in FR else ""), TT, noun="team", mix=.3, unit="starts", weight=2)
         lost = T[(T.oqb == q) & T.won]
-        nfl.add("qb_beat", f"Name a quarterback who has beaten {nm} since 1999, both as starters", lost.assign(pid=lost.qb), v_, QT, team=nm, unit="wins")
+        nfl.add("qb_beat", f"Name a quarterback who has beaten {nm} since 1999", lost.assign(pid=lost.qb), v_, QT, team=nm, unit="wins")
         nfl.add("which_team_beat", f"Name a team that has beaten {nm} in the playoffs since the 1999 season", lost[lost.kind != "REG"].assign(pid=lambda d: "t:" + d.fr), v_, "He was the starting quarterback of the losing team. ".replace("He was", f"{nm} was") + TT, team=nm, noun="team", weight=2)
     for q in stars.index[70:]:
         mine = QB[QB.pid == q]
-        nfl.add("which_team", f"Name a team {names[q]} has started a game for at quarterback since 1999", mine.assign(pid="t:" + mine.fr), lambda r: f"{r.season}" + (f", as the {TEAM[r.club]}" if r.club in FR else ""), TT, noun="team", mix=.3, unit="starts")
+        nfl.add("which_team", f"Name a team {names[q]} has started for at quarterback since 1999", mine.assign(pid="t:" + mine.fr), lambda r: f"{r.season}" + (f", as the {TEAM[r.club]}" if r.club in FR else ""), TT, noun="team", mix=.3, unit="starts")
     for c in spell.sort_values("n", ascending=False).index[:40]:
         lost = T[(T.ocoach == c) & T.won & (T.kind != "REG")]
         nfl.add("coach_beat", f"Name a head coach who has beaten {c} in the playoffs since the 1999 season", lost.assign(pid="c:" + lost.coach), v_, "Playoff games only.", team=c)
@@ -352,10 +385,9 @@ def build_nfl():
     allof = lambda D, kind: {p: ", ".join(dict.fromkeys(TEAM[c] for c in g.club)) for p, g in D.groupby("pid")}
     qclubs, cclubs = allof(QB, 0), allof(C, 0)
     for v in (3, 4, 5, 6):
-        nfl.add("qb_teams", f"Name a quarterback who has started games for {v} or more teams since 1999", QB[QB.pid.isin(nq[nq >= v].index)], lambda r: qclubs[r.pid], QT + " A moved team counts as one team.", weight=3, unit="")
-        nfl.add("qb_teams", f"Name a first-round pick who has started games at quarterback for {v} or more teams since 1999", QB[QB.pid.isin(nq[nq >= v].index) & QB.pid.isin(draft[(draft["round"] == 1)].pid)], lambda r: qclubs[r.pid], QT + " Supplemental drafts do not count.", weight=2, unit="")
+        nfl.add("qb_teams", f"Name a quarterback who has started games for {v}+ teams since 1999", QB[QB.pid.isin(nq[nq >= v].index)], lambda r: qclubs[r.pid], QT + " A moved team counts as one team.", weight=3, unit="")
     for v in (2, 3):
-        nfl.add("coach_teams", f"Name someone who has been head coach of {v} or more NFL teams since 1999", C[C.pid.isin(nc[nc >= v].index)], lambda r: cclubs[r.pid], CT + " A moved team counts as one team.", weight=3, unit="")
+        nfl.add("coach_teams", f"Name someone who has been head coach of {v}+ NFL teams since 1999", C[C.pid.isin(nc[nc >= v].index)], lambda r: cclubs[r.pid], CT + " A moved team counts as one team.", weight=3, unit="")
     QP = [(1999, None, "since the 1999 season"), *((a, b, w + f" ({a} to {b or 2025} seasons)") for a, b, w in DEC)]
     first = set(draft[draft["round"] == 1].pid)
     for a, b, words in QP:
@@ -374,49 +406,58 @@ def build_nfl():
             nfl.add("which_team_won", f"Name a team that has won {w2} {words}", X[X.won], lambda r: f"{r.season} season", TT, noun="team", mix=.4, weight=3)
             nfl.add("which_team_won", f"Name a team that has lost {w2} {words}", X[~X.won], lambda r: f"{r.season} season", TT, noun="team", mix=.4, weight=2)
         X = cut(QB[(QB.kind != "REG") & ~QB.pid.isin(first)], a, b)
-        nfl.add("qb_not_first", f"Name a quarterback who was not a first-round pick and has won a playoff game {words}", X[X.won], v_, "Starting quarterbacks only.", weight=2, unit="wins")
-        nfl.add("qb_not_first", f"Name a quarterback who was not a first-round pick and has started a Super Bowl {words}", X[X.kind == "SB"], at, "Starting quarterbacks only.", weight=2)
+        nfl.add("qb_not_first", f"Name a quarterback who won a playoff game without being a first-round pick {words}", X[X.won], v_, "Starting quarterbacks only.", weight=2, unit="wins")
         nfl.add("coach_era", f"Name someone who {'has been' if a == 1999 else 'was'} an NFL head coach {words}", cut(C, a, b), at, CT, weight=3, unit="games")
     pairs = [(a, b) for a in TEAM for b in TEAM if a < b and a not in FR and b not in FR and FR.get(a, a) != FR.get(b, b)]
     clubs_q = QB.groupby("club").pid.agg(set)
     for a, b in pairs:
         both = clubs_q[a] & clubs_q[b]
-        nfl.add("qb_both", f"Name a quarterback who has started games for both {who(a)} and {who(b)} since 1999", QB[QB.pid.isin(both) & QB.club.isin([a, b])], lambda r: qclubs[r.pid], QT, team=TEAM[a], unit="")
+        nfl.add("qb_both", f"Name a quarterback who has started for both {nick(a)} and {nick(b)} since 1999", QB[QB.pid.isin(both) & QB.club.isin([a, b])], lambda r: qclubs[r.pid], QT, team=TEAM[a], unit="")
     # What a player did for a team, without the numbers
-    al = w[w.season >= 2001].rename(columns={"player_id": "pid"})
+    al = allg
     did_for = lambda r: f"{TEAM[r.club]}, {int(r.season)}"
-    ACT = [("caught a pass", al.receptions >= 1), ("caught a touchdown pass", al.receiving_tds >= 1), ("run in a touchdown", al.rushing_tds >= 1), ("thrown a touchdown pass", al.passing_tds >= 1), ("made an interception", al.def_interceptions >= 1), ("kicked a field goal", al.fg_made >= 1)]
-    AT_ = "Regular season and playoffs since the 2001 season."
+    ACT = [("scored a touchdown", al.td >= 1), ("caught a pass", al.receptions >= 1), ("thrown a touchdown pass", al.passing_tds >= 1), ("made an interception", al.def_interceptions >= 1)]
+    AT_ = BOTH
     for text, m in ACT:
         X = al[m]
         sets = X.groupby("club").pid.agg(set)
         for a, b in pairs:
             both = sets.get(a, set()) & sets.get(b, set())
-            if len(both) >= MIN and text in ("caught a pass", "thrown a touchdown pass", "made an interception", "kicked a field goal"):
-                nfl.add("team_both", f"Name a player who has {text} for both {who(a)} and {who(b)} since 2001", X[X.pid.isin(both) & X.club.isin([a, b])], did_for, AT_, team=TEAM[a], unit="games")
+            if len(both) >= MIN:
+                nfl.add("team_both", f"Name a player who has {text} for both {nick(a)} and {nick(b)} since 2001", X[X.pid.isin(both) & X.club.isin([a, b])], did_for, AT_, team=TEAM[a], unit="games")
         for c in TEAM:
             if c in YEARS:
                 continue
-            for a, b, words in DEC:
-                if a >= 2010 and text != "caught a pass":
-                    nfl.add("team_td", f"Name a player who {'has ' if not b else ''}{text if not b else text.replace('run in', 'ran in').replace('thrown', 'threw')} for {who(c)} {words}", cut(X[X.club == c], a, b), did_for, AT_, team=TEAM[c], unit="games")
+            for a, b, words, wt in ERAS:
+                if text == "scored a touchdown" or a in (2010, 2020):
+                    nfl.add("team_td", f"Name a player who {text.replace('thrown', 'threw') if a != 2001 or b else 'has ' + text} for {who(c)} {words}", cut(X[X.club == c], a, b), did_for, AT_, team=TEAM[c], weight=2 if text == "scored a touchdown" and not b else 1, unit="games")
         n = X.groupby("pid").team.nunique()
         for v in (4, 5, 6, 7):
-            nfl.add("team_many", f"Name a player who has {text} for {v} or more teams since 2001", X[X.pid.isin(n[n >= v].index)], lambda r: f"last for {TEAM[r.club]}, {int(r.season)}", AT_ + " A moved team counts as one team.", weight=2, order="season", unit="games")
-    sb = po[po.kind == "SB"]
-    for a, b, words, wt in PERAS:
-        nfl.add("superbowl", f"Name a player who caught or ran in a touchdown in a Super Bowl {words}", cut(sb[(sb.rushing_tds >= 1) | (sb.receiving_tds >= 1)], a, b), lambda r: f"{TEAM[r.club]}, {int(r.season)} season", "Kick, punt and defensive returns do not count.", weight=wt, unit="Super Bowls")
+            nfl.add("team_many", f"Name a player who has {text} for {v}+ teams since 2001", X[X.pid.isin(n[n >= v].index)], lambda r: f"last for {TEAM[r.club]}, {int(r.season)}", AT_ + " A moved team counts as one team.", weight=2, order="season", unit="games")
+    # Teammates: caught a pass in a game this quarterback started for the same team
+    MQ = "{} must have been the starting quarterback that day."
+    got = al[al.receptions >= 1].merge(T[T.season >= 2001].assign(team=lambda d: d.fr)[["game_id", "team", "qb", "coach"]], on=["game_id", "team"])
+    assert len(got) == (al.receptions >= 1).sum()
+    for i, q in enumerate(stars.index[:100]):
+        X = got[(got.qb == q) & (got.pid != q)]
+        nfl.add("mate", f"Name a player who has caught a pass on a {names[q]} team since 2001", X, did_for, MQ.format(names[q]), team=names[q], weight=2, unit="games")
+        for a, b, words, wt in ERAS[1:]:
+            if i < 40 and len(X) and (X.season.min() < a or X.season.max() > (b or 9999)):
+                nfl.add("mate_era", f"Name a player who caught a pass on a {names[q]} team {words}", cut(X, a, b), did_for, MQ.format(names[q]), team=names[q], unit="games")
+    scored = al[al.td >= 1].merge(T.assign(team=T.fr)[["game_id", "team", "coach"]], on=["game_id", "team"])
+    for c in spell.sort_values("n", ascending=False).index[:45]:
+        nfl.add("coach_td", f"Name a player who has scored a touchdown for a {c} team since 2001", scored[scored.coach == c], did_for, f"{c} must have been the head coach that day. " + TDT, team=c, unit="games")
     # Names
-    X = al[(al.receptions >= 1) | (al.passing_tds >= 1) | (al.rushing_tds >= 1)].join(first_last(nfl.names), on="pid")
+    X = al[al.td >= 1].join(first_last(nfl.names), on="pid")
     for col, text in (("last", "with the surname {}"), ("ini", "with the initials {}")):
         pool = X.groupby(col).pid.nunique()
         for v in pool[(pool >= 5) & (pool <= 60)].sort_values(ascending=False).index[:45 if col == "last" else 60]:
             nm = v if col == "last" else f"{v[0]}.{v[1]}."
-            nfl.add("surname_is" if col == "last" else "initials", f"Name a player {text.format(nm)} who has caught a pass, or thrown or run in a touchdown, since 2001", X[X[col] == v], did_for, AT_ + " Type the full name.", unit="games")
+            nfl.add("surname_is" if col == "last" else "initials", f"Name an NFL player {text.format(nm)} who has scored a touchdown since 2001", X[(X[col] == v) | (X.ini2 == v)], did_for, TDT + " Type the full name.", unit="games")
     X = QB.join(first_last(nfl.names), on="pid")
     pool = X.groupby("first").pid.nunique()
     for v in pool[pool >= 5].index:
-        nfl.add("first_name", f"Name a quarterback called {v} who has started a game since 1999", X[X["first"] == v], at, QT + " Goes by the name he is known by.".replace("he is", "they are"), weight=2, unit="starts")
+        nfl.add("first_name", f"Name an NFL starting quarterback called {v} since 1999", X[X["first"] == v], at, "Must have started a game. Type the full name.", weight=2, unit="starts")
     # Draft: the wider picture
     dr = draft.copy()
     dr["school"] = [college(nfl, c, 0) if isinstance(c, str) else None for c in dr.college]
@@ -434,28 +475,23 @@ def build_nfl():
     for a, b, words, wt in DE:
         X = cut(dr, a, b)
         f1 = X[X["round"] == 1]
-        nfl.add("which_college", f"Name a college that had a player picked first overall in the NFL draft {words}", X[X.pick == 1].assign(pid=lambda d: d.school), lambda r: f"{r.pfr_player_name}, {r.season}", "" + DT, noun="college", weight=wt)
-        nfl.add("which_college", f"Name a college that had a player picked in the top five of the NFL draft {words}", X[X.pick <= 5].assign(pid=lambda d: d.school), lambda r: f"{r.pfr_player_name}, {r.season}", "" + DT, noun="college", weight=wt)
-        nfl.add("which_team_draft", f"Name a team that has had the first overall pick in the NFL draft {words}", X[X.pick == 1].assign(pid=lambda d: "t:" + d.fr), lambda r: f"{r.pfr_player_name}, {r.season}", TT + " " + DT, noun="team", mix=.3, weight=wt)
+        nfl.add("which_college", f"Name a college that had a No. 1 pick in the NFL draft {words}", X[X.pick == 1].assign(pid=lambda d: d.school), lambda r: f"{r.pfr_player_name}, {r.season}", "" + DT, noun="college", weight=wt)
+        nfl.add("which_college", f"Name a college that had a top-five pick in the NFL draft {words}", X[X.pick <= 5].assign(pid=lambda d: d.school), lambda r: f"{r.pfr_player_name}, {r.season}", "" + DT, noun="college", weight=wt)
+        nfl.add("which_team_draft", f"Name a team that had a No. 1 pick in the NFL draft {words}", X[X.pick == 1].assign(pid=lambda d: "t:" + d.fr), lambda r: f"{r.pfr_player_name}, {r.season}", TT + " " + DT, noun="team", mix=.3, weight=wt)
         for p, nm in dict(QB="quarterback", RB="running back", WR="wide receiver", TE="tight end").items():
             Y = f1[f1.position == p]
-            nfl.add("which_college", f"Name a college that had a {nm} drafted in the first round {words}", Y.assign(pid=Y.school), lambda r: f"{r.pfr_player_name}, {r.season}", "" + DT, noun="college", weight=wt)
-            nfl.add("which_team_draft", f"Name a team that drafted a {nm} in the first round {words}", Y.assign(pid="t:" + Y.fr), lambda r: f"{r.pfr_player_name}, {r.season}", TT + " " + DT, noun="team", mix=.3, weight=wt)
+            nfl.add("which_college", f"Name a college that had a {nm} drafted in the first round of the NFL draft {words}", Y.assign(pid=Y.school), lambda r: f"{r.pfr_player_name}, {r.season}", "" + DT, noun="college", weight=wt)
+            nfl.add("which_team_draft", f"Name a team that drafted a {nm} in the first round of the NFL draft {words}", Y.assign(pid="t:" + Y.fr), lambda r: f"{r.pfr_player_name}, {r.season}", TT + " " + DT, noun="team", mix=.3, weight=wt)
         H = X[X.hof == True]
-        nfl.add("draft_hof", f"Name a Hall of Famer who was drafted {words}", H, PK, DT, weight=wt)
-        nfl.add("draft_hof", f"Name a Hall of Famer who was drafted after the first round {words}", H[H["round"] > 1], PK, DT, weight=wt)
+        nfl.add("draft_hof", f"Name a Pro Football Hall of Famer who was drafted {words}", H, PK, DT, weight=wt)
+        nfl.add("draft_hof", f"Name a Pro Football Hall of Famer who was drafted after the first round {words}", H[H["round"] > 1], PK, DT, weight=wt)
     cur = dr[dr.fr.isin(TEAM)]
     for c in sorted(cur.fr.unique()):
         s0 = {"BAL": 1996, "CAR": 1995, "JAX": 1995, "HOU": 2002, "CLE": 1980}.get(c, 1980)
         X = cur[(cur.fr == c) & (cur.season >= s0)]
         note = " Drafts by the same team in an earlier city or under an earlier name count." if c in ("LA", "LAC", "LV", "ARI", "TEN", "IND") else ""
-        nfl.add("draft_qb", f"Name a quarterback drafted by {who(c)} since {s0}, in any round", X[X.position == "QB"], PK, DT + note, team=TEAM[c], weight=2)
-        nfl.add("which_college_team", f"Name a college {who(c)} have taken a first-round pick from since {s0}", X[X["round"] == 1].assign(pid=lambda d: d.school), lambda r: f"{r.pfr_player_name}, {r.season}", "" + DT + note, team=TEAM[c], noun="college")
-        for p, nm in dict(RB="running back", WR="wide receiver", TE="tight end").items():
-            nfl.add("draft_pos_team", f"Name a {nm} drafted by {who(c)} in the first two rounds since {s0}", X[(X.position == p) & (X["round"] <= 2)], PK, DT + note, team=TEAM[c])
-        for a, b, words, wt in DE[1:]:
-            if s0 <= a:
-                nfl.add("draft_round2", f"Name a player drafted by {who(c)} in the first two rounds {words}", cut(X[X["round"] <= 2], a, b), PK, DT + note, team=TEAM[c])
+        nfl.add("draft_qb", f"Name a quarterback drafted by {who(c)} since {s0}", X[X.position == "QB"], PK, DT + note, team=TEAM[c], weight=2)
+        nfl.add("which_college_team", f"Name a college {who(c)} have drafted from in the first round since {s0}", X[X["round"] == 1].assign(pid=lambda d: d.school), lambda r: f"{r.pfr_player_name}, {r.season}", "" + DT + note, team=TEAM[c], noun="college")
     nfl.save()
 
 
@@ -538,9 +574,7 @@ def build_nba():
     wins = sides[sides.team_score_x > sides.team_score_y].groupby(["season", "team_id_x"]).size()
     champ = {y: g.idxmax()[1] for y, g in wins.groupby(level=0)}
     print("NBA champions derived:", {Y(y): P[P.team_id == c].team_abbreviation.iloc[0] for y, c in champ.items()}, "wins", {y: int(g.max()) for y, g in wins.groupby(level=0)})
-    PTIP, RTIP = "Playoff games only. Play-in games do not count.", f"Regular season only. NBA Cup finals do not count. Includes games up to {upto(R.day.max())}."
-    STAT = [("points", "points", [50, 40, 45, 30, 55, 60]), ("rebounds", "rebounds", [20, 15]), ("assists", "assists", [15, 10, 12]), ("steals", "steals", [5, 6, 4]),
-            ("blocks", "blocks", [5, 6, 4]), ("three_point_field_goals_made", "three-pointers made", [8, 7, 6, 10])]
+    PTIP, BTIP = "Play-in games do not count.", "Regular season or playoffs. Play-in games and NBA Cup finals do not count."
     NOTE = " A renamed or moved team counts only under the name it had then."
     MOVED = {"New Jersey Nets", "Brooklyn Nets", "Charlotte Hornets", "Charlotte Bobcats", "New Orleans Hornets", "New Orleans Pelicans", "Seattle SuperSonics", "Oklahoma City Thunder", "Memphis Grizzlies", "Vancouver Grizzlies", "Washington Bullets", "Washington Wizards"}
     note = lambda *t: NOTE if MOVED & set(t) else ""
@@ -549,27 +583,30 @@ def build_nba():
     code = b.drop_duplicates(["team_id", "season"], keep="last").set_index(["team_id", "season"]).team_abbreviation
     for df in (P, R, F):
         df["opp"] = [code[t, y] for t, y in zip(df.opponent_team_id, df.season)]
-    for col, label, marks in STAT:
-        pr = lambda r, c=col, u=label.replace(" made", ""): f"{num(r[c])} {u} v {r.opp}, {dt(r)}"
-        for v in marks:
-            for a, z, words, wt in PE:
-                nba.add("playoff_" + col, f"Name a player with {v}+ {label} in an NBA playoff game {words}", cut(P[P[col] >= v], a, z), pr, PTIP, weight=wt, order=col)
-                nba.add("finals_game", f"Name a player with {v}+ {label} in an NBA Finals game {words}", cut(F[F[col] >= v], a, z), pr, "NBA Finals games only.", weight=wt, order=col)
-                for tm, g in cut(P[P[col] >= v], a, z).groupby("team_display_name"):
-                    nba.add("playoff_team", f"Name a player with {v}+ {label} in a playoff game for the {tm} {words}", g, pr, PTIP + note(tm), team=tm, order=col)
-            for a, z, words, wt in RE:
-                nba.add("regular_" + col, f"Name a player with {v}+ {label} in a regular season game {words}", cut(R[R[col] >= v], a, z), pr, RTIP, weight=wt, order=col)
-                for tm, g in cut(R[R[col] >= v], a, z).groupby("team_display_name"):
-                    nba.add("regular_team", f"Name a player with {v}+ {label} in a regular season game for the {tm} {words}", g, pr, RTIP + note(tm), team=tm, order=col)
-    for v in (20, 25, 35):
-        for a, z, words, wt in PE:
-            nba.add("finals_game", f"Name a player with {v}+ points in an NBA Finals game {words}", cut(F[F.points >= v], a, z), lambda r: f"{num(r.points)} points v {r.opp}, {dt(r)}", "NBA Finals games only.", weight=wt, order="points")
+    # Only feats a fan would talk about, in short words. True: asked for each decade too.
+    ALL = pd.concat([P, R])
+    GAME = [("points", "scored {}+ points", "points", [50, 40, 60, 70], True), ("rebounds", "grabbed {}+ rebounds", "rebounds", [25, 20], True), ("assists", "had {}+ assists", "assists", [20, 15], True),
+            ("three_point_field_goals_made", "made {}+ threes", "threes", [10, 9], True), ("blocks", "had {}+ blocks", "blocks", [10], False), ("steals", "had {}+ steals", "steals", [9], False)]
+    PLAYOFF = [("points", "scored {}+ points", "points", [50, 40], True), ("rebounds", "grabbed {}+ rebounds", "rebounds", [20], True), ("assists", "had {}+ assists", "assists", [15], True), ("three_point_field_goals_made", "made {}+ threes", "threes", [8], True)]
+    FINALS = [("points", "scored {}+ points", "points", [40, 30], True), ("rebounds", "grabbed {}+ rebounds", "rebounds", [15], False), ("assists", "had {}+ assists", "assists", [10], False)]
+    line = lambda c, u: lambda r: f"{num(r[c])} {u} v {r.opp}, {dt(r)}"
+    for tag, df, where, tip, spans, rows_ in (("game_", ALL, "an NBA game", BTIP, RE, GAME), ("playoff_", P, "an NBA playoff game", PTIP, PE, PLAYOFF), ("finals_", F, "an NBA Finals game", "", PE, FINALS)):
+        for col, text, unit, marks, decades in rows_:
+            for v in marks:
+                for a, z, words, wt in spans if decades else spans[:1]:
+                    nba.add(tag + col, f"Name a player who {text.format(v)} in {where} {words}", cut(df[df[col] >= v], a, z), line(col, unit), tip, weight=wt, order=col)
+    for tm, g in ALL.groupby("team_display_name"):
+        for col, text, unit, v in (("points", "scored 40+ points", "points", 40), ("points", "scored 50+ points", "points", 50), ("rebounds", "grabbed 20+ rebounds", "rebounds", 20)):
+            nba.add("team_game", f"Name a player who {text} in a game for the {tm} since 1996-97", g[g[col] >= v], line(col, unit), BTIP + note(tm), team=tm, order=col)
     line3 = lambda r: f"{num(r.points)} points, {num(r.rebounds)} rebounds, {num(r.assists)} assists v {r.opp}, {dt(r)}"
-    for df, where, tip in [(cut(P, a, z), f"an NBA playoff game {t}", PTIP) for a, z, t, _ in PE] + [(cut(R, a, z), f"a regular season game {t}", RTIP) for a, z, t, _ in RE]:
+    for tag, df, where, tip, spans in (("combined", ALL, "an NBA game", BTIP, RE), ("combined", P, "an NBA playoff game", PTIP, PE), ("combined", F, "an NBA Finals game", "", PE)):
         big = (df[["points", "rebounds", "assists"]] >= 10).all(axis=1)
-        for text, m in (("a triple-double of points, rebounds and assists", big), ("30+ points, 10+ rebounds and 10+ assists", big & (df.points >= 30)), ("20+ points and 20+ rebounds", (df.points >= 20) & (df.rebounds >= 20)),
-                        ("30+ points and 15+ rebounds", (df.points >= 30) & (df.rebounds >= 15)), ("40+ points and 10+ assists", (df.points >= 40) & (df.assists >= 10))):
-            nba.add("combined", f"Name a player with {text} in {where}", df[m], line3, tip, weight=2, order="points")
+        for a, z, words, wt in spans:
+            nba.add(tag, f"Name a player who had a triple-double in {where} {words}", cut(df[big], a, z), line3, "10+ points, rebounds and assists. " + tip, weight=wt, order="points")
+            nba.add(tag, f"Name a player who had a 40-point triple-double in {where} {words}", cut(df[big & (df.points >= 40)], a, z), line3, tip, weight=wt, order="points")
+            nba.add(tag, f"Name a player who had 20+ points and 20+ rebounds in {where} {words}", cut(df[(df.points >= 20) & (df.rebounds >= 20)], a, z), line3, tip, weight=wt, order="points")
+    five = ALL[(ALL[["points", "rebounds", "assists", "steals", "blocks"]] >= 5).all(axis=1)]
+    nba.add("combined", "Name a player who had a 5x5 game since 1996-97", five, lambda r: f"{num(r.points)} points, {num(r.rebounds)} rebounds, {num(r.assists)} assists, {num(r.steals)} steals, {num(r.blocks)} blocks v {r.opp}, {dt(r)}", "5+ points, rebounds, assists, steals and blocks in one NBA game. " + BTIP, weight=3, order="points")
     # "Played" needs a recorded appearance: minutes, or for rows the source leaves unclear, a mention in the play-by-play.
     seen = pd.read_csv(D / "nba" / "nba_seen.csv")
     shown = set(seen[seen.played == 1][["game_id", "athlete_id"]].itertuples(index=False, name=None))
@@ -586,7 +623,7 @@ def build_nba():
         nba.add(template, text, P[P.on & keep(P)].sort_values("day"), proof, tip, team=team, weight=weight, unit="games")
 
 
-    TIP = "Played means at least one appearance in a game, not just being on the bench."
+    TIP = "Must have got on the court."
     pp = lambda r: f"{r.team_display_name}, {int(r.season)} playoffs"
     for tm in sorted(P.team_display_name.unique()):
         for a, z, words, wt in PE:
@@ -596,21 +633,23 @@ def build_nba():
     fp = lambda r: f"{r.team_display_name}, {int(r.season)} Finals"
     for a, z, words, wt in PE:
         played("finals", f"Name a player who played in the NBA Finals {words}", lambda d: isfin(d) & d.season.between(a, z), fp, TIP, weight=wt)
-        played("finals", f"Name a player who played in an NBA Finals for the winning team {words}", lambda d: iswin(d) & d.season.between(a, z), fp, TIP, weight=wt)
-    gp = R[R.minutes > 0].groupby(["pid", "season"]).agg(g=("game_id", "nunique"), **{c: (c, "sum") for c, *_ in STAT}).reset_index()
-    for col, label, marks in (("points", "points", [20, 25, 15]), ("rebounds", "rebounds", [10, 8]), ("assists", "assists", [7, 5, 8]), ("blocks", "blocks", [1.5, 2]), ("steals", "steals", [1.5])):
-        for v in marks:
-            x = gp[(gp.g >= 40) & (gp[col] / gp.g >= v)].assign(avg=lambda d: d[col] / d.g)
-            pr = lambda r, u=label: f"{r.avg:.1f} {u} a game in {Y(int(r.season))}"
-            for a, z, words, wt in PE:
-                nba.add("season_average", f"Name a player who averaged {v}+ {label} in a regular season {words}", cut(x, a, z), pr, "At least 40 games played in the season.", weight=wt, order="avg")
+        played("finals", f"Name a player who won an NBA title {words}", lambda d: iswin(d) & d.season.between(a, z), fp, "Must have played in the Finals series.", weight=wt)
+    gp = R[R.minutes > 0].groupby(["pid", "season"]).agg(g=("game_id", "nunique"), points=("points", "sum"), rebounds=("rebounds", "sum"), assists=("assists", "sum")).reset_index()
+    gp = gp[gp.g >= 40]
+    for c in ("points", "rebounds", "assists"):
+        gp[c] = gp[c] / gp.g
+    avg = lambda *k: lambda r: ", ".join(f"{r[c]:.1f} {c}" for c in k) + f" a game in {Y(int(r.season))}"
+    for text, m, k, decades in (("30+ points", gp.points >= 30, ("points",), False), ("25+ points", gp.points >= 25, ("points",), True), ("10+ assists", gp.assists >= 10, ("assists",), False),
+                                ("a double-double", (gp.points >= 10) & ((gp.rebounds >= 10) | (gp.assists >= 10)), ("points", "rebounds", "assists"), True)):
+        for a, z, words, wt in RE if decades else RE[:1]:
+            nba.add("season_average", f"Name a player who averaged {text} for an NBA season {words}", cut(gp[m], a, z), avg(*k), "Regular season, at least 40 games.", weight=2, order=k[0], unit="seasons")
 
     # ---------------------------------------------------------------- Teams, team-mates, draft, colleges, birthplaces, names
     A = pd.concat([P[P.on], R[R.on]])[["pid", "season", "season_type", "game_id", "team_id", "opponent_team_id", "team_display_name", "opp", "day", "points"]].sort_values("day")
     A["club"] = A.team_display_name
     assert A.club.nunique() == 36 and (A.club.value_counts() > 800).all(), A.club.value_counts()
     AGE = [(a, 2027 if z == 2026 else z, t.replace("2025-26", "2026-27"), k) for a, z, t, k in PE]
-    ATIP = "Regular season and playoffs. Played means at least one appearance in a game."
+    ATIP = "Regular season or playoffs. Must have got on the court."
     stint = lambda r: f"{r.club}, {Y(int(r.season))}"
     for tm in sorted(A.club.unique()):
         X = A[A.club == tm]
@@ -619,12 +658,13 @@ def build_nba():
             if a == 1997 and z == 2027 or (lo <= a and hi >= z):
                 nba.add("played_team", f"Name a player who {'has played' if z == 2027 else 'played'} for the {tm} {words if (lo, hi) == (1997, 2027) or a != 1997 or z != 2027 else f'from {Y(lo)} to {Y(hi)}' if hi < 2027 else f'since {Y(lo)}'}", cut(X, a, z), stint, ATIP + note(tm), team=tm, unit="games")
     has = A.groupby("club").pid.agg(set)
+    short = lambda t: t if t in MOVED - {"Seattle SuperSonics", "Oklahoma City Thunder"} else "Trail Blazers" if "Blazers" in t else t.rsplit(" ", 1)[1]
     for i, a in enumerate(has.index):
         for z in has.index[i + 1:]:
             both = has[a] & has[z]
             if {a, z} <= MOVED and {a, z} in ({"New Jersey Nets", "Brooklyn Nets"}, {"Charlotte Hornets", "Charlotte Bobcats"}, {"New Orleans Hornets", "New Orleans Pelicans"}, {"Vancouver Grizzlies", "Memphis Grizzlies"}, {"Washington Bullets", "Washington Wizards"}):
                 continue
-            nba.add("played_both", f"Name a player who has played for both the {a} and the {z} since 1996-97", A[A.pid.isin(both) & A.club.isin([a, z])], stint, ATIP + note(a, z), team=a, unit="games")
+            nba.add("played_both", f"Name a player who has played for both the {short(a)} and the {short(z)} since 1996-97", A[A.pid.isin(both) & A.club.isin([a, z])], stint, ATIP + note(a, z), team=a, unit="games")
     # As answers, a renamed team is one team. Seattle and Oklahoma City stay apart.
     ONE = {"Washington Bullets": "Washington Wizards", "New Jersey Nets": "Brooklyn Nets", "Vancouver Grizzlies": "Memphis Grizzlies", "Charlotte Bobcats": "Charlotte Hornets", "New Orleans Hornets": "New Orleans Pelicans"}
     NICKS = {"Philadelphia 76ers": ["Sixers", "Philly"], "Cleveland Cavaliers": ["Cavs"], "Dallas Mavericks": ["Mavs"], "Minnesota Timberwolves": ["Wolves", "T-Wolves"], "Portland Trail Blazers": ["Blazers", "Portland"], "LA Clippers": ["Los Angeles Clippers", "Clips", "Los Angeles"],
@@ -646,18 +686,27 @@ def build_nba():
         nba.add("which_team", f"Name a team {nba.names[p]} has played for" + (" since 1996-97" if p in early else ""), mine.assign(pid="t:" + mine.one), lambda r: Y(int(r.season)) + (f", as the {r.club}" if r.club != r.one else ""), NT, noun="team", mix=.3, unit="games")
     for v in (6, 7, 8, 9, 10):
         X = A[A.pid.isin(nt[nt >= v].index)].drop_duplicates("pid", keep="last")
-        nba.add("team_many", f"Name a player who has played for {v} or more teams since 1996-97", X, lambda r: f"{nt[r.pid]} teams, last {r.club}", ATIP + " A renamed team counts as one team, but Seattle and Oklahoma City are separate.", weight=3)
+        nba.add("team_many", f"Name a player who has played for {v}+ NBA teams since 1996-97", X, lambda r: f"{nt[r.pid]} teams, last {r.club}", ATIP + " A renamed team counts as one team, but Seattle and Oklahoma City are separate.", weight=3)
     key = A[["game_id", "team_id", "pid"]]
-    MT = "Both played in the same game for the same team, regular season or playoffs."
+    MT = "Both must have played in the same game for the same team."
+    withs = {}
     for n_, p in enumerate(fame_.index[:110]):
         mine = A.loc[A.pid == p, ["game_id", "team_id"]]
         X = A.merge(mine, on=["game_id", "team_id"])
         X, nm = X[X.pid != p], nba.names[p]
-        nba.add("mate", f"Name a player who has been a team-mate of {nm}" + (" since 1996-97" if p in early else ""), X, stint, MT, team=nm, weight=2, unit="games together")
+        if n_ < 45:
+            withs[p] = X.drop_duplicates("pid").set_index("pid")[["club", "season"]]
+        nba.add("mate", f"Name an NBA teammate of {nm}" + (" since 1996-97" if p in early else ""), X, stint, MT, team=nm, weight=2, unit="games together")
         if n_ < 60:
             for a, z, words, wt in AGE[1:4]:
                 if X.season.min() < a or X.season.max() > z:
-                    nba.add("mate_era", f"Name a player who was a team-mate of {nm} {words}", cut(X, a, z), stint, MT, team=nm, unit="games together")
+                    nba.add("mate_era", f"Name an NBA teammate of {nm} {words}", cut(X, a, z), stint, MT, team=nm, unit="games together")
+    for i, p in enumerate(withs):
+        for q in list(withs)[i + 1:]:
+            both = withs[p].index.intersection(withs[q].index).difference([p, q])
+            if len(both) >= 8:
+                say = lambda r, p=p, q=q: "; ".join(f"with {nba.names[x]}, {withs[x].club[r.pid]}, {Y(int(withs[x].season[r.pid]))}" for x in (p, q))
+                nba.add("mate_both", f"Name a player who has been a teammate of both {nba.names[p]} and {nba.names[q]} since 1996-97", A[A.pid.isin(both)].drop_duplicates("pid"), say, "They do not have to be teammates at the same time. " + MT, team=nba.names[p])
     # Finals and titles by team, across the years
     F_ = P[P.on & isfin(P)].copy()
     F_["won"], F_["club"] = iswin(F_), F_.team_display_name
@@ -666,19 +715,19 @@ def build_nba():
         nba.add("finals_team", f"Name a player who has played for the {tm} in the NBA Finals since 1996-97", X, fp, TIP + note(tm), team=tm, weight=2, unit="games")
         nba.add("title_team", f"Name a player who has won an NBA title with the {tm} since 1996-97", X[X.won], fp, "Must have played in the Finals series." + note(tm), team=tm, weight=2, unit="games")
     for a, z, words, wt in PE:
-        nba.add("finals_lost", f"Name a player who played in an NBA Finals for the losing team {words}", cut(F_[~F_.won], a, z), fp, TIP, weight=wt, unit="games")
+        nba.add("finals_lost", f"Name a player who lost in the NBA Finals {words}", cut(F_[~F_.won], a, z), fp, TIP, weight=wt, unit="games")
         X = cut(F_, a, z)
         for text, Z in (("played in the NBA Finals", X), ("won the NBA title", X[X.won]), ("lost in the NBA Finals", X[~X.won])):
             nba.add("which_team_won", f"Name a team that has {text} {words}", Z.drop_duplicates(["season", "team_id"]).assign(pid=lambda d: "t:" + d.club.replace(ONE)), lambda r: f"{int(r.season)}", NT, noun="team", mix=.4, weight=3)
     yrs = F_[F_.won].groupby("pid").season.nunique()
     for v in (2, 3, 4):
-        nba.add("titles_many", f"Name a player who has won {v} or more NBA titles since 1996-97", F_[F_.won & F_.pid.isin(yrs[yrs >= v].index)].drop_duplicates(["pid", "season"]), fp, "Must have played in the Finals series each time.", weight=3, unit="titles")
+        nba.add("titles_many", f"Name a player who has won {v}+ NBA titles since 1996-97", F_[F_.won & F_.pid.isin(yrs[yrs >= v].index)].drop_duplicates(["pid", "season"]), fp, "Must have played in the Finals series each time.", weight=3, unit="titles")
     X = F_[F_.won]
     two = X.assign(o=X.club.replace(ONE)).groupby("pid").o.nunique()
-    nba.add("titles_many", "Name a player who has won NBA titles with two or more teams since 1996-97", X[X.pid.isin(two[two >= 2].index)].drop_duplicates(["pid", "season"]), fp, "Must have played in the Finals series each time.", weight=3, unit="titles")
+    nba.add("titles_many", "Name a player who has won NBA titles with 2+ teams since 1996-97", X[X.pid.isin(two[two >= 2].index)].drop_duplicates(["pid", "season"]), fp, "Must have played in the Finals series each time.", weight=3, unit="titles")
     ff = F_.groupby("pid").season.nunique()
     for v in (3, 4, 5):
-        nba.add("titles_many", f"Name a player who has played in {v} or more NBA Finals since 1996-97", F_[F_.pid.isin(ff[ff >= v].index)].drop_duplicates(["pid", "season"]), fp, TIP, weight=3, unit="Finals")
+        nba.add("titles_many", f"Name a player who has played in {v}+ NBA Finals since 1996-97", F_[F_.pid.isin(ff[ff >= v].index)].drop_duplicates(["pid", "season"]), fp, TIP, weight=3, unit="Finals")
     for p in [p for p in fame_.index if p in set(F_.pid)][:45]:
         mine = F_[F_.pid == p]
         X = F_[[(g, o) in set(zip(mine.game_id, mine.team_id)) for g, o in zip(F_.game_id, F_.opponent_team_id)]] if len(mine) else F_[:0]
@@ -724,41 +773,38 @@ def build_nba():
     dr["pid"] = pids
     print("NBA draft picks", len(dr), "| linked to a player", sum(isinstance(p, int) for p in pids), "| played under another name:", odd[:12])
     DRP = lambda r: f"Pick {int(r.overall_pick)}, {int(r.season)}, {r.team_display_name}"
-    DRT = "NBA draft, from 2003 on. The team is the one that made the pick, even if the player was traded that night."
-    DR = [(2003, 2026, "since 2003", 3), (2020, 2026, "in the 2020s, up to 2026", 3), (2010, 2019, "in the 2010s", 3), (2003, 2009, "from 2003 to 2009", 3)]
+    DRT = "The team is the one that made the pick, even if the player was traded that night."
+    DR = [(2003, 2026, "since 2003", 3), (2020, 2026, "in the 2020s, up to 2026", 3), (2010, 2019, "in the 2010s", 3), (2003, 2009, "in the 2000s (2003 to 2009)", 3)]
     dr["season_"], dr["season"] = dr.season, dr.season + 1  # so that the era works like the seasons do
     DRP = lambda r: f"Pick {int(r.overall_pick)}, {int(r.season_)}, {r.team_display_name}"
     for a, z, words, wt in DR:
         X = dr[dr.season_.between(a, z)]
-        for v, text in ((1, "first overall"), (3, "in the top three"), (5, "in the top five"), (10, "in the top 10")):
-            nba.add("draft_top", f"Name a player picked {text} in the NBA draft {words}", X[X.overall_pick <= v], DRP, DRT, weight=wt)
+        for v, text in ((1, "No. 1"), (3, "top-three"), (5, "top-five"), (10, "top-10")):
+            nba.add("draft_top", f"Name a {text} pick in the NBA draft {words}", X[X.overall_pick <= v], DRP, DRT, weight=wt)
         for tm, g in X.groupby("team_display_name"):
             nba.add("draft_team", f"Name a player drafted by the {tm} {words}", g, DRP, DRT + note(tm), team=tm)
         named = X[X.college_name.notna()]
         for c, g in named.groupby("college_name"):
-            nba.add("draft_college", f"Name a player drafted into the NBA out of {c} {words}", g, DRP, DRT)
-        for v, text in ((1, "first overall"), (5, "in the top five"), (3, "in the top three")):
+            nba.add("draft_college", f"Name an NBA draft pick from {c} {words}", g, DRP, DRT)
+        for v, text in ((1, "No. 1"), (5, "top-five"), (3, "top-three")):
             Z = named[named.overall_pick <= v]
-            nba.add("which_college", f"Name a college that had a player picked {text} in the NBA draft {words}", Z.assign(pid=[college(nba, c) for c in Z.college_name]), lambda r: f"{r.athlete_display_name}, {int(r.season_)}", "", noun="college", weight=wt)
+            nba.add("which_college", f"Name a college that had a {text} pick in the NBA draft {words}", Z.assign(pid=[college(nba, c) for c in Z.college_name]), lambda r: f"{r.athlete_display_name}, {int(r.season_)}", "", noun="college", weight=wt)
         Z = X[X.overall_pick <= 3]
-        nba.add("which_team_draft", f"Name a team that has had a top-three pick in the NBA draft {words}", Z.assign(pid="t:" + Z.team_display_name.replace(ONE)), lambda r: f"{r.athlete_display_name}, {int(r.season_)}", NT + " Draft-night trades do not count.", noun="team", mix=.3, weight=wt)
-        Z = X[(X.overall_pick > 30) & X.pid.isin(set(A.pid))]
-        for tm, g in Z.groupby("team_display_name"):
-            nba.add("draft_round2", f"Name a second-round pick of the {tm} {words} who made it to an NBA game", g, DRP, DRT + note(tm), team=tm)
+        nba.add("which_team_draft", f"Name a team that had a top-three pick in the NBA draft {words}", Z.assign(pid="t:" + Z.team_display_name.replace(ONE)), lambda r: f"{r.athlete_display_name}, {int(r.season_)}", NT + " Draft-night trades do not count.", noun="team", mix=.3, weight=wt)
     for c, n in dr[dr["round"] == 1].college_name.value_counts().items():
         nba.fame[college(nba, c)] = int(n)
     # Colleges: the last one a player went to. Names come from the draft file.
     school = dr.dropna(subset=["college_id"]).drop_duplicates("college_id").set_index("college_id").college_name
     U = A.join(info, on="pid")
     U["school"] = U.college_id.map(school)
-    UT = "The last college counts for a player who went to more than one. " + ATIP
+    UT = "If a player went to more than one college, the last one counts. " + ATIP
     nu = U.dropna(subset=["school"]).groupby("school").pid.nunique().sort_values(ascending=False)
-    for c in nu.index[:60]:
+    for rank_, c in enumerate(nu.index[:60]):
         X = U[U.school == c]
-        nba.add("college", f"Name a player who went from {c} to the NBA and has played since 1996-97", X, stint, UT, weight=2, unit="games")
-        for a, z, words, wt in AGE[1:4]:
-            nba.add("college", f"Name {an(c)} {c} player who played in the NBA {words}", cut(X, a, z), stint, UT, unit="games")
-    top = set(nu.index[:12])
+        nba.add("college", f"Name an NBA player who went to {c} since 1996-97", X, stint, UT, weight=2, unit="games")
+        for a, z, words, wt in AGE[1:4] if rank_ < 15 else []:
+            nba.add("college", f"Name {an(c)} {c} player who was in the NBA {words}", cut(X, a, z), stint, UT, unit="games")
+    top = set(nu.index[:6])
     for (tm, c), X in U[U.school.isin(top)].groupby(["club", "school"]):
         nba.add("college_team", f"Name {an(c)} {c} player who has played for the {tm} since 1996-97", X, stint, UT + note(tm), team=tm, unit="games")
     # Birthplaces: Wikidata's place, in the country it belongs to today, checked against ESPN's.
@@ -784,24 +830,24 @@ def build_nba():
     assert not lost_, f"no birthplace: {lost_}"
     U["land"] = U.pid.map(land)
     born = lambda r: (f"{place[r.pid]}, " if place[r.pid] else "") + f"played for {r.club}, {Y(int(r.season))}"
-    BT = "Where the player was born, in today's countries, not who they play for. " + ATIP
+    BT = "Where they were born, in today's countries, not who they play for. " + ATIP
     abroad = U[U.land != "United States"]
     print("NBA birthplaces:", abroad.groupby("land").pid.nunique().sort_values(ascending=False).head(25).to_dict())
     NAMES = {"Netherlands": "the Netherlands", "United Kingdom": "the United Kingdom", "Bahamas": "the Bahamas", "Dominican Republic": "the Dominican Republic", "Czech Republic": "the Czech Republic", "Democratic Republic of the Congo": "DR Congo"}
     for c, X in abroad.groupby("land"):
-        nba.add("born", f"Name a player born in {NAMES.get(c, c)} who has played in the NBA since 1996-97", X, born, BT, weight=3, unit="games")
+        nba.add("born", f"Name an NBA player born in {NAMES.get(c, c)} since 1996-97", X, born, BT, weight=3, unit="games")
         for a, z, words, wt in AGE[1:4]:
             nba.add("born", f"Name a player born in {NAMES.get(c, c)} who played in the NBA {words}", cut(X, a, z), born, BT, unit="games")
     for tm, X in abroad.groupby("club"):
-        nba.add("born_team", f"Name a player born outside the United States who has played for the {tm} since 1996-97", X, lambda r: f"born in {NAMES.get(r.land, r.land)}, {Y(int(r.season))}", BT + " Puerto Rico and the US Virgin Islands count as outside." + note(tm), team=tm, unit="games")
+        nba.add("born_team", f"Name {an(tm)} {tm} player born outside the United States since 1996-97", X, lambda r: f"born in {NAMES.get(r.land, r.land)}, {Y(int(r.season))}", BT + " Puerto Rico and the US Virgin Islands count as outside." + note(tm), team=tm, unit="games")
     # Names
     X = A.join(first_last(nba.names), on="pid")
     for col, tm, text, top_, wt in (("last", "surname_is", "with the surname {}", 45, 1), ("first", "first_name", "called {}", 45, 1), ("ini", "initials", "with the initials {}", 60, 1)):
         n = X.groupby(col).pid.nunique()
         for v in n[(n >= MIN) & (n <= 70)].sort_values(ascending=False).index[:top_]:
             shown_ = f"{v[0]}.{v[1]}." if col == "ini" else v
-            tip = ATIP + (" Goes by the first name they are known by. Type the full name." if col == "first" else " Type the full name.")
-            nba.add(tm, f"Name a player {text.format(shown_)} who has played in the NBA since 1996-97", X[X[col] == v], stint, tip, unit="games")
+            tip = ATIP + (" Type the full name." if col == "first" else " Type the full name.")
+            nba.add(tm, f"Name an NBA player {text.format(shown_)} since 1996-97", X[(X[col] == v) | (X.ini2 == v)], stint, tip, unit="games")
     nba.save()
 
 
@@ -919,34 +965,33 @@ def build_football():
     fame = (3 * g1.n).add(a1.n, fill_value=0) * (1 - (2026 - yr) / 130)
     fame = (np.log1p(fame.fillna(0)) + nat.isin(big).reindex(fame.index) * .5).to_dict()
     fb = Bank("football", names, fame)
-    GT = "Men's World Cups up to 2026. Own goals and shootout goals do not count."
-    AT = "Men's World Cups only. Played means at least one appearance in a match."
+    GT = "Men's World Cups. Own goals and shootout goals do not count."
+    AT = "Men's World Cups. Must have got on the pitch."
     the = lambda c: f"the {c}" if c in ("Netherlands", "United States", "Soviet Union", "Republic of Ireland", "Czech Republic", "United Arab Emirates") else c
     ger = lambda c: " West Germany counts as Germany." if c == "Germany" else " Zaire counts as DR Congo." if c == "DR Congo" else ""
     pg = lambda r: f"v {r.opp}, {r.season}, {r.minute_label}"
     FE = [(1930, 2026, "up to 2026", 3), (2020, 2026, "in the 2020s (2022 and 2026)", 3), (2010, 2018, "in the 2010s (2010, 2014 and 2018)", 3), (2000, 2006, "in the 2000s (2002 and 2006)", 3), (1990, 1998, "in the 1990s (1990, 1994 and 1998)", 2),
-          (1982, 1986, "in the 1980s (1982 and 1986)", 2), (1970, 1978, "in the 1970s (1970, 1974 and 1978)", 1), (1930, 1966, "from 1930 to 1966", 1)]
+          (1982, 1986, "in the 1980s (1982 and 1986)", 2), (1970, 1978, "in the 1970s (1970, 1974 and 1978)", 1), (1930, 1966, "before 1970 (1930 to 1966)", 1)]
     pm = goals.groupby(["pid", "match_id"]).agg(n=("goal_id", "size"), season=("season", "first"), opp=("opp", "first"), side=("side", "first")).reset_index()
     pt = goals.groupby(["pid", "season"]).agg(n=("goal_id", "size"), side=("side", "first")).reset_index()
     pc = goals.groupby("pid").agg(n=("goal_id", "size"), side=("side", "last"), a=("season", "min"), season=("season", "max")).reset_index()
     KO = {"round of 32", "semi-finals", "final", "round of 16", "quarter-finals", "third-place match"}
     for a, z, words, wt in FE:
-        span = f"at the World Cup {words}" if words != "up to 2026" else "at the World Cup, up to 2026"
-        fb.add("match_hat_trick", f"Name a player who scored 3+ goals in a match {span}", cut(pm[pm.n >= 3], a, z), lambda r: f"{r.n} goals v {r.opp}, {r.season}", GT, weight=wt, order="n")
-        fb.add("match_brace", f"Name a player who scored 2+ goals in a match {span}", cut(pm[pm.n >= 2], a, z), lambda r: f"{r.n} goals v {r.opp}, {r.season}", GT, weight=wt, order="n")
-        for v in (5, 4, 6, 3):
-            fb.add("tournament_goals", f"Name a player who scored {v}+ goals in a single World Cup {words}", cut(pt[pt.n >= v], a, z), lambda r: f"{r.n} goals in {r.season} for {r.side}", GT, weight=wt, order="n")
+        fb.add("match_hat_trick", f"Name a player who scored a World Cup hat-trick {words}", cut(pm[pm.n >= 3], a, z), lambda r: f"{r.n} goals v {r.opp}, {r.season}", GT, weight=wt, order="n")
+        fb.add("match_brace", f"Name a player who scored 2+ goals in a World Cup match {words}", cut(pm[pm.n >= 2], a, z), lambda r: f"{r.n} goals v {r.opp}, {r.season}", GT, weight=wt, order="n")
+        for v in (5, 3):
+            fb.add("tournament_goals", f"Name a player who scored {v}+ goals at one World Cup {words}", cut(pt[pt.n >= v], a, z), lambda r: f"{r.n} goals in {r.season} for {r.side}", GT, weight=wt, order="n")
         fb.add("final_goal", f"Name a player who scored in a World Cup final {words}", cut(goals[goals.stage_name == "final"], a, z), pg, GT + " 1950 had no final match.", weight=wt)
         fb.add("semi_goal", f"Name a player who scored in a World Cup semi-final {words}", cut(goals[goals.stage_name == "semi-finals"], a, z), pg, GT, weight=wt)
         fb.add("knockout_goal", f"Name a player who scored in a World Cup knockout match {words}", cut(goals[goals.stage_name.isin(KO)], a, z), pg, GT + " The third-place match counts.", weight=wt)
         fb.add("penalty_goal", f"Name a player who scored a penalty in a World Cup match {words}", cut(goals[goals.penalty == 1], a, z), pg, GT, weight=wt)
         fb.add("late_goal", f"Name a player who scored in extra time of a World Cup match {words}", cut(goals[goals.match_period.str.contains("extra time")], a, z), pg, GT, weight=wt)
-    for v in (5, 6, 8, 10):
-        fb.add("career_goals", f"Name a player with {v}+ World Cup goals in their career, up to 2026", pc[pc.n >= v], lambda r: f"{r.n} goals for {r.side}, {r.a} to {r.season}" if r.a != r.season else f"{r.n} goals for {r.side} in {r.season}", GT, weight=3, order="n")
+    for v in (5, 10):
+        fb.add("career_goals", f"Name a player who has scored {v}+ World Cup goals, up to 2026", pc[pc.n >= v], lambda r: f"{r.n} goals for {r.side}, {r.a} to {r.season}" if r.a != r.season else f"{r.n} goals for {r.side} in {r.season}", GT, weight=3, order="n")
     two = goals.groupby("pid").season.nunique()
     for v in (3, 4):
         ids = two[two >= v].index
-        fb.add("career_goals", f"Name a player who scored at {v} or more different World Cups, up to 2026", pc[pc.pid.isin(ids)], lambda r: f"{r.n} goals for {r.side}, {r.a} to {r.season}", GT, weight=3, order="n")
+        fb.add("career_goals", f"Name a player who has scored at {v}+ World Cups, up to 2026", pc[pc.pid.isin(ids)], lambda r: f"{r.n} goals for {r.side}, {r.a} to {r.season}", GT, weight=3, order="n")
     for c in sorted(goals.side.unique()):
         G = goals[goals.side == c]
         for a, z, words, wt in FE[1:]:
@@ -956,7 +1001,7 @@ def build_football():
         fb.add("country_knockout", f"Name a player who scored for {the(c)} in a World Cup knockout match, up to 2026", G[G.stage_name.isin(KO)], pg, GT + ger(c) + " The third-place match counts.", team=c)
         fb.add("against_country", f"Name a player who scored against {the(c)} at the World Cup, up to 2026", goals[one(goals.opp) == c], pg, GT + ger(c), team=c)
     ap = apps[apps.stage_name == "final"]
-    for a, z, words, wt in [(1970, 2026, "from 1970 to 2026", 3)] + FE[1:-1]:
+    for a, z, words, wt in [(1970, 2026, "since 1970", 3)] + FE[1:-1]:
         fb.add("final_played", f"Name a player who played in a World Cup final {words}", cut(ap, a, z), lambda r: f"{r.match_name}, {r.season}", AT, weight=wt)
     # ---------------------------------------------------------------- Finals, shootouts, cards, keepers, managers, countries
     for c, x in ap.groupby("side"):
@@ -986,6 +1031,11 @@ def build_football():
         fb.add("sent_off", f"Name a player who has been sent off for {the(c)} at the World Cup since 1970", off_[off_.side == c], mm, "Men's World Cups. Straight reds and second yellows both count." + ger(c), team=c)
     old = men("squads").assign(season=lambda d: d.tournament_id.str[-4:].astype(int))
     sq = pd.concat([old[["season", "team_name", "pid", "position_code"]], pd.DataFrame(SQ26)], ignore_index=True).assign(side=lambda d: one(d.team_name))
+    # Teammates: picked in the same squad
+    star = pd.Series(fame).loc[lambda q: [not str(p).startswith(("c:", "n:")) for p in q.index]].sort_values(ascending=False)
+    for p in star.index[:140]:
+        X = sq.merge(sq.loc[sq.pid == p, ["season", "side"]].drop_duplicates(), on=["season", "side"])
+        fb.add("mate", f"Name a World Cup teammate of {fb.names[p]}", X[X.pid != p].drop_duplicates(["pid", "season"]), lambda r: f"{r.side}, {r.season}", "Picked in the same World Cup squad, even if they did not play.", team=fb.names[p], weight=2, unit="World Cups")
     keep = apps.merge(sq[["season", "pid", "position_code"]].drop_duplicates(["season", "pid"]).rename(columns={"position_code": "pos"}), on=["season", "pid"], how="left")
     print("World Cup appearances with no squad position:", int(keep.pos.isna().sum()))
     keep = keep[keep.pos == "GK"]
@@ -995,9 +1045,9 @@ def build_football():
     for v in (4, 5, 3):
         X = sq[sq.pid.isin(ns[ns >= v].index)].sort_values("season")
         yrs_ = X.groupby("pid").season.agg(lambda q: ", ".join(map(str, sorted(set(q)))))
-        fb.add("squads_many", f"Name a player picked in {v} or more World Cup squads, up to 2026", X.drop_duplicates("pid"), lambda r: f"{r.side}, {yrs_[r.pid]}", "Men's World Cups. Being in the squad is enough.", weight=3)
+        fb.add("squads_many", f"Name a player who has been to {v}+ World Cups, up to 2026", X.drop_duplicates("pid"), lambda r: f"{r.side}, {yrs_[r.pid]}", "Men's World Cups. Being in the squad is enough.", weight=3)
         for c, x in X.groupby("side"):
-            fb.add("squads_many", f"Name a player picked in {v} or more World Cup squads for {the(c)}, up to 2026", x.drop_duplicates("pid"), lambda r: yrs_[r.pid], "Men's World Cups. Being in the squad is enough." + ger(c), team=c)
+            fb.add("squads_many", f"Name a player who has been to {v}+ World Cups with {the(c)}, up to 2026", x.drop_duplicates("pid"), lambda r: yrs_[r.pid], "Men's World Cups. Being in the squad is enough." + ger(c), team=c)
     for c in sorted(apps.side.unique()):
         fb.add("country_keeper", f"Name a goalkeeper who has played for {the(c)} at the World Cup since 1970", keep[keep.side == c], mm, AT + ger(c), team=c, unit="games")
         X = on[on.side == c]
@@ -1015,7 +1065,7 @@ def build_football():
         fb.add("manager_country", f"Name a manager who took {the(c)} to a World Cup, up to 2022", x, ma_, MT + ger(c), team=c, weight=2, unit="games")
     ko_m = mg[mg.stage_name.isin(["semi-finals", "final"])]
     for a, z, words, wt in [(1930, 2022, "up to 2022", 3)] + FE[2:-1]:
-        fb.add("manager_era", f"Name a manager at a World Cup {words}" if a != 1930 else "Name a manager who has taken two or more countries to the World Cup, up to 2022", cut(mg, a, z) if a != 1930 else mg[mg.groupby("pid").side.transform("nunique") >= 2], ma_, MT, weight=wt, unit="games")
+        fb.add("manager_era", f"Name a manager at a World Cup {words}" if a != 1930 else "Name a manager who has taken 2+ countries to the World Cup, up to 2022", cut(mg, a, z) if a != 1930 else mg[mg.groupby("pid").side.transform("nunique") >= 2], ma_, MT, weight=wt, unit="games")
         fb.add("manager_era", f"Name a manager who took a team to a World Cup semi-final {words}", cut(ko_m[ko_m.stage_name == "semi-finals"], a, z), ma_, MT + " 1950, 1974, 1978 and 1982 had other formats; only matches called semi-finals count.".replace("1982 had", "1982 had") if a < 1980 else MT, weight=wt)
         fb.add("manager_era", f"Name a manager who took a team to a World Cup final {words}", cut(ko_m[ko_m.stage_name == "final"], a, z), ma_, MT + (" 1950 had no final match." if a < 1950 else ""), weight=wt)
     # Countries as answers
@@ -1031,7 +1081,7 @@ def build_football():
     for c in sorted(X.t.unique()):
         fb.entity(f"n:{c}", c, LAND.get(c, []), int(n[c]))
     X["pid"] = "n:" + X.t
-    CT = "Men's World Cups. West Germany counts as Germany, and Zaire as DR Congo. Other countries count under the name they had then."
+    CT = "Men's World Cups. West Germany counts as Germany, and Zaire as DR Congo."
     cw = lambda r: f"v {r.o}, {r.season}"
     SH = " A shootout win counts as a win."
     top4 = men("tournament_standings").assign(season=lambda d: d.tournament_id.str[-4:].astype(int))[["season", "team_name", "position"]]
@@ -1051,8 +1101,8 @@ def build_football():
         has_ = "has " if words == "up to 2026" else ""
         fb.add("which_country_era", f"Name a country that {has_}played at the World Cup {words}", Y, cw, CT, weight=wt, unit="games", **CK)
         fb.add("which_country_era", f"Name a country that {has_ or ''}won a match at the World Cup {words}", Y[Y.won], cw, CT + SH, weight=wt, unit="wins", **CK)
-        fb.add("which_country", f"Name a country that {has_}finished in the top four at a World Cup {words}", T4, lambda r: f"{pl_[r.position]}, {r.season}", CT, weight=wt, **CK)
-        fb.add("which_country", f"Name a country that {has_}finished first or second at a World Cup {words}", T4[T4.position <= 2], lambda r: f"{pl_[r.position]}, {r.season}", CT, weight=wt, **CK)
+        fb.add("which_country", f"Name a country that {has_}made the top four at a World Cup {words}", T4, lambda r: f"{pl_[r.position]}, {r.season}", CT, weight=wt, **CK)
+        fb.add("which_country", f"Name a country that {has_}made the top two at a World Cup {words}", T4[T4.position <= 2], lambda r: f"{pl_[r.position]}, {r.season}", CT, weight=wt, **CK)
         fb.add("which_country", f"Name a country that {has_}played in a World Cup quarter-final {words}", Y[Y.stage == "quarter-finals"], cw, CT + " Only matches called quarter-finals count.", weight=wt, **CK)
         fb.add("which_country", f"Name a country that {has_}lost a World Cup penalty shootout {words}", Y[(Y.pens == 1) & Y.lost], cw, CT, weight=wt, **CK)
         fb.add("which_country", f"Name a country that {has_}won a World Cup penalty shootout {words}", Y[(Y.pens == 1) & Y.won], cw, CT, weight=wt, **CK)
@@ -1061,20 +1111,20 @@ def build_football():
             fb.add("which_country", f"Name a country that played at the World Cup {words} without winning a match", Y[~Y.t.isin(ever)], cw, CT + SH, weight=wt, unit="games", **CK)
     fb.add("which_country", "Name a country that has never won a match at the World Cup, up to 2026", X[~X.t.isin(X[X.won].t)], cw, CT + " It must have played at one." + SH, weight=3, unit="games", **CK)
     cups = X.groupby("t").season.nunique()
-    fb.add("which_country", "Name a country that has played at exactly one World Cup, up to 2026", X[X.t.isin(cups[cups == 1].index)], lambda r: f"{r.season}", CT, weight=3, unit="games", **CK)
+    fb.add("which_country", "Name a country that has played at only one World Cup, up to 2026", X[X.t.isin(cups[cups == 1].index)], lambda r: f"{r.season}", CT, weight=3, unit="games", **CK)
     for v in (10, 8, 5):
-        fb.add("which_country", f"Name a country that has played at {v} or more World Cups, up to 2026", X[X.t.isin(cups[cups >= v].index)].drop_duplicates(["pid", "season"]), lambda r: f"first in {r.season}", CT, weight=2, unit="World Cups", **CK)
+        fb.add("which_country", f"Name a country that has played at {v}+ World Cups, up to 2026", X[X.t.isin(cups[cups >= v].index)].drop_duplicates(["pid", "season"]), lambda r: f"first in {r.season}", CT, weight=2, unit="World Cups", **CK)
     conf = pd.read_csv(W / "teams.csv").set_index("team_name").confederation_code.to_dict()
     for t in json.loads((V / "worldcup.teams.json").read_text()):
         c = CN.get(t["name"], t["name"])
         conf.setdefault(c if c in cups else {"Czechia": "Czech Republic", "Türkiye": "Turkey", "Bosnia & Herzegovina": "Bosnia and Herzegovina", "Korea Republic": "South Korea"}.get(c, c), t["confed"])
     assert set(X.t) <= set(conf), set(X.t) - set(conf)
-    WHERE = {"CAF": "African", "AFC": "Asian", "CONCACAF": "North or Central American or Caribbean", "CONMEBOL": "South American"}
+    WHERE = {"CAF": "African", "AFC": "Asian", "CONCACAF": "North or Central American", "CONMEBOL": "South American"}
     for k, nm in WHERE.items():
         for a, z, words, wt in FE[:4]:
             Y = cut(X[X.t.map(conf) == k], a, z)
-            fb.add("which_country_era", f"Name a{'n' if nm[0] == 'A' else ''} {nm} country that has played at the World Cup {words}", Y, cw, CT + f" The country must belong to {k}.", weight=2, unit="games", **CK)
-        fb.add("which_country_era", f"Name a{'n' if nm[0] == 'A' else ''} {nm} country that has played in a World Cup knockout match, up to 2026", X[(X.t.map(conf) == k) & X.stage.isin(KO)], cw, CT + f" The country must belong to {k}.", weight=2, unit="games", **CK)
+            fb.add("which_country_era", f"Name a{'n' if nm[0] == 'A' else ''} {nm} country that has played at the World Cup {words}", Y, cw, CT + (" Caribbean countries count." if k == "CONCACAF" else "") + f" The country must belong to {k}.", weight=2, unit="games", **CK)
+        fb.add("which_country_era", f"Name a{'n' if nm[0] == 'A' else ''} {nm} country that has played in a World Cup knockout match, up to 2026", X[(X.t.map(conf) == k) & X.stage.isin(KO)], cw, CT + (" Caribbean countries count." if k == "CONCACAF" else "") + f" The country must belong to {k}.", weight=2, unit="games", **CK)
     for c in sorted(X.t.unique()):
         Y = X[X.o == c]
         g_ = " West Germany's matches count." if c == "Germany" else ""
@@ -1087,7 +1137,7 @@ def build_football():
         k = Z.groupby(col).pid.nunique()
         for v in k[(k >= MIN) & (k <= 70)].sort_values(ascending=False).index[:top_]:
             shown_ = f"{v[0]}.{v[1]}." if col == "ini" else v
-            fb.add(tm, f"Name a player {text.format(shown_)} who has played at the World Cup since 1970", Z[Z[col] == v], mm, AT + " Type the full name.", unit="games")
+            fb.add(tm, f"Name a World Cup player {text.format(shown_)} since 1970", Z[(Z[col] == v) | (Z.ini2 == v)], mm, AT + " Type the full name.", unit="games")
     fb.save()
 
 

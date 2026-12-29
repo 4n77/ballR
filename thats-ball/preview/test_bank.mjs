@@ -7,21 +7,26 @@ for (const s of ['nfl', 'nba', 'football']) {
   const people = JSON.parse(fs.readFileSync(`${dir}/${s}-people.json`)), qs = JSON.parse(fs.readFileSync(`${dir}/${s}-questions.json`));
   const ix = M.index(s, people), t0 = Date.now(); let full = 0, sur = 0, non = 0, slow = 0;
   if (new Set(qs.map(q => q.id)).size !== qs.length) fail(s, 'duplicate question ids');
+  if (new Set(qs.map(q => q.q)).size !== qs.length) fail(s, 'two prompts with the same words');
   if (new Set(qs.map(q => q.t + q.h)).size !== qs.length) fail(s, 'duplicate answer sets in a template');
   for (const q of qs) {
     const ids = q.a.map(a => a[0]);
-    if (ids.length < 5 || ids.length > 300) fail(q.q, 'answer count', ids.length);
+    if (ids.length < 5 || ids.length > 600) fail(q.q, 'answer count', ids.length);
     if (new Set(ids).size !== ids.length) fail(q.q, 'duplicate answers');
     if (q.a.filter(a => a[1] === 4).length !== 1) fail(q.q, 'needs exactly one top answer');
     if (/\b(undefined|nan|NaT|None)\b/.test(q.a.map(a => a[2]).join())) fail(q.q, 'broken proof');
     if (!q.k) fail(q.q, 'no kind');
     if (/[\r\n\\]|&#|  /.test(q.q + q.tip + q.a.map(a => people[a[0]][0] + a[2]).join('|'))) fail(q.q, 'stray characters', q.a.map(a => people[a[0]][0] + a[2]).find(x => /[\r\n\\]|&#|  /.test(x)));
-    // Prompts are about an era, never one season: a year only appears in a range or as a limit.
-    const loose = q.q.replace(/\([^)]*\)|(since|up to|from|to|after|before)( the)? (19|20)\d\d(-\d\d)?|(19|20)\d0s/g, '');
-    if (/\b(19|20)\d\d/.test(loose)) fail(q.q, 'about a single year');
+    // Prompts are short and about an era or all time. Years sit on their own line (q.y), never in the prompt.
+    if (/\b(18|19|20)\d\d(?!s)/.test(q.q.replace('before 1970', ''))) fail(q.q, 'year in the prompt');
+    if (q.q.length > 110) fail(q.q, 'too long', q.q.length);
+    if (/\(|\)|  |,$| $/.test(q.q)) fail(q.q, 'untidy prompt');
+    if (q.y && !/^(Since \d{4}(-\d\d)?|Up to \d{4}|\d{4}.*\d{2}( seasons)?)$/.test(q.y)) fail(q.q, 'odd years line', q.y);
+    // An all-time prompt from data with a start date must say so.
+    if (s !== 'football' && !q.y && !/ in the (late )?\d{4}s/.test(q.q) && !['which_team', 'mate'].includes(q.t)) fail(q.q, 'does not say which years count');
     for (const i of ids) {
       const r = M.match(ix, ids, people[i][0]); full++;
-      if (r.ok !== i && people[r.ok]?.[0] !== people[i][0]) fail(q.q, people[i][0], JSON.stringify(r));
+      if (r.ok !== i && (r.ok == null || M.norm(people[r.ok][0]) !== M.norm(people[i][0]))) fail(q.q, people[i][0], JSON.stringify(r));
     }
     const sn = M.norm(people[ids[0]][0]).split(' ').pop(); const r = M.match(ix, ids, sn); sur++; if (r.no) fail('surname', q.q, sn);
   }
