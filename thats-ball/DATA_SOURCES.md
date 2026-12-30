@@ -158,3 +158,11 @@ NFL touchdowns are checked against every final score since 2001 (13,994 team sco
 - `pipeline/old_nba.py` joins NBA.com players to ESPN players by matching their stat lines (2,826 players) or their names (128). It adds 2,060 older players.
 - Awards were counted for every season. There was no All-Star Game in 1999.
 - Teams go by their current name. The tip under a prompt says which former names count too.
+
+## Deep Five (pack mode)
+
+- `pipeline/build_five.py` makes `data/five.json`: 600 rated players, 184 real teams (every champion since 1954-55 where the data is complete, the 73-win Warriors, and a spread down to the worst teams) and 12 Christmas Day games. Ratings use a player's best five seasons, whole career and honours, each season measured against that season's regulars. Team strength uses points margin, record and playoff run. 2000-01 is left out of the ladder because the source has only half of that season.
+- The rules follow the public description of the Rafters mode on [Draft Dawg](https://draftdawg.app/games/rafters) (help page, FAQ and changelog, read 29 December 2026). That site doesn't give its pack odds or rating formula, so ours are our own and live in `preview/five-rules.js`. No code, artwork, text or images from that site are used.
+- Player photos are from Wikimedia Commons. [Wikidata](https://www.wikidata.org/) (CC0) says which picture shows which player, matched on NBA.com player id. Only public domain, CC0, CC BY and CC BY-SA files are used. `pipeline/build_faces.py` crops them and writes the author, licence and link for each one to `data/faces.json`, which the game shows under Photo credits. Photos with no clear author, no clear face or more than one person are skipped, and the card shows a drawn player.
+- CC BY-SA photos stay under their own licence after editing. A free licence covers copyright only. If the game earns money, players' rights in their own image need separate advice.
+- Cut-outs were made with `@imgly/background-removal-node` and faces located with `@vladmandic/face-api`, both used only at build time.

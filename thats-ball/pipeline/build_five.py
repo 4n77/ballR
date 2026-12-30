@@ -252,7 +252,7 @@ P = T[T.gameType.eq("Playoffs")].assign(d=lambda d: d.teamScore - d.opponentScor
 t = t.merge(P, how="left").merge(champs, how="left").fillna(0)
 t["m"] = (t.f - t.o) / t.g
 sd = t.groupby("season").m.transform("std")
-t["s"] = .6 * t.m + .4 * t.m / sd * 4.6 + np.where(t.pg > 0, t.pd / t.pg.clip(lower=1) * t.pg.clip(upper=16) / 16 * .35, -1) + t.pw * .09 + t.ch * 2.2 + (t.w / t.g - .5) * 32
+t["s"] = .6 * t.m + .4 * t.m / sd * 4.6 + np.where(t.pg > 0, t.pd / t.pg.clip(lower=1) * t.pg.clip(upper=16) / 16 * .35, -1) + t.pw * .09 + t.ch * 2.2 + (t.w / t.g - .5) * 45
 t = t[t.season != 2001].sort_values("s", ascending=False)  # the file has only half of 2000-01
 keep = t[t.ch == 1]
 other = t[t.ch == 0]
@@ -266,7 +266,11 @@ for _, d in other.groupby("bin"):
     used[x["name"]] = used.get(x["name"], 0) + 1
     take.append(x)
 worst = other.sort_values("s").head(3)
-L = pd.concat([keep, pd.DataFrame(take).iloc[:-3], worst]).drop_duplicates(["season", "teamId"]).sort_values("s", ascending=False)
+best = other[(other.season == 2016) & (other["name"] == "Warriors")]  # 73 wins, no title
+rest_ = pd.DataFrame(take)
+rest_ = rest_[~rest_.index.isin([*worst.index, *best.index])]
+rest_ = rest_.iloc[: 184 - len(keep) - len(worst) - len(best)]
+L = pd.concat([keep, best, rest_, worst]).drop_duplicates(["season", "teamId"]).sort_values("s", ascending=False)
 teams = [[int(x.season), x.city, x["name"], int(x.w), int(x.g - x.w), int(x.ch)] for _, x in L.iterrows()]
 assert len(teams) == 184, len(teams)
 
