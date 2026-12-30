@@ -44,13 +44,16 @@ for i, m in meta.items():
         continue
     F = sorted([x for x in b["f"] if x[4] > .4] or b["f"], key=lambda x: -x[2] * x[3])
     x, y, fw, fh, _ = F[0]
-    # A second clear face of similar size: hard to know which one is the player
-    if any(o[4] > .75 and o[3] > .62 * fh for o in F[1:]):
-        why[i] = "two people"
-        continue
     if fh < 40:
         why[i] = "small face"
         continue
+    # A second clear face of similar size, still there without the background: hard to know which one is the player
+    others = [o for o in F[1:] if o[4] > .75 and o[3] > .62 * fh]
+    if others:
+        cut = np.array(Image.open(f).convert("RGBA").resize((b["w"], b["h"])))[..., 3]
+        if any(cut[max(0, int(o[1])) : int(o[1] + o[3]), max(0, int(o[0])) : int(o[0] + o[2])].mean() > 90 for o in others):
+            why[i] = "two people"
+            continue
     credit[i] = [by[:80] or "Unknown", m["lic"], (m["url"] or "").replace("http://", "https://"), m["file"]]
     if out.exists() and "--all" not in sys.argv:
         continue
