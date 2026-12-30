@@ -20,12 +20,14 @@ const MEDAL=[
   `<polygon points="${poly(24,19,-90,.8)}" fill="#ffcf3f"/><circle cx="20" cy="20" r="12.500" fill="#e8743c" stroke="#7a2f10" stroke-width="1.600"/><path d="M7.500 20H32.500M20 7.500V32.500M11.500 11Q18 20 11.500 29M28.500 11Q22 20 28.500 29" fill="none" stroke="#7a2f10" stroke-width="1.600"/>`];
 const HOLLY=`<path d="M20 22Q4 26 3 9 13 7 20 22Q36 26 37 9 27 7 20 22Z" fill="#2f9d5d" stroke="#d8ffe6"/><circle cx="16" cy="26" r="5" fill="#ff5a4d"/><circle cx="25" cy="26" r="5" fill="#e23b3b"/><circle cx="20.500" cy="33" r="5" fill="#ff7b6b"/>`;
 const svg=(s,b='0 0 40 40')=>`<svg viewBox="${b}" aria-hidden="true">${s}</svg>`;
+/* Photos sit ten to a sheet, five across and two down. */
+const place=id=>{const [,,,,n,k]=db.faces[id];return `background-image:url(faces/${n}.webp);background-position:${k%5*25}% ${k>4?100:0}%`};
 /* A faceless player in team colours, for anyone without a photo. The headband depends only on the player's id. */
 function man(p){const [,a,b]=CLUB[p[6]]||['','#444','#ddd'],k=p[0]%4;
   return `<svg class="man" viewBox="0 0 200 214" aria-hidden="true"><path d="M2 214C6 170 34 158 74 146L79 118H121L126 146C166 158 194 170 198 214Z" fill="#141b30" stroke="#ffffff80" stroke-width="1.500"/><path d="M50 153C60 180 54 200 42 214H158C146 200 140 180 150 153L130 146Q100 188 70 146Z" fill="${a}" stroke="${b}" stroke-width="4"/><path d="M60 62C60 28 78 14 100 14S140 28 140 62C141 98 122 126 100 126S59 98 60 62Z" fill="#1b2440" stroke="#ffffff80" stroke-width="1.500"/><path d="M58 64C54 24 76 7 100 7S146 24 142 64L136 46C120 38 80 38 64 46Z" fill="#090c16"/>${k?'':`<path d="M61 46C80 36 120 36 139 46V60C120 50 80 50 61 60Z" fill="${b}"/>`}<path d="M112 20C132 30 136 70 122 104" stroke="#ffffff1f" stroke-width="9" fill="none" stroke-linecap="round"/>${p[7]!==''?`<text x="100" y="203" text-anchor="middle" font-size="35" font-weight="800" fill="${b}" font-family="Big Shoulders Display,Impact,sans-serif">${esc(p[7])}</text>`:''}</svg>`}
 const chip=p=>`<span class="ch">${R.spots(p).map(i=>R.SPOTS[i]).join('<i>·</i>')}</span>`;
 const BACK=svg('<circle cx="20" cy="20" r="17" fill="none" stroke="#b8f53d" stroke-width="2"/><path d="M3 20H37M20 3V37M8 8Q17 20 8 32M32 8Q23 20 32 32" fill="none" stroke="#b8f53d" stroke-width="2"/>');
-const front=(p,x)=>`<span class="fr ft"><span class="pn"><span class="pic">${chip(p)}<span class="md">${svg(x?HOLLY:MEDAL[p[3]])}</span>${db.faces?.[p[0]]?`<img src="faces/${p[0]}.webp" data-p="${p[0]}" alt="">`:man(p)}<span class="nm"><small>${esc(p[1])||'&nbsp;'}</small><b style="--l:${Math.max(6,p[2].length+(p[2].match(/[wm]/gi)||[]).length*.45).toFixed(1)}">${esc(p[2])}</b></span></span><span class="bd">${x?'Christmas':R.TIER[p[3]]}</span></span></span>`;
+const front=(p,x)=>`<span class="fr ft"><span class="pn"><span class="pic">${chip(p)}<span class="md">${svg(x?HOLLY:MEDAL[p[3]])}</span>${db.faces?.[p[0]]?`<i class="ph" data-p="${p[0]}" style="${place(p[0])}"></i>`:man(p)}<span class="nm"><small>${esc(p[1])||'&nbsp;'}</small><b style="--l:${Math.max(6,p[2].length+(p[2].match(/[wm]/gi)||[]).length*.45).toFixed(1)}">${esc(p[2])}</b></span></span><span class="bd">${x?'Christmas':R.TIER[p[3]]}</span></span></span>`;
 const kind=(p,c)=>(c.x?'xm':'t'+p[3])+(c.f?' foil':'');
 const say=(p,c)=>`${p[1]} ${p[2]}, ${c.x?'Christmas card, ':''}${R.TIER[p[3]]}, ${R.spots(p).map(i=>R.SPOTS[i]).join(' or ')}`;
 /* tag is button in a pack and span everywhere else. A face-down card never has its player in the page until it is turned over. */
@@ -44,8 +46,9 @@ const seal=()=>'DF'+two(db.players.length)+st.packs.flat().map(c=>two(db.players
 function unseal(s){const m=/DF[\w-]{54}(?![\w-])/.exec(s||'');if(!m)return null;const c=m[0].slice(2).match(/../g).map(un);if(c[0]!==db.players.length)return {old:1};const cs=c.slice(1,26).map(v=>({p:db.players[v&1023],m:v&1024,x:v&2048}));if(cs.some(x=>!x.p||(x.x&&!db.xmas.some(g=>g[0]===x.p[0]))))return null;
   return {code:m[0],r:c[26],packs:[0,1,2,3,4].map(n=>cs.slice(n*5,n*5+5).map(x=>({id:x.p[0],...(x.m&&{m:1}),...(x.x&&{x:1})})))}}
 const heat=()=>{let n=0;for(let i=career.length-1;i>=0&&career[i].r&&career[i].r<=25;i--)n++;return n};
-/* Fetch the faces before the cards turn over. A mystery card's is left out, so it cannot be spotted loading. */
-const warm=()=>st.cards.forEach(c=>{if(!c.m&&db.faces?.[c.id])new Image().src=`faces/${c.id}.webp`});
+const sheets={},sheet=n=>sheets[n]??=new Promise((ok,no)=>{const i=new Image;i.onload=ok;i.onerror=()=>{delete sheets[n];no(Error('photo'))};i.src=`faces/${n}.webp`});
+/* Fetch the faces before the cards turn over */
+const warm=()=>st.cards.forEach(c=>{if(db.faces?.[c.id])sheet(db.faces[c.id][4]).catch(()=>{})});
 function deal(own){const ch=st.ch&&!own&&st.ch.packs[st.n].filter(c=>!st.five.some(f=>f?.id===c.id)),stuck=ch&&!ch.some(c=>R.open(P(c),st.five).length);
   const c=ch&&!stuck?structuredClone(ch):R.pack(db.players,st.n,st.five,[...st.used,...(st.ch?st.ch.packs.flat().map(x=>x.id):[])],{gifts:season()?db.xmas:[]});st.packs[st.n]=structuredClone(c);c.forEach(x=>{if(!x.m&&Math.random()<.1)x.f=1});st.cards=c;st.used.push(...c.map(x=>x.id));warm();save()}
 const begin=ch=>{st={n:0,five:[null,null,null,null,null],used:[],roll:1,ranks:[],packs:[],...(ch&&{ch})};deal();table(true)};
@@ -138,8 +141,8 @@ root.addEventListener('click',e=>{
   else if(go==='roll'&&!busy&&st.roll){st.roll=0;deal(1);table(true)}});
 /* The cards tilt towards a mouse. Touch screens skip this. */
 root.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse'||still())return;const c=e.target.closest('.f-pack .fc:not(.dn)');root.querySelectorAll('.fc[data-t]').forEach(x=>x!==c&&(x.removeAttribute('data-t'),x.style.cssText=''));if(!c)return;const r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;c.dataset.t=1;c.style.cssText=`--ry:${(x*16).toFixed(1)}deg;--rx:${(-y*12).toFixed(1)}deg;--gx:${(50-x*140).toFixed(0)}%`});
-// A photo that will not load turns into the drawn player
-root.addEventListener('error',e=>{const p=e.target.tagName==='IMG'&&by.get(+e.target.dataset.p);if(p)e.target.outerHTML=man(p)},true);
+/* A photo that will not load turns into the drawn player. */
+new MutationObserver(()=>root.querySelectorAll('.ph:not([data-w])').forEach(e=>{e.dataset.w=1;const p=by.get(+e.dataset.p);sheet(db.faces[p[0]][4]).catch(()=>{e.outerHTML=man(p)})})).observe(root,{childList:true,subtree:true});
 document.addEventListener('keydown',e=>{if(on&&e.key==='Escape')close()});
 function dust(){const cv=$('.f-bg canvas');if(!cv||still())return;const id=++dustOn,cx=cv.getContext('2d'),k=Math.min(devicePixelRatio||1,1.5),W=cv.width=innerWidth*k,H=cv.height=innerHeight*k,C=season()?['#fff','#dfe9ff','#ffe9b8']:['#ffe9b8','#fff','#cfc2ff'];
   const D=Array.from({length:innerWidth<760?26:54},()=>({x:Math.random()*W,y:Math.random()*H,r:(1+Math.random()**3*6)*k,v:(5+Math.random()*14)*k,a:.15+Math.random()*.45,p:Math.random()*9,c:C[Math.floor(Math.random()*3)]}));let was=performance.now();

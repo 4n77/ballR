@@ -2,7 +2,8 @@
 
 Usage: python3 -I pipeline/build_faces.py <work dir> preview
 The work dir holds meta.json (file, author, licence), boxes.json (where the faces are) and cut/<id>.png (photo with its
-background removed). Writes preview/faces/<id>.webp and preview/data/faces.json, which holds the credit for each photo.
+background removed). Writes the portraits to preview/faces/<n>.webp, ten to a sheet, and preview/data/faces.json,
+which says which sheet and place each one has and who to credit.
 Faces are only cropped and scaled, never altered. A photo is skipped, and the card shows a drawn player instead, when
 its licence or author is missing, the face is too small, or it isn't clear who the photo is of.
 """
@@ -18,13 +19,14 @@ W, OUT = Path(sys.argv[1]), Path(sys.argv[2])
 SKIP = set(re.findall(r"\d+", (Path(__file__).parent / "faces_skip.txt").read_text().split("#", 1)[0])) if (Path(__file__).parent / "faces_skip.txt").exists() else set()
 meta, boxes = json.load(open(W / "meta.json")), json.load(open(W / "boxes.json"))
 keep = {str(p[0]) for p in json.load(open(OUT / "data/five.json"))["players"]}
+(W / "out").mkdir(exist_ok=True)
 (OUT / "faces").mkdir(exist_ok=True)
 credit, why = {}, {}
-w, h = 320, 404
+w, h = 268, 339
 for i, m in meta.items():
     if i not in keep:
         continue
-    b, f, out = boxes.get(i), W / f"cut/{i}.png", OUT / f"faces/{i}.webp"
+    b, f, out = boxes.get(i), W / f"cut/{i}.png", W / f"out/{i}.webp"
     by = re.sub(r"\s+", " ", re.sub(r"^(File:)?\S+\.(jpe?g|png)\s*:\s*|\(\s*talk\s*\)|derivative work:.*|, U\.?S\.?.*", "", m["by"], flags=re.I)).strip(" :,/")
     free = re.match(r"CC BY|CC0|Public domain|Attribution", m["lic"] or "")
     if i in SKIP:
@@ -86,11 +88,17 @@ for i, m in meta.items():
         del credit[i]
         continue
     im = Image.fromarray(a).transform((w, h), Image.AFFINE, (1 / s, 0, left, 0, 1 / s, top), Image.BICUBIC)
-    im.save(out, quality=80, method=3)
-for f in (OUT / "faces").glob("*.webp"):
-    if f.stem not in credit:
-        f.unlink()
+    im.save(out, quality=92, method=1)
+for f in (OUT / "faces").iterdir():
+    f.unlink()
+order = sorted(credit, key=int)
+for n in range(0, len(order), 10):
+    sheet = Image.new("RGBA", (w * 5, h * 2))
+    for k, i in enumerate(order[n : n + 10]):
+        sheet.paste(Image.open(W / f"out/{i}.webp"), (k % 5 * w, k // 5 * h))
+        credit[i] += [n // 10, k]
+    sheet.save(OUT / f"faces/{n // 10}.webp", quality=78, method=4)
 (OUT / "data/faces.json").write_text(json.dumps(credit, ensure_ascii=False, separators=(",", ":")))
-print(len(credit), "portraits", sum(f.stat().st_size for f in (OUT / "faces").glob("*.webp")) // 1024, "KB")
+print(len(credit), "portraits", sum(f.stat().st_size for f in (OUT / "faces").iterdir()) // 1024, "KB in", len(list((OUT / "faces").iterdir())), "files")
 for k in sorted(set(why.values())):
     print(" ", k, sum(v == k for v in why.values()), [i for i, v in why.items() if v == k][:12])
